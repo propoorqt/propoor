@@ -686,6 +686,19 @@
     document.getElementById("bm-opt-esri_topo").textContent = t("bm_esri_topo");
     document.getElementById("bm-opt-carto_light").textContent = t("bm_carto_light");
     document.getElementById("bm-opt-osm").textContent = t("bm_osm");
+    const homeMap = {
+      "home-subtitle": "home_subtitle", "tile-home": "tile_home", "tile-map": "tile_map",
+      "tile-hh": "tile_hh", "tile-models": "tile_models", "tile-me": "tile_me",
+      "tile-export": "tile_export", "tile-add": "tile_add", "tile-rbac": "tile_rbac",
+      "hk-lbl-total": "hk_lbl_total", "hk-lbl-budget": "hk_lbl_budget", "hk-lbl-women": "hk_lbl_women",
+      "home-chart1-title": "home_chart1", "home-chart2-title": "home_chart2", "home-logout": "logout"
+    };
+    Object.entries(homeMap).forEach(([id, key]) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = t(key);
+    });
+    document.getElementById("home-btn-vi").classList.toggle("active", lang === "vi");
+    document.getElementById("home-btn-en").classList.toggle("active", lang === "en");
     document.getElementById("t-th-smart-id").textContent = t("th_smart_id");
     document.getElementById("t-th-model").textContent = t("th_model");
     document.getElementById("t-th-commune").textContent = t("th_commune");
