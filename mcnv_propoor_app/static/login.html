@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MCNV PRO-POOR M&E - Login</title>
+  <script src="/static/i18n.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: Arial, sans-serif; }
+    body {
+      background: #EEF2F5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .login-card {
+      background: #FFFFFF;
+      width: 100%;
+      max-width: 440px;
+      border-radius: 10px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.1);
+      overflow: hidden;
+      border: 1px solid #D0D7DE;
+    }
+    .card-header {
+      background: #1B5E20;
+      color: #FFFFFF;
+      padding: 20px 24px;
+      text-align: center;
+      position: relative;
+    }
+    .card-header h1 { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+    .card-header p { font-size: 12px; opacity: 0.9; }
+    .lang-switch {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      display: flex;
+      gap: 4px;
+    }
+    .lang-btn {
+      background: rgba(255,255,255,0.2);
+      color: #FFFFFF;
+      border: 1px solid rgba(255,255,255,0.4);
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .lang-btn.active { background: #FFFFFF; color: #1B5E20; }
+    .card-body { padding: 24px; }
+    .form-group { margin-bottom: 16px; }
+    .form-group label {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+      color: #1E293B;
+      margin-bottom: 6px;
+    }
+    .form-group input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #CBD5E1;
+      border-radius: 6px;
+      font-size: 14px;
+    }
+    .form-group input:focus { outline: none; border-color: #1B5E20; }
+    .btn-submit {
+      width: 100%;
+      background: #1B5E20;
+      color: #FFFFFF;
+      border: none;
+      padding: 11px;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-submit:hover { background: #144A18; }
+    .error-msg {
+      color: #B91C1C;
+      background: #FEE2E2;
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      margin-bottom: 14px;
+      display: none;
+    }
+    .demo-box {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px dashed #CBD5E1;
+    }
+    .demo-box p { font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 8px; }
+    .demo-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+    .demo-pill {
+      background: #F1F5F9;
+      border: 1px solid #CBD5E1;
+      padding: 5px 9px;
+      border-radius: 4px;
+      font-size: 11px;
+      cursor: pointer;
+      color: #0F172A;
+    }
+    .demo-pill:hover { background: #E8F5E9; border-color: #1B5E20; color: #1B5E20; }
+  </style>
+</head>
+<body>
+  <div class="login-card">
+    <div class="card-header">
+      <div class="lang-switch">
+        <button class="lang-btn" id="btn-vi" onclick="switchLang('vi')">VI</button>
+        <button class="lang-btn" id="btn-en" onclick="switchLang('en')">EN</button>
+      </div>
+      <h1 id="lbl-title">ĐĂNG NHẬP HỆ THỐNG M&E</h1>
+      <p id="lbl-subtitle">Dự án Sinh kế Bền vững MCNV PRO-POOR</p>
+    </div>
+    <div class="card-body">
+      <div class="error-msg" id="err-box"></div>
+      <form onsubmit="handleLogin(event)">
+        <div class="form-group">
+          <label id="lbl-user" for="username">Tên đăng nhập</label>
+          <input type="text" id="username" value="locvutrung" required>
+        </div>
+        <div class="form-group">
+          <label id="lbl-pass" for="password">Mật khẩu</label>
+          <input type="password" id="password" value="mcnv2026" required>
+        </div>
+        <button type="submit" class="btn-submit" id="btn-login">Đăng nhập</button>
+      </form>
+
+      <div class="demo-box">
+        <p id="lbl-demo">Tài khoản dùng thử nhanh (Mật khẩu: mcnv2026):</p>
+        <div class="demo-grid">
+          <button type="button" class="demo-pill" onclick="fillDemo('locvutrung')">Admin (Lộc Vũ Trung)</button>
+          <button type="button" class="demo-pill" onclick="fillDemo('mcnv_pm')">Project Manager</button>
+          <button type="button" class="demo-pill" onclick="fillDemo('field_hp')">Field (Hướng Phùng)</button>
+          <button type="button" class="demo-pill" onclick="fillDemo('commune_hl')">Commune (Hướng Lập)</button>
+          <button type="button" class="demo-pill" onclick="fillDemo('viewer_me')">Viewer (M&E)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function renderLabels() {
+      const lang = getLang();
+      document.getElementById("btn-vi").classList.toggle("active", lang === "vi");
+      document.getElementById("btn-en").classList.toggle("active", lang === "en");
+      document.getElementById("lbl-title").textContent = t("login_title");
+      document.getElementById("lbl-subtitle").textContent = t("login_subtitle");
+      document.getElementById("lbl-user").textContent = t("login_user");
+      document.getElementById("lbl-pass").textContent = t("login_pass");
+      document.getElementById("btn-login").textContent = t("login_btn");
+      document.getElementById("lbl-demo").textContent = t("login_demo");
+    }
+
+    function switchLang(lang) {
+      setLang(lang);
+      renderLabels();
+    }
+
+    function fillDemo(u) {
+      document.getElementById("username").value = u;
+      document.getElementById("password").value = "mcnv2026";
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const errBox = document.getElementById("err-box");
+      errBox.style.display = "none";
+      const username = document.getElementById("username").value;
+      const password = document.getElementById("password").value;
+
+      try {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          errBox.textContent = data.detail || "Login failed";
+          errBox.style.display = "block";
+          return;
+        }
+        localStorage.setItem("mcnv_token", data.token);
+        localStorage.setItem("mcnv_user", JSON.stringify(data.user));
+        window.location.href = "/";
+      } catch (err) {
+        errBox.textContent = "Network error";
+        errBox.style.display = "block";
+      }
+    }
+
+    renderLabels();
+  </script>
+</body>
+</html>
+
