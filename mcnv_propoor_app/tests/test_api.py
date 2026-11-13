@@ -118,7 +118,7 @@ class HouseholdTests(unittest.TestCase):
 
     def test_validation(self):
         h = auth("mcnv_pm")
-        self.assertEqual(new_hh(h, model_type="X").status_code, 422)
+        self.assertEqual(new_hh(h, model_type="").status_code, 422)  # model_type is free text but still required
         self.assertEqual(new_hh(h, lat=123.0).status_code, 422)
         self.assertEqual(new_hh(h, lat=16.7, lng=None).status_code, 400)
         self.assertEqual(new_hh(h, village_code="ZZ").status_code, 400)
@@ -146,12 +146,70 @@ class HouseholdTests(unittest.TestCase):
     def test_dashboard_matches_list(self):
         h = auth("mcnv_pm")
         rows = client.get("/api/households", headers=h).json()
-        k = client.get("/api/dashboard/summary", headers=h).json()["kpis"]
+        data = client.get("/api/dashboard/summary", headers=h).json()
+        k = data["kpis"]
         self.assertEqual(k["total_households"], len(rows))
         self.assertEqual(k["risk_alerts"], sum(r["risk_flag"] for r in rows))
         self.assertEqual(k["delayed_households"], sum(r["delayed"] for r in rows))
         self.assertEqual(k["monitored_households"], sum(r["monitored"] for r in rows))
-        self.assertEqual(k["model_h"] + k["model_t"] + k["model_n"], len(rows))
+        self.assertEqual(sum(data["charts"]["model_distribution"].values()), len(rows))
+
+    def test_meta_lists_model_groups(self):
+        groups = client.get("/api/meta", headers=auth("mcnv_pm")).json()["model_groups"]
+        self.assertIn("Nuôi lợn", groups)
+        self.assertIn("Trồng cà phê", groups)
+
+
+class FieldImportTests(unittest.TestCase):
+    """The 53 real households are imported at startup (main.py); these just check the result,
+    not re-run the import — see seed_data.import_field_households for the idempotency test."""
+
+    def test_53_field_households_present_and_unlocated(self):
+        # Signature of a real field-imported row (unlocated, zero budget, unverified) vs. the
+        # 12 demo rows (located, verified, has a budget) or ad-hoc rows other tests create (located).
+        rows = client.get("/api/households", headers=auth("locvutrung")).json()
+        imported = [r for r in rows if r["lat"] is None and r["support_amount_vnd"] == 0 and not r["verified"]]
+        self.assertGreaterEqual(len(imported), 53)  # other tests in this run may add more unlocated rows
+
+    def test_a_known_field_household_maps_correctly(self):
+        rows = client.get("/api/households", headers=auth("locvutrung")).json()
+        la_ham = [r for r in rows if r["head_name"] == "Hồ Văn La Ham" and r["activity_vi"].startswith("San tạo")]
+        self.assertEqual(len(la_ham), 1)
+        self.assertEqual((la_ham[0]["commune_code"], la_ham[0]["village_vi"], la_ham[0]["model_type"]),
+                         ("HP", "Thôn Hướng Sơn", "Trồng cà phê"))
+
+    def test_woman_headed_rows_use_woman_as_head(self):
+        rows = client.get("/api/households", headers=auth("locvutrung")).json()
+        tam = [r for r in rows if r["head_name"] == "Hồ Thị Tâm" and r["village_vi"] == "Thôn Doa Cũ"][0]
+        self.assertTrue(tam["is_woman_headed"])
+        self.assertEqual(tam["beneficiary_woman_name"], "Hồ Thị Tâm")
+
+    def test_import_is_idempotent_on_rerun(self):
+        before = len(client.get("/api/households", headers=auth("locvutrung")).json())
+        with main.SessionLocal() as db:
+            added = main.import_field_households(db)
+        after = len(client.get("/api/households", headers=auth("locvutrung")).json())
+        self.assertEqual(added, 0)
+        self.assertEqual(before, after)
+
+    def test_fix_legacy_model_groups_matches_by_smart_id_not_model_type(self):
+        """Regression test: an earlier version of this function filtered on Household.model_type
+        using the mapping's keys (which are Smart IDs, not 'H'/'T'/'N'), so it silently fixed
+        nothing. This seeds one legacy-format row directly and checks it gets upgraded."""
+        h = auth("mcnv_pm")
+        village = client.get("/api/meta", headers=h).json()["villages"][0]
+        with main.SessionLocal() as db:
+            v = db.query(main.Village).filter(main.Village.code == village["code"]).first()
+            hh = main.Household(smart_id="H-HPHS-002", model_type="H", village_id=v.id,
+                                head_name="Legacy Test", beneficiary_woman_name="Legacy Test")
+            db.add(hh)
+            db.flush()
+            db.add(main.LivelihoodModel(household_id=hh.id, model_code="H", activity_name_vi="x", activity_name_en="x"))
+            db.commit()
+            main.fix_legacy_model_groups(db)
+            db.refresh(hh)
+            self.assertEqual(hh.model_type, "Nuôi lợn")
+            self.assertEqual(hh.livelihood_models[0].model_code, "Nuôi lợn")
 
 
 class MonitoringRoundTests(unittest.TestCase):

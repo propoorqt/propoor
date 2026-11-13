@@ -26,6 +26,9 @@ def ensure_schema():
         if "verified" not in cols:
             with engine.begin() as conn:
                 conn.execute(text("ALTER TABLE households ADD COLUMN verified BOOLEAN DEFAULT 0"))
+        if "import_ref" not in cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE households ADD COLUMN import_ref VARCHAR(40)"))
 
     # FK lookup indexes added after the first release (Base.metadata.create_all only applies index=True to new tables)
     fk_indexes = {
@@ -38,6 +41,8 @@ def ensure_schema():
         for table, col in fk_indexes.items():
             if table in tables:
                 conn.execute(text(f"CREATE INDEX IF NOT EXISTS ix_{table}_{col} ON {table} ({col})"))
+        if "households" in tables:
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_households_import_ref ON households (import_ref)"))
 
 
 def get_db():

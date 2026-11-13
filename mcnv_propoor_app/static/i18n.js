@@ -325,7 +325,7 @@ Object.assign(I18N.vi, {
   th_verified: "Xác minh", th_gps: "Tọa độ", th_name_hh: "Hộ (Smart ID)",
   btn_view: "Xem", btn_edit: "Sửa", btn_on_map: "Trên bản đồ",
   fm_add_title: "Thêm hộ hưởng lợi mới", fm_edit_title: "Cập nhật hồ sơ hộ",
-  fm_model: "Mô hình", fm_village: "Thôn", fm_head: "Chủ hộ", fm_woman: "Phụ nữ hưởng lợi", fm_woman_head: "Phụ nữ là chủ hộ",
+  fm_model: "Mô hình sinh kế", fm_model_other: "Khác (nhập mới)...", fm_model_other_lbl: "Tên mô hình mới", fm_village: "Thôn", fm_head: "Chủ hộ", fm_woman: "Phụ nữ hưởng lợi", fm_woman_head: "Phụ nữ là chủ hộ",
   fm_ethnicity: "Dân tộc", fm_poverty: "Phân loại hộ", fm_members: "Số thành viên", fm_phone: "Điện thoại",
   fm_lat: "Vĩ độ (Lat)", fm_lng: "Kinh độ (Lng)", fm_pick_map: "Chọn trên bản đồ", fm_use_gps: "Dùng GPS",
   fm_activity: "Hoạt động sinh kế (VI)", fm_activity_en: "Hoạt động sinh kế (EN)", fm_amount: "Giá trị hỗ trợ (VND)",
@@ -409,7 +409,7 @@ Object.assign(I18N.en, {
   th_verified: "Verified", th_gps: "Coordinates", th_name_hh: "Household (Smart ID)",
   btn_view: "View", btn_edit: "Edit", btn_on_map: "On map",
   fm_add_title: "Add new beneficiary household", fm_edit_title: "Update household record",
-  fm_model: "Model", fm_village: "Village", fm_head: "Household head", fm_woman: "Beneficiary woman", fm_woman_head: "Woman is household head",
+  fm_model: "Livelihood model", fm_model_other: "Other (type new)...", fm_model_other_lbl: "New model name", fm_village: "Village", fm_head: "Household head", fm_woman: "Beneficiary woman", fm_woman_head: "Woman is household head",
   fm_ethnicity: "Ethnicity", fm_poverty: "Poverty class", fm_members: "Household members", fm_phone: "Phone",
   fm_lat: "Latitude", fm_lng: "Longitude", fm_pick_map: "Pick on map", fm_use_gps: "Use GPS",
   fm_activity: "Livelihood activity (VI)", fm_activity_en: "Livelihood activity (EN)", fm_amount: "Support value (VND)",
@@ -444,7 +444,13 @@ const DATA_EN = {
   "Hộ nghèo": "Poor household", "Hộ cận nghèo": "Near-poor household",
   "Vân Kiều": "Van Kieu", "Pa Cô": "Pa Co", "Khác": "Other",
   "Ổn định": "Stable", "Phát triển tốt": "Developing well", "Cảnh báo thiếu nước": "Water shortage warning",
-  "Bình thường": "Normal", "Đã giải ngân": "Disbursed", "Không": "None"
+  "Bình thường": "Normal", "Đã giải ngân": "Disbursed", "Chưa giải ngân": "Not yet disbursed", "Không": "None",
+  // Livelihood model groups (field intake sheet's "Danh mục nhóm mô hình")
+  "Trồng cà phê": "Coffee growing", "Trồng keo/tràm": "Acacia growing", "Trồng lạc": "Peanut growing",
+  "Vườn rau": "Vegetable garden", "Nấm": "Mushroom growing", "Nuôi bò": "Cattle raising", "Nuôi lợn": "Pig raising",
+  "Nuôi dê": "Goat raising", "Nuôi gà": "Chicken raising", "Nuôi gia cầm khác": "Other poultry", "Nuôi cá": "Fish farming",
+  "Mô hình kết hợp": "Combined model", "Kinh doanh nhỏ": "Small business", "Dịch vụ xay xát": "Milling service",
+  "Dịch vụ làm đẹp": "Beauty service"
 };
 function tv(v) {
   return (getLang() === "en" && DATA_EN[v]) ? DATA_EN[v] : (v ?? "");

@@ -8,7 +8,7 @@ let me = JSON.parse(localStorage.getItem("mcnv_user") || "{}");
 let PERMS = new Set(me.permissions || []);
 const can = (...p) => p.some(x => PERMS.has(x));
 
-const S = { meta: null, hh: [], hhById: {}, gis: [], dash: null, view: null, profileId: null, profileDetail: null, editId: null, roles: [] };
+const S = { meta: null, modelGroups: [], layerVisible: {}, hh: [], hhById: {}, gis: [], dash: null, view: null, profileId: null, profileDetail: null, editId: null, roles: [] };
 let coordDirty = false;
 
 // ---------------------------------------------------------------- helpers
@@ -19,9 +19,19 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const nm = (o, base) => (getLang() === "vi" ? o[base + "_vi"] : o[base + "_en"]) ?? "";
 const num = n => Number(n || 0).toLocaleString(getLang() === "vi" ? "vi-VN" : "en-US");
 const fold = s => String(s ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d");
-const MODELS = ["H", "T", "N"];
-const MODEL_KEY = { H: "kpi_model_h", T: "kpi_model_t", N: "kpi_model_n" };
-const MODEL_COLOR = { H: "#22C55E", T: "#38BDF8", N: "#F59E0B" };
+
+// Livelihood model groups are free text from the field intake sheet (e.g. "Nuôi lợn"), not a
+// fixed H/T/N set, so colors/options are built from whatever S.modelGroups holds at the time.
+const GROUP_PALETTE = ["#22C55E", "#38BDF8", "#F59E0B", "#A855F7", "#EF4444", "#14B8A6", "#EC4899",
+  "#6366F1", "#84CC16", "#F97316", "#06B6D4", "#D946EF", "#64748B", "#CA8A04", "#0EA5E9", "#DC2626"];
+function groupColor(name) {
+  const groups = S.modelGroups || [];
+  const i = groups.indexOf(name);
+  return GROUP_PALETTE[(i < 0 ? 0 : i) % GROUP_PALETTE.length];
+}
+function distinctGroupsInData() {
+  return [...new Set(S.hh.map(h => h.model_type))].sort((a, b) => a.localeCompare(b));
+}
 
 function toast(msg, isErr) {
   const el = document.createElement("div");
@@ -141,7 +151,8 @@ const villageOpts = (commune, withAll = true) => [
   ...S.meta.villages.filter(v => !commune || commune === "ALL" || v.commune_code === commune)
     .map(v => ({ v: v.code, l: nm(v, "name") }))
 ];
-const modelOpts = withAll => [...(withAll ? [{ v: "ALL", l: t("common_all") }] : []), ...MODELS.map(m => ({ v: m, l: t(MODEL_KEY[m]) }))];
+const modelFilterOpts = withAll => [...(withAll ? [{ v: "ALL", l: t("common_all") }] : []), ...distinctGroupsInData().map(g => ({ v: g, l: tv(g) }))];
+const modelFormOpts = () => [...S.modelGroups.map(g => ({ v: g, l: tv(g) })), { v: "__other__", l: t("fm_model_other") }];
 const statusOpts = withAll => [...(withAll ? [{ v: "ALL", l: t("common_all") }] : []), ...S.meta.statuses.map(s => ({ v: s, l: tv(s) }))];
 const ETHNICITIES = ["Vân Kiều", "Pa Cô", "Khác"];
 const POVERTY = ["Hộ nghèo", "Hộ cận nghèo"];
@@ -155,10 +166,10 @@ function buildSelects() {
   fillSelect("mf-radius", [{ v: "0", l: t("map_radius_none") }, ...[1, 2, 5, 10].map(k => ({ v: String(k), l: `${k} km` }))]);
   fillSelect("hl-commune", communeOpts());
   fillSelect("hl-village", villageOpts(val("hl-commune")));
-  fillSelect("hl-model", modelOpts(true));
+  fillSelect("hl-model", modelFilterOpts(true));
   fillSelect("hl-status", statusOpts(true));
   fillSelect("me-filter", [{ v: "ALL", l: t("common_all") }, { v: "not", l: t("f_mon_not") }, { v: "risk", l: t("f_mon_risk") }, { v: "delayed", l: t("f_mon_delayed") }, { v: "monitored", l: t("f_mon_monitored") }]);
-  fillSelect("f-model", modelOpts(false));
+  fillSelect("f-model", modelFormOpts());
   fillSelect("f-village", villageOpts(null, false).map(o => { const v = S.meta.villages.find(x => x.code === o.v); return { v: o.v, l: `${o.l} (${v.commune_code})` }; }));
   fillSelect("f-eth", ETHNICITIES.map(v => ({ v, l: tv(v) })));
   fillSelect("f-pov", POVERTY.map(v => ({ v, l: tv(v) })));
@@ -218,7 +229,7 @@ function matchHH(h, f) {
   return true;
 }
 
-const modelChip = m => `<span class="m-chip m-${m}">${m}</span>`;
+const modelChip = m => `<span class="m-chip" style="background:${groupColor(m)}" title="${esc(tv(m))}">${esc(tv(m))}</span>`;
 const progBar = p => `<div class="bar${p < (S.meta.delay_threshold || 70) ? " low" : ""}" title="${p}%"><i style="width:${Math.max(0, Math.min(100, p))}%"></i></div>`;
 const yesNo = b => b ? `<span class="badge b-ok">✓</span>` : `<span class="badge b-mute">–</span>`;
 const issueBadges = h => (h.risk_flag ? `<span class="badge b-bad">${esc(t("att_risk"))}</span> ` : "") + (h.delayed ? `<span class="badge b-warn">${esc(t("att_delayed"))}</span>` : "");
@@ -250,9 +261,10 @@ async function loadDash() {
   $("kpi-grid").innerHTML = cards.join("");
 
   const md = c.model_distribution;
+  const mdGroups = Object.keys(md).sort((a, b) => md[b] - md[a]);  // largest group first
   drawChart("model", "ch-model", {
     type: "doughnut",
-    data: { labels: MODELS.map(m => t(MODEL_KEY[m])), datasets: [{ data: MODELS.map(m => md[m] || 0), backgroundColor: MODELS.map(m => MODEL_COLOR[m]) }] },
+    data: { labels: mdGroups.map(tv), datasets: [{ data: mdGroups.map(g => md[g]), backgroundColor: mdGroups.map(groupColor) }] },
     options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } } }
   });
   drawChart("village", "ch-village", {
@@ -341,7 +353,7 @@ const distKm = (a, b) => M.map.distance(a, b) / 1000;
 function mapFilters() {
   return {
     commune: val("mf-commune"), village: val("mf-village"), status: val("mf-status"), mon: val("mf-mon"),
-    ver: val("mf-ver"), q: val("mf-q"), models: { H: chk("lyr-H"), T: chk("lyr-T"), N: chk("lyr-N") }
+    ver: val("mf-ver"), q: val("mf-q"), models: S.layerVisible
   };
 }
 
@@ -362,13 +374,32 @@ function resetMapFilters() {
   fillSelect("mf-village", villageOpts(val("mf-commune")));
   $("mf-village").selectedIndex = 0;
   $("mf-q").value = "";
-  ["lyr-H", "lyr-T", "lyr-N", "lyr-gis"].forEach(id => { $(id).checked = true; });
+  distinctGroupsInData().forEach(g => { S.layerVisible[g] = true; });
+  $("lyr-gis").checked = true;
   clearCenter();
 }
 
+function renderLayerGroups(base) {
+  const groups = distinctGroupsInData();
+  $("layer-groups").innerHTML = groups.map(g => {
+    if (!(g in S.layerVisible)) S.layerVisible[g] = true;
+    const cnt = base.filter(h => h.model_type === g).length;
+    const safe = g.replace(/'/g, "\\'");
+    return `<label class="lyr"><input type="checkbox" ${S.layerVisible[g] ? "checked" : ""} onchange="layerToggled('${safe}', this.checked)">
+      <span class="dot" style="background:${groupColor(g)}"></span><span>${esc(tv(g))}</span><span class="cnt">${cnt}</span></label>`;
+  }).join("");
+}
+
+function layerToggled(group, checked) { S.layerVisible[group] = checked; renderMap(); }
+
+function renderLegendGroups() {
+  $("legend-groups").innerHTML = distinctGroupsInData().map(g =>
+    `<div><span class="pin" style="background:${groupColor(g)}"></span>${esc(tv(g))}</div>`).join("");
+}
+
 function pinIcon(h) {
-  const cls = `pin pin-${h.model_type}${h.risk_flag ? " risk" : ""}${h.verified ? "" : " unv"}`;
-  return L.divIcon({ className: "hh-icon", html: `<div class="${cls}">${h.model_type}</div>`, iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -14] });
+  const cls = `pin${h.risk_flag ? " risk" : ""}${h.verified ? "" : " unv"}`;
+  return L.divIcon({ className: "hh-icon", html: `<span class="${cls}" style="background:${groupColor(h.model_type)}"></span>`, iconSize: [22, 22], iconAnchor: [11, 11], popupAnchor: [0, -12] });
 }
 
 function popupHtml(h) {
@@ -386,9 +417,11 @@ function popupHtml(h) {
 
 function renderMap() {
   if (!M.map) return;
+  distinctGroupsInData().forEach(g => { if (!(g in S.layerVisible)) S.layerVisible[g] = true; });
   const f = mapFilters();
   const base = S.hh.filter(h => matchHH(h, { ...f, models: null }) && radiusOk(h));
-  MODELS.forEach(m => { $("cnt-" + m).textContent = base.filter(h => h.model_type === m).length; });
+  renderLayerGroups(base);
+  renderLegendGroups();
   const shown = base.filter(h => f.models[h.model_type]);
   M.shownIds = new Set(shown.map(h => h.id));
 
@@ -848,6 +881,16 @@ function villageChangedInForm() {
   $("f-lat").value = c[0].toFixed(6); $("f-lng").value = c[1].toFixed(6);
 }
 
+function modelSelectChanged() {
+  const other = val("f-model") === "__other__";
+  $("f-model-other-wrap").style.display = other ? "" : "none";
+  $("f-model-other").required = other;
+}
+
+function selectedModelGroup() {
+  return val("f-model") === "__other__" ? val("f-model-other").trim() : val("f-model");
+}
+
 function openHhForm(id) {
   S.editId = id || null;
   coordDirty = !!id;
@@ -856,7 +899,9 @@ function openHhForm(id) {
   $("f-model").disabled = $("f-village").disabled = !!h;
   $("f-status-wrap").style.display = h ? "" : "none";
   $("f-immutable").style.display = h ? "" : "none";
-  $("f-model").value = h ? h.model_type : "H";
+  $("f-model").value = h ? h.model_type : S.modelGroups[0];
+  $("f-model-other").value = "";
+  $("f-model-other-wrap").style.display = "none";
   if (h) $("f-village").value = h.village_code;
   $("f-head").value = h ? h.head_name : "";
   $("f-woman").value = h ? h.beneficiary_woman_name : "";
@@ -912,7 +957,7 @@ async function submitHhForm(e) {
       if (hasCoord) { body.lat = +lat; body.lng = +lng; }
       saved = await api("/api/households/" + id, { method: "PUT", body });
     } else {
-      saved = await api("/api/households", { method: "POST", body: { ...common, model_type: val("f-model"), village_code: val("f-village"), lat: hasCoord ? +lat : null, lng: hasCoord ? +lng : null } });
+      saved = await api("/api/households", { method: "POST", body: { ...common, model_type: selectedModelGroup(), village_code: val("f-village"), lat: hasCoord ? +lat : null, lng: hasCoord ? +lng : null } });
       id = saved.id;
       coordsChanged = hasCoord;  // the server auto-creates a Point feature for the new household
     }
@@ -1013,6 +1058,7 @@ document.addEventListener("keydown", e => {
     localStorage.setItem("mcnv_user", JSON.stringify(me));
     PERMS = new Set(me.permissions || []);
     S.meta = await api("/api/meta");
+    S.modelGroups = S.meta.model_groups;
     if (can("manage_users")) S.roles = await api("/api/roles");
     await reloadData();
   } catch (e) { if (e.message !== "401") toast(e.message, true); return; }

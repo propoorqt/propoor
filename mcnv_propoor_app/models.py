@@ -72,7 +72,7 @@ class Household(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     smart_id = Column(String(30), unique=True, nullable=False, index=True)
-    model_type = Column(String(5), nullable=False, index=True)  # H, T, N
+    model_type = Column(String(80), nullable=False, index=True)  # livelihood model group, free text (e.g. "Nuôi lợn")
     village_id = Column(Integer, ForeignKey("villages.id"), nullable=False, index=True)
     head_name = Column(String(120), nullable=False)
     beneficiary_woman_name = Column(String(120), nullable=False)
@@ -85,6 +85,7 @@ class Household(Base):
     lng = Column(Float, nullable=True)
     status = Column(String(50), default="Đang triển khai")
     verified = Column(Boolean, default=False, server_default="0")  # profile + GPS verified by staff
+    import_ref = Column(String(40), unique=True, nullable=True)  # source row id for idempotent bulk imports
     created_at = Column(DateTime, default=datetime.utcnow)
 
     village = relationship("Village", back_populates="households")
@@ -99,7 +100,7 @@ class LivelihoodModel(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     household_id = Column(Integer, ForeignKey("households.id"), nullable=False, index=True)
-    model_code = Column(String(5), nullable=False)  # H, T, N
+    model_code = Column(String(80), nullable=False)  # mirrors Household.model_type
     activity_name_vi = Column(String(200), nullable=False)
     activity_name_en = Column(String(200), nullable=False)
     scale_description = Column(Text, default="")

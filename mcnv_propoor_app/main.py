@@ -18,15 +18,18 @@ from models import (
     Role, User, Commune, Village, Household,
     LivelihoodModel, MonitoringRound, GisFeature, AuditLog
 )
-from seed_data import seed_database
+from seed_data import seed_database, fix_legacy_model_groups, import_field_households
+from field_data import MODEL_GROUPS
 from security import hash_password, verify_password, LoginThrottle
 from geo import validate_geometry, line_length_m, ring_area_m2
 
-# Create tables, add late columns, seed initial data
+# Create tables, add late columns, seed initial + real field data
 Base.metadata.create_all(bind=engine)
 ensure_schema()
 with SessionLocal() as _db:
     seed_database(_db)
+    fix_legacy_model_groups(_db)
+    import_field_households(_db)
 
 app = FastAPI(
     title="MCNV PRO-POOR M&E System",
@@ -125,7 +128,7 @@ class LoginRequest(BaseModel):
 
 
 class HouseholdCreate(BaseModel):
-    model_type: Literal["H", "T", "N"]
+    model_type: str = Field(min_length=1, max_length=80)  # livelihood model group, e.g. "Nuôi lợn" (see field_data.MODEL_GROUPS)
     village_code: str
     head_name: str = Field(min_length=1, max_length=120)
     beneficiary_woman_name: str = Field(min_length=1, max_length=120)
@@ -349,7 +352,12 @@ def meta(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
         for v in sorted(c.villages, key=lambda x: x.id):
             out_v.append({"code": v.code, "commune_code": c.code,
                           "name_vi": v.name_vi, "name_en": v.name_en})
-    return {"communes": out_c, "villages": out_v, "statuses": list(STATUSES),
+
+    # the catalog plus any group already used in the data (covers legacy rows and ad-hoc additions)
+    used_groups = {g for (g,) in db.query(Household.model_type).distinct().all()}
+    model_groups = sorted(used_groups | set(MODEL_GROUPS))
+
+    return {"communes": out_c, "villages": out_v, "statuses": list(STATUSES), "model_groups": model_groups,
             "target_households": TARGET_HOUSEHOLDS, "delay_threshold": DELAY_THRESHOLD}
 
 
@@ -366,7 +374,7 @@ def dashboard_summary(
     woman_headed = sum(1 for h in items if h["is_woman_headed"])
     total_budget = sum(h["support_amount_vnd"] for h in items)
 
-    model_counts = {"H": 0, "T": 0, "N": 0}
+    model_counts = {}  # dynamic livelihood model groups, e.g. "Nuôi lợn" — no longer a fixed H/T/N set
     status_counts = {}
     commune_counts = {}
     for h in items:
@@ -413,9 +421,6 @@ def dashboard_summary(
             "risk_alerts": sum(1 for h in items if h["risk_flag"]),
             "delayed_households": sum(1 for h in items if h["delayed"]),
             "delay_threshold": DELAY_THRESHOLD,
-            "model_h": model_counts["H"],
-            "model_t": model_counts["T"],
-            "model_n": model_counts["N"],
         },
         "charts": {
             "model_distribution": model_counts,
@@ -469,12 +474,14 @@ def household_detail(hh_id: int, user: User = Depends(get_current_user), db: Ses
     return data
 
 
-def _next_smart_id(db: Session, model_type: str, village: Village) -> str:
+def _next_smart_id(db: Session, village: Village) -> str:
+    """{Commune}{Village}-{seq:03d}. Mirrored in seed_data.py for the field-household import,
+    which runs before any API request, so both must stay in sync."""
     existing = {sid for (sid,) in db.query(Household.smart_id).all()}  # one query
     n = max((int(sid.rsplit("-", 1)[-1]) for sid in existing if sid.rsplit("-", 1)[-1].isdigit()), default=0)
     while True:
         n += 1
-        sid = f"{model_type}-{village.commune.code}{village.code}-{n:03d}"
+        sid = f"{village.commune.code}{village.code}-{n:03d}"
         if sid not in existing:
             return sid
 
@@ -495,7 +502,7 @@ def create_household(
     if (req.lat is None) != (req.lng is None):
         raise HTTPException(status_code=400, detail="lat and lng must be provided together")
 
-    smart_id = _next_smart_id(db, req.model_type, village)
+    smart_id = _next_smart_id(db, village)
     hh = Household(
         smart_id=smart_id,
         model_type=req.model_type,

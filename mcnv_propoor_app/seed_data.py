@@ -5,6 +5,23 @@ from models import (
     LivelihoodModel, MonitoringRound, GisFeature
 )
 from security import hash_password  # re-exported for main.py and existing imports
+from field_data import FIELD_HOUSEHOLDS
+
+# Households created before the H/T/N scheme was replaced with free-text livelihood groups
+# (see import_field_households below) still have a single-letter model_type/model_code in
+# older databases. fix_legacy_model_groups() upgrades them in place, keyed by their immutable
+# Smart ID so it only ever touches these 12 original demo rows.
+LEGACY_MODEL_GROUP_BY_SMART_ID = {
+    "HPHS-001": "Trồng cà phê", "HPHS-002": "Nuôi lợn", "HPHS-003": "Mô hình kết hợp",
+    "HPHS-009": "Mô hình kết hợp", "HPHL-015": "Nuôi bò", "HPHL-018": "Nuôi lợn",
+    "HPHM-022": "Mô hình kết hợp", "HPHM-025": "Nuôi cá", "HPCV-031": "Mô hình kết hợp",
+    "HPDC-035": "Nuôi lợn", "HLKT-049": "Trồng lạc", "HLTR-052": "Khác",
+    # pre-2026-11-14 Smart IDs (model letter prefix) kept here too, for databases seeded before this change
+    "N-HPHS-001": "Trồng cà phê", "H-HPHS-002": "Nuôi lợn", "H-HPHS-003": "Mô hình kết hợp",
+    "T-HPHS-009": "Mô hình kết hợp", "H-HPHL-015": "Nuôi bò", "N-HPHL-018": "Nuôi lợn",
+    "H-HPHM-022": "Mô hình kết hợp", "N-HPHM-025": "Nuôi cá", "H-HPCV-031": "Mô hình kết hợp",
+    "H-HPDC-035": "Nuôi lợn", "T-HLKT-049": "Trồng lạc", "T-HLTR-052": "Khác",
+}
 
 
 def seed_database(db: Session):
@@ -132,31 +149,33 @@ def seed_database(db: Session):
 
     v_map = {v.code: v.id for v in villages_data}
 
-    # 5. Seed Representative Sample Households (covering H, T, N across all 7 villages)
+    # 5. Seed demo households (one per village, illustrating the dashboard/GIS features).
+    # model_group is free text (see LEGACY_MODEL_GROUP_BY_SMART_ID above for why); Smart IDs
+    # below already use the commune+village+sequence scheme with no model-letter prefix.
     samples = [
-        ("N-HPHS-001", "N", "HS", "Hồ Văn La Ham", "Hồ Thị Mây", True, "Vân Kiều", "Hộ cận nghèo", 5, 16.7421, 106.6124, "Trồng cà phê chuyên canh 1.0 ha (HKD_3c)", "Coffee Farm 1.0 ha (HKD_3c)", 15000000, 85, False),
-        ("H-HPHS-002", "H", "HS", "Hồ Thị Mưng", "Hồ Thị Mưng", True, "Vân Kiều", "Hộ nghèo", 4, 16.7435, 106.6140, "Nuôi 3 con lợn thịt & lợn nái", "Pig Raising (3 pigs)", 7000000, 90, False),
-        ("H-HPHS-003", "H", "HS", "Hồ Văn Mỳ", "Hồ Thị Lan", False, "Vân Kiều", "Hộ nghèo", 6, 16.7440, 106.6152, "Nuôi dê sinh sản & trồng tràm", "Goat Raising & Acacia", 8000000, 75, False),
-        ("T-HPHS-009", "T", "HS", "Hồ Văn Bình", "Hồ Thị Hoa", False, "Vân Kiều", "Hộ cận nghèo", 5, 16.7455, 106.6180, "Nhóm liên kết nuôi bò cỏ & đào ao cá", "Cooperative Cow & Fish Pond", 12000000, 80, False),
-        ("H-HPHL-015", "H", "HL", "Hồ Văn Tuấn", "Hồ Thị Hồng", True, "Vân Kiều", "Hộ nghèo", 4, 16.7310, 106.6310, "Nuôi 1 bò cỏ sinh sản", "Breeding Cow (1 head)", 8000000, 60, True),
-        ("N-HPHL-018", "N", "HL", "Hồ Văn Át", "Hồ Thị Mai", False, "Vân Kiều", "Hộ cận nghèo", 5, 16.7325, 106.6335, "Trang trại lợn giống tại chỗ (HKD_3c)", "Piglet Breeding Farm (HKD_3c)", 15000000, 95, False),
-        ("H-HPHM-022", "H", "HM", "Hồ Thị Xuân", "Hồ Thị Xuân", True, "Pa Cô", "Hộ nghèo", 3, 16.7512, 106.6050, "Đàn gà thả vườn 60 con & vườn rau", "Free-range Chicken (60) & Garden", 6000000, 88, False),
-        ("N-HPHM-025", "N", "HM", "Hồ Văn Đoàn", "Hồ Thị Cúc", False, "Vân Kiều", "Hộ cận nghèo", 5, 16.7530, 106.6088, "Mở rộng trang trại ao cá nước ngọt", "Freshwater Fish Farm Expansion", 15000000, 70, False),
-        ("H-HPCV-031", "H", "CV", "Hồ Thị Păn", "Hồ Thị Păn", True, "Vân Kiều", "Hộ nghèo", 4, 16.7180, 106.5920, "Tiệm tạp hóa nhỏ & nuôi gà", "Small Grocery & Poultry", 5500000, 100, False),
-        ("H-HPDC-035", "H", "DC", "Hồ Văn Nhờ", "Hồ Thị Đào", False, "Vân Kiều", "Hộ cận nghèo", 6, 16.7220, 106.5880, "Mở rộng trại lợn 10 con", "10-Pig Farm Expansion", 15000000, 82, False),
-        ("T-HLKT-049", "T", "KT", "Hồ Văn Bình (KT)", "Hồ Thị Sen", True, "Vân Kiều", "Hộ nghèo", 5, 16.8120, 106.5710, "Nhóm hộ trồng lạc cao sản Ka Tiêng", "High-yield Peanut Cooperative", 11000000, 90, False),
-        ("T-HLTR-052", "T", "TR", "Hồ Văn Thăm", "Hồ Thị Nhung", False, "Vân Kiều", "Hộ cận nghèo", 4, 16.8250, 106.5650, "Tổ Du lịch cộng đồng thác Tà Rùng", "Ta Rung Waterfall Ecotourism Group", 12000000, 92, False),
+        ("HPHS-001", "Trồng cà phê", "HS", "Hồ Văn La Ham", "Hồ Thị Mây", True, "Vân Kiều", "Hộ cận nghèo", 5, 16.7421, 106.6124, "Trồng cà phê chuyên canh 1.0 ha", "Coffee Farm 1.0 ha", 15000000, 85, False),
+        ("HPHS-002", "Nuôi lợn", "HS", "Hồ Thị Mưng", "Hồ Thị Mưng", True, "Vân Kiều", "Hộ nghèo", 4, 16.7435, 106.6140, "Nuôi 3 con lợn thịt & lợn nái", "Pig Raising (3 pigs)", 7000000, 90, False),
+        ("HPHS-003", "Mô hình kết hợp", "HS", "Hồ Văn Mỳ", "Hồ Thị Lan", False, "Vân Kiều", "Hộ nghèo", 6, 16.7440, 106.6152, "Nuôi dê sinh sản & trồng tràm", "Goat Raising & Acacia", 8000000, 75, False),
+        ("HPHS-009", "Mô hình kết hợp", "HS", "Hồ Văn Bình", "Hồ Thị Hoa", False, "Vân Kiều", "Hộ cận nghèo", 5, 16.7455, 106.6180, "Nhóm liên kết nuôi bò cỏ & đào ao cá", "Cooperative Cow & Fish Pond", 12000000, 80, False),
+        ("HPHL-015", "Nuôi bò", "HL", "Hồ Văn Tuấn", "Hồ Thị Hồng", True, "Vân Kiều", "Hộ nghèo", 4, 16.7310, 106.6310, "Nuôi 1 bò cỏ sinh sản", "Breeding Cow (1 head)", 8000000, 60, True),
+        ("HPHL-018", "Nuôi lợn", "HL", "Hồ Văn Át", "Hồ Thị Mai", False, "Vân Kiều", "Hộ cận nghèo", 5, 16.7325, 106.6335, "Trang trại lợn giống tại chỗ", "Piglet Breeding Farm", 15000000, 95, False),
+        ("HPHM-022", "Mô hình kết hợp", "HM", "Hồ Thị Xuân", "Hồ Thị Xuân", True, "Pa Cô", "Hộ nghèo", 3, 16.7512, 106.6050, "Đàn gà thả vườn 60 con & vườn rau", "Free-range Chicken (60) & Garden", 6000000, 88, False),
+        ("HPHM-025", "Nuôi cá", "HM", "Hồ Văn Đoàn", "Hồ Thị Cúc", False, "Vân Kiều", "Hộ cận nghèo", 5, 16.7530, 106.6088, "Mở rộng trang trại ao cá nước ngọt", "Freshwater Fish Farm Expansion", 15000000, 70, False),
+        ("HPCV-031", "Mô hình kết hợp", "CV", "Hồ Thị Păn", "Hồ Thị Păn", True, "Vân Kiều", "Hộ nghèo", 4, 16.7180, 106.5920, "Tiệm tạp hóa nhỏ & nuôi gà", "Small Grocery & Poultry", 5500000, 100, False),
+        ("HPDC-035", "Nuôi lợn", "DC", "Hồ Văn Nhờ", "Hồ Thị Đào", False, "Vân Kiều", "Hộ cận nghèo", 6, 16.7220, 106.5880, "Mở rộng trại lợn 10 con", "10-Pig Farm Expansion", 15000000, 82, False),
+        ("HLKT-049", "Trồng lạc", "KT", "Hồ Văn Bình (KT)", "Hồ Thị Sen", True, "Vân Kiều", "Hộ nghèo", 5, 16.8120, 106.5710, "Nhóm hộ trồng lạc cao sản Ka Tiêng", "High-yield Peanut Cooperative", 11000000, 90, False),
+        ("HLTR-052", "Khác", "TR", "Hồ Văn Thăm", "Hồ Thị Nhung", False, "Vân Kiều", "Hộ cận nghèo", 4, 16.8250, 106.5650, "Tổ Du lịch cộng đồng thác Tà Rùng", "Ta Rung Waterfall Ecotourism Group", 12000000, 92, False),
     ]
 
     for idx, s in enumerate(samples):
         (
-            smart_id, mtype, vcode, head_name, woman_name, is_woman,
+            smart_id, group, vcode, head_name, woman_name, is_woman,
             eth, pov, members, lat, lng, act_vi, act_en, amt, prog, risk
         ) = s
 
         hh = Household(
             smart_id=smart_id,
-            model_type=mtype,
+            model_type=group,
             village_id=v_map[vcode],
             head_name=head_name,
             beneficiary_woman_name=woman_name,
@@ -167,14 +186,15 @@ def seed_database(db: Session):
             phone=f"0987000{100 + idx}",
             lat=lat,
             lng=lng,
-            status="Đang triển khai" if prog < 100 else "Hoàn thành"
+            status="Đang triển khai" if prog < 100 else "Hoàn thành",
+            verified=True
         )
         db.add(hh)
         db.flush()
 
         lm = LivelihoodModel(
             household_id=hh.id,
-            model_code=mtype,
+            model_code=group,
             activity_name_vi=act_vi,
             activity_name_en=act_en,
             scale_description=act_vi,
@@ -209,16 +229,100 @@ def seed_database(db: Session):
         )
         db.add_all([mr1, mr2])
 
-        # Add GIS Point feature
+        # Add GIS Point feature (mirrors the household's own location, like main.py's create_household)
         gf = GisFeature(
             household_id=hh.id,
             feature_type="Point",
             geojson=f'{{"type":"Point","coordinates":[{lng},{lat}]}}',
-            area_ha=1.0 if mtype == "N" else 0.0,
+            area_ha=0.0,
             length_m=0.0,
             label=smart_id
         )
         db.add(gf)
 
     db.commit()
+
+
+def fix_legacy_model_groups(db: Session):
+    """One-time upgrade for databases seeded before the H/T/N scheme was replaced with the
+    real 'Nhóm mô hình' categories (2026-11-14). Runs on every startup but only touches rows
+    whose model_type is still a legacy value, so it is a no-op once applied."""
+    changed = False
+    for hh in db.query(Household).filter(Household.smart_id.in_(LEGACY_MODEL_GROUP_BY_SMART_ID.keys())).all():
+        group = LEGACY_MODEL_GROUP_BY_SMART_ID[hh.smart_id]
+        if hh.model_type == group:
+            continue  # already upgraded
+        hh.model_type = group
+        for lm in hh.livelihood_models:
+            lm.model_code = group
+        changed = True
+    if changed:
+        db.commit()
+
+
+def import_field_households(db: Session):
+    """Import the 53 real beneficiary households from the MCNV intake workbook (field_data.py),
+    skipping rows already imported (tracked by Household.import_ref). The source sheet has no
+    GPS, support amount or phone data, so those are left blank/zero pending field verification;
+    verified stays False until a field/commune officer confirms the record."""
+    existing = {ref for (ref,) in db.query(Household.import_ref).filter(Household.import_ref.isnot(None)).all()}
+    communes = {c.code: c for c in db.query(Commune).all()}
+    villages = {(v.commune_id, v.code): v for v in db.query(Village).all()}
+
+    added = 0
+    for row in FIELD_HOUSEHOLDS:
+        if row["import_ref"] in existing:
+            continue
+        commune = communes.get(row["commune"])
+        village = villages.get((commune.id, row["village_code"])) if commune else None
+        if not village:
+            continue  # defensive: skip rather than crash startup on an unmapped village
+
+        smart_id = _next_smart_id(db, commune.code, village.code)
+        hh = Household(
+            smart_id=smart_id,
+            model_type=row["group"],
+            village_id=village.id,
+            head_name=row["head_name"],
+            beneficiary_woman_name=row["woman_name"] or row["head_name"],
+            is_woman_headed=row["is_woman_headed"],
+            ethnicity="Vân Kiều",
+            poverty_status="Hộ nghèo",
+            phone="",
+            lat=None,
+            lng=None,
+            status="Đang triển khai",
+            verified=False,
+            import_ref=row["import_ref"],
+        )
+        db.add(hh)
+        db.flush()
+
+        db.add(LivelihoodModel(
+            household_id=hh.id,
+            model_code=row["group"],
+            activity_name_vi=row["activity"] or row["group"],
+            activity_name_en=row["activity"] or row["group"],
+            scale_description=row["notes"],
+            support_amount_vnd=0,
+            counterpart_description=row["counterpart"],
+            disbursement_status="Chưa giải ngân",
+        ))
+        added += 1
+
+    if added:
+        db.commit()
+    return added
+
+
+def _next_smart_id(db: Session, commune_code: str, village_code: str) -> str:
+    """Mirrors main.py's Smart ID scheme (no model-letter prefix): {Commune}{Village}-{seq:03d}."""
+    existing = {sid for (sid,) in db.query(Household.smart_id).all()}
+    n = max((int(sid.rsplit("-", 1)[-1]) for sid in existing if sid.rsplit("-", 1)[-1].isdigit()), default=0)
+    while True:
+        n += 1
+        sid = f"{commune_code}{village_code}-{n:03d}"
+        if sid not in existing:
+            existing.add(sid)
+            return sid
 
