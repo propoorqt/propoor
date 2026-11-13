@@ -38,6 +38,32 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("manage_users", r.json()["user"]["permissions"])
 
+    def test_legacy_password_hash_upgraded_on_login(self):
+        """Pre-existing accounts created with the old unsalted-SHA256 hash_password() (production's
+        mcnv_propoor.db, seeded before this change) must keep working and get upgraded on next login."""
+        import hashlib
+        legacy_hash = hashlib.sha256(f"mcnv_propoor_salt_{PW}".encode()).hexdigest()
+        with main.SessionLocal() as db:
+            u = db.query(main.User).filter(main.User.username == "mcnv_pm").first()
+            u.password_hash = legacy_hash
+            db.commit()
+        auth("mcnv_pm")  # logs in fine against the legacy hash
+        with main.SessionLocal() as db:
+            after = db.query(main.User).filter(main.User.username == "mcnv_pm").first().password_hash
+        self.assertTrue(after.startswith("pbkdf2_sha256$"))
+        auth("mcnv_pm")  # still logs in with the same password once rehashed
+
+    def test_login_throttled_after_repeated_failures(self):
+        for _ in range(5):
+            r = client.post("/api/auth/login", json={"username": "ratelimit_probe", "password": "wrong"})
+            self.assertEqual(r.status_code, 401)
+        r = client.post("/api/auth/login", json={"username": "ratelimit_probe", "password": "wrong"})
+        self.assertEqual(r.status_code, 429)
+        self.assertIn("Too many", r.json()["detail"])
+        # the lockout is per-username, not per-IP: other accounts on the same client are unaffected
+        self.assertEqual(client.post("/api/auth/login", json={"username": "locvutrung", "password": "x"}).status_code, 401)
+        auth("locvutrung")  # succeeds; asserts status_code == 200 internally
+
     def test_requires_token_and_expiry(self):
         self.assertEqual(client.get("/api/households").status_code, 401)
         h = auth("locvutrung")
@@ -126,6 +152,45 @@ class HouseholdTests(unittest.TestCase):
         self.assertEqual(k["delayed_households"], sum(r["delayed"] for r in rows))
         self.assertEqual(k["monitored_households"], sum(r["monitored"] for r in rows))
         self.assertEqual(k["model_h"] + k["model_t"] + k["model_n"], len(rows))
+
+
+class MonitoringRoundTests(unittest.TestCase):
+    def round_body(self, **over):
+        body = {"round_number": 1, "monitoring_date": "2026-11-10", "progress_percent": 30,
+                "health_status": "Ổn định", "risk_flag": False, "notes": "Đợt đầu", "needs_support": ""}
+        body.update(over)
+        return body
+
+    def test_create_then_upsert_round_updates_household_summary(self):
+        h = auth("mcnv_pm")
+        hid = new_hh(h).json()["id"]
+        r1 = client.post(f"/api/households/{hid}/rounds", json=self.round_body(), headers=h)
+        self.assertEqual(r1.status_code, 200, r1.text)
+        self.assertEqual((r1.json()["rounds_done"], r1.json()["progress"], r1.json()["risk_flag"]), (1, 30, False))
+
+        r2 = client.post(f"/api/households/{hid}/rounds", json=self.round_body(
+            round_number=2, progress_percent=65, risk_flag=True, needs_support="Hỗ trợ giống"), headers=h)
+        self.assertEqual((r2.json()["rounds_done"], r2.json()["progress"], r2.json()["risk_flag"], r2.json()["delayed"]), (2, 65, True, True))
+
+        detail = client.get(f"/api/households/{hid}", headers=h).json()
+        self.assertEqual([x["round_number"] for x in detail["rounds"]], [1, 2])
+
+        # upsert: resubmitting round 1 corrects it in place rather than duplicating
+        r1b = client.post(f"/api/households/{hid}/rounds", json=self.round_body(progress_percent=50), headers=h)
+        self.assertEqual(r1b.json()["rounds_done"], 2)
+        detail2 = client.get(f"/api/households/{hid}", headers=h).json()
+        self.assertEqual(len(detail2["rounds"]), 2)
+        self.assertEqual(detail2["rounds"][0]["progress_percent"], 50)
+
+    def test_round_validation_and_permissions(self):
+        h = auth("mcnv_pm")
+        hid = new_hh(h).json()["id"]
+        self.assertEqual(client.post(f"/api/households/{hid}/rounds", json=self.round_body(round_number=5), headers=h).status_code, 422)
+        self.assertEqual(client.post(f"/api/households/{hid}/rounds", json=self.round_body(progress_percent=150), headers=h).status_code, 422)
+        self.assertEqual(client.post(f"/api/households/{hid}/rounds", json=self.round_body(), headers=auth("viewer_me")).status_code, 403)
+        hl = [r for r in client.get("/api/households", headers=h).json() if r["commune_code"] == "HL"][0]
+        self.assertEqual(client.post(f"/api/households/{hl['id']}/rounds", json=self.round_body(), headers=auth("field_hp")).status_code, 403)
+        self.assertEqual(client.post("/api/households/999999/rounds", json=self.round_body(), headers=h).status_code, 404)
 
 
 class GisTests(unittest.TestCase):

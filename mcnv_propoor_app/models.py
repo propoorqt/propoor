@@ -73,7 +73,7 @@ class Household(Base):
     id = Column(Integer, primary_key=True, index=True)
     smart_id = Column(String(30), unique=True, nullable=False, index=True)
     model_type = Column(String(5), nullable=False, index=True)  # H, T, N
-    village_id = Column(Integer, ForeignKey("villages.id"), nullable=False)
+    village_id = Column(Integer, ForeignKey("villages.id"), nullable=False, index=True)
     head_name = Column(String(120), nullable=False)
     beneficiary_woman_name = Column(String(120), nullable=False)
     is_woman_headed = Column(Boolean, default=False)
@@ -98,7 +98,7 @@ class LivelihoodModel(Base):
     __tablename__ = "livelihood_models"
 
     id = Column(Integer, primary_key=True, index=True)
-    household_id = Column(Integer, ForeignKey("households.id"), nullable=False)
+    household_id = Column(Integer, ForeignKey("households.id"), nullable=False, index=True)
     model_code = Column(String(5), nullable=False)  # H, T, N
     activity_name_vi = Column(String(200), nullable=False)
     activity_name_en = Column(String(200), nullable=False)
@@ -116,7 +116,7 @@ class MonitoringRound(Base):
     __tablename__ = "monitoring_rounds"
 
     id = Column(Integer, primary_key=True, index=True)
-    household_id = Column(Integer, ForeignKey("households.id"), nullable=False)
+    household_id = Column(Integer, ForeignKey("households.id"), nullable=False, index=True)
     round_number = Column(Integer, nullable=False)  # 1, 2, 3, 4
     monitoring_date = Column(String(20), nullable=False)
     monitor_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
@@ -135,7 +135,7 @@ class GisFeature(Base):
     __tablename__ = "gis_features"
 
     id = Column(Integer, primary_key=True, index=True)
-    household_id = Column(Integer, ForeignKey("households.id"), nullable=False)
+    household_id = Column(Integer, ForeignKey("households.id"), nullable=False, index=True)
     feature_type = Column(String(20), nullable=False)  # Point, Line, Polygon
     geojson = Column(Text, nullable=False)
     area_ha = Column(Float, default=0.0)

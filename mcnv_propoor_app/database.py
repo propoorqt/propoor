@@ -17,14 +17,27 @@ Base = declarative_base()
 
 
 def ensure_schema():
-    """create_all never alters existing tables: add columns introduced after the first release."""
+    """create_all never alters existing tables: add columns/indexes introduced after the first release."""
     from sqlalchemy import inspect, text
     insp = inspect(engine)
-    if "households" in insp.get_table_names():
+    tables = insp.get_table_names()
+    if "households" in tables:
         cols = {c["name"] for c in insp.get_columns("households")}
         if "verified" not in cols:
             with engine.begin() as conn:
                 conn.execute(text("ALTER TABLE households ADD COLUMN verified BOOLEAN DEFAULT 0"))
+
+    # FK lookup indexes added after the first release (Base.metadata.create_all only applies index=True to new tables)
+    fk_indexes = {
+        "households": "village_id",
+        "livelihood_models": "household_id",
+        "monitoring_rounds": "household_id",
+        "gis_features": "household_id",
+    }
+    with engine.begin() as conn:
+        for table, col in fk_indexes.items():
+            if table in tables:
+                conn.execute(text(f"CREATE INDEX IF NOT EXISTS ix_{table}_{col} ON {table} ({col})"))
 
 
 def get_db():

@@ -341,6 +341,10 @@ Object.assign(I18N.vi, {
   th_round: "Đợt", th_date: "Ngày", th_monitor: "Người giám sát", th_health: "Tình hình", th_notes: "Ghi chú",
   // M&E
   me_title: "Theo dõi Giám sát & Đánh giá", me_rounds: "Số đợt giám sát", me_last: "Lần gần nhất", me_of4: "/ 4 đợt",
+  btn_add_round: "+ Ghi nhận đợt giám sát", rnd_title: "Ghi nhận đợt giám sát", rnd_number: "Đợt số",
+  rnd_date: "Ngày giám sát", rnd_progress: "Tiến độ (%)", rnd_health: "Tình hình (sức khỏe cây trồng/vật nuôi)",
+  rnd_risk: "Có cảnh báo rủi ro", rnd_notes: "Ghi chú / kết quả", rnd_needs: "Nhu cầu hỗ trợ tiếp theo",
+  rnd_saved: "Đã lưu đợt giám sát", rnd_overwrite_hint: "Đợt này đã có dữ liệu, lưu sẽ ghi đè bản ghi cũ",
   // reports
   rep_title: "Báo cáo & Xuất dữ liệu", rep_summary: "Tổng hợp theo thôn", rep_export_title: "Xuất danh sách hộ (CSV)",
   rep_export_desc: "Danh sách đầy đủ trong phạm vi được phân quyền, mở được bằng Excel. Có chứa thông tin cá nhân, mỗi lần xuất được ghi vào nhật ký.",
@@ -419,6 +423,10 @@ Object.assign(I18N.en, {
   prof_relocate: "Update location", prof_no_gps: "No coordinates",
   th_round: "Round", th_date: "Date", th_monitor: "Monitored by", th_health: "Situation", th_notes: "Notes",
   me_title: "Monitoring & Evaluation Tracking", me_rounds: "Rounds done", me_last: "Latest visit", me_of4: "/ 4 rounds",
+  btn_add_round: "+ Record monitoring round", rnd_title: "Record monitoring round", rnd_number: "Round",
+  rnd_date: "Visit date", rnd_progress: "Progress (%)", rnd_health: "Situation (crop/livestock condition)",
+  rnd_risk: "Flag a risk", rnd_notes: "Notes / outcome", rnd_needs: "Next support needed",
+  rnd_saved: "Monitoring round saved", rnd_overwrite_hint: "This round already has data; saving will overwrite it",
   rep_title: "Reports & Data Export", rep_summary: "Summary by village", rep_export_title: "Export household list (CSV)",
   rep_export_desc: "Full list within your permitted scope, opens in Excel. Contains personal data; every export is written to the audit log.",
   rep_export_btn: "Download household list (CSV)", rep_no_export: "Your role can view aggregate reports only and cannot export personal data.",

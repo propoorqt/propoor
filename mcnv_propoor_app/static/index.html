@@ -468,6 +468,28 @@
   </div>
 </div>
 
+<!-- Record / correct a monitoring round -->
+<div class="modal-backdrop" id="modal-round">
+  <div class="modal-box" style="max-width:520px">
+    <div class="modal-head"><h3 id="round-form-title" data-i18n="rnd_title"></h3><button class="x-btn" onclick="closeModal('modal-round')">✕</button></div>
+    <form onsubmit="submitRoundForm(event)">
+      <div class="form-grid">
+        <div><label class="fl" data-i18n="rnd_number"></label><select id="rnd-number"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></div>
+        <div><label class="fl" data-i18n="rnd_date"></label><input type="date" id="rnd-date" required></div>
+        <div><label class="fl" data-i18n="rnd_progress"></label><input type="number" id="rnd-progress" min="0" max="100" value="0" required></div>
+        <div><label class="fl" data-i18n="rnd_health"></label><input type="text" id="rnd-health" maxlength="80" required></div>
+        <div class="full"><label><input type="checkbox" id="rnd-risk"> <span data-i18n="rnd_risk"></span></label></div>
+        <div class="full"><label class="fl" data-i18n="rnd_notes"></label><textarea id="rnd-notes" rows="2" maxlength="2000"></textarea></div>
+        <div class="full"><label class="fl" data-i18n="rnd_needs"></label><textarea id="rnd-needs" rows="2" maxlength="2000"></textarea></div>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn ghost" onclick="closeModal('modal-round')" data-i18n="common_cancel"></button>
+        <button type="submit" class="btn" data-i18n="common_save"></button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <!-- Add user -->
 <div class="modal-backdrop" id="modal-user">
   <div class="modal-box" style="max-width:520px">

@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 import csv
-import hmac
 import io
 import json
 import os
@@ -8,7 +7,7 @@ import secrets
 import time
 from typing import Optional, Literal
 
-from fastapi import FastAPI, Depends, HTTPException, Header, Query
+from fastapi import FastAPI, Depends, HTTPException, Header, Query, Request
 from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -17,9 +16,10 @@ from sqlalchemy.orm import Session, selectinload
 from database import engine, Base, get_db, SessionLocal, ensure_schema
 from models import (
     Role, User, Commune, Village, Household,
-    LivelihoodModel, GisFeature, AuditLog
+    LivelihoodModel, MonitoringRound, GisFeature, AuditLog
 )
-from seed_data import seed_database, hash_password
+from seed_data import seed_database
+from security import hash_password, verify_password, LoginThrottle
 from geo import validate_geometry, line_length_m, ring_area_m2
 
 # Create tables, add late columns, seed initial data
@@ -41,6 +41,19 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 # Simple in-memory session store: token -> (user_id, expires_at). Production: Redis / JWT.
 ACTIVE_TOKENS = {}
 TOKEN_TTL_SECONDS = 12 * 3600
+LOGIN_THROTTLE = LoginThrottle(max_attempts=5, window_seconds=600, lockout_seconds=600)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "same-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), payment=(), geolocation=(self)"
+    if request.url.scheme == "https":
+        response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
+    return response
 
 DELAY_THRESHOLD = 70  # latest progress below this % counts as "delayed"
 STATUSES = ("Đang triển khai", "Hoàn thành", "Tạm dừng")
@@ -160,6 +173,16 @@ class GisFeatureUpdate(BaseModel):
     label: str = Field(max_length=150)
 
 
+class MonitoringRoundCreate(BaseModel):
+    round_number: int = Field(ge=1, le=4)
+    monitoring_date: str = Field(min_length=1, max_length=20)
+    progress_percent: int = Field(ge=0, le=100)
+    health_status: str = Field("Bình thường", max_length=80)
+    risk_flag: bool = False
+    notes: str = ""
+    needs_support: str = ""
+
+
 class UserCreate(BaseModel):
     username: str = Field(min_length=3, max_length=64)
     password: str = Field(min_length=6)
@@ -191,12 +214,23 @@ def serve_login():
 
 # --- Auth API ---
 @app.post("/api/auth/login")
-def login(req: LoginRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.username == req.username.strip()).first()
-    if not user or not hmac.compare_digest(user.password_hash, hash_password(req.password)):
+def login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
+    username = req.username.strip()
+    throttle_key = f"{username}:{request.client.host if request.client else 'unknown'}"
+    wait = LOGIN_THROTTLE.blocked_seconds(throttle_key)
+    if wait:
+        raise HTTPException(status_code=429, detail=f"Too many failed attempts. Try again in {wait}s")
+
+    user = db.query(User).filter(User.username == username).first()
+    valid, needs_rehash = verify_password(req.password, user.password_hash) if user else (False, False)
+    if not user or not valid:
+        LOGIN_THROTTLE.register_failure(throttle_key)
         raise HTTPException(status_code=401, detail="Invalid username or password")
+    LOGIN_THROTTLE.clear(throttle_key)
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account is disabled")
+    if needs_rehash:
+        user.password_hash = hash_password(req.password)
 
     token = secrets.token_urlsafe(32)
     ACTIVE_TOKENS[token] = (user.id, time.time() + TOKEN_TTL_SECONDS)
@@ -418,8 +452,9 @@ def household_detail(hh_id: int, user: User = Depends(get_current_user), db: Ses
         "counterpart_description": lm.counterpart_description if lm else "",
         "disbursement_status": lm.disbursement_status if lm else "",
     }
-    users = {u.id: u.full_name for u in db.query(User).all()}
     rounds, _ = _latest_round(h)
+    monitor_ids = {r.monitor_user_id for r in rounds if r.monitor_user_id}
+    users = {u.id: u.full_name for u in db.query(User).filter(User.id.in_(monitor_ids)).all()} if monitor_ids else {}
     data["rounds"] = [{
         "round_number": r.round_number,
         "monitoring_date": r.monitoring_date,
@@ -435,12 +470,8 @@ def household_detail(hh_id: int, user: User = Depends(get_current_user), db: Ses
 
 
 def _next_smart_id(db: Session, model_type: str, village: Village) -> str:
-    n = 0
-    for (sid,) in db.query(Household.smart_id).all():
-        tail = sid.rsplit("-", 1)[-1]
-        if tail.isdigit():
-            n = max(n, int(tail))
-    existing = {sid for (sid,) in db.query(Household.smart_id).all()}
+    existing = {sid for (sid,) in db.query(Household.smart_id).all()}  # one query
+    n = max((int(sid.rsplit("-", 1)[-1]) for sid in existing if sid.rsplit("-", 1)[-1].isdigit()), default=0)
     while True:
         n += 1
         sid = f"{model_type}-{village.commune.code}{village.code}-{n:03d}"
@@ -499,7 +530,7 @@ def create_household(
         ))
     audit(db, user, "CREATE", "households", hh.id, f"Created {smart_id}")
     db.commit()
-    return {"status": "created", "smart_id": smart_id, "id": hh.id}
+    return household_dict(hh)  # lets the client append to its local state instead of refetching the whole list
 
 
 @app.put("/api/households/{hh_id}")
@@ -550,7 +581,36 @@ def update_household(
 
     audit(db, user, "UPDATE", "households", h.id, f"Updated {h.smart_id}: {', '.join(sorted(data))}")
     db.commit()
-    return {"status": "updated", "id": h.id, "smart_id": h.smart_id}
+    return household_dict(h)  # lets the client patch its local state instead of refetching the whole list
+
+
+# --- M&E monitoring rounds (ToR §4.2: date, officer, progress, findings, next support need) ---
+@app.post("/api/households/{hh_id}/rounds")
+def upsert_monitoring_round(
+    hh_id: int,
+    req: MonitoringRoundCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    require(user, "edit")
+    h = get_household_or_404(db, hh_id)
+    check_scope(user, h)
+
+    existing = next((r for r in h.monitoring_rounds if r.round_number == req.round_number), None)
+    if existing:
+        for k, v in req.model_dump(exclude={"round_number"}).items():
+            setattr(existing, k, v)
+        existing.monitor_user_id = user.id
+        action, rnd = "UPDATE", existing
+    else:
+        rnd = MonitoringRound(household_id=h.id, monitor_user_id=user.id, **req.model_dump())
+        db.add(rnd)
+        action = "CREATE"
+
+    audit(db, user, action, "monitoring_rounds", hh_id, f"Round {req.round_number} for {h.smart_id}")
+    db.commit()
+    db.refresh(h)
+    return household_dict(h)
 
 
 # --- GIS Features API (drawn points / lines / polygons, linked to a household) ---

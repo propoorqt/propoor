@@ -1,14 +1,10 @@
 # -*- coding: utf-8 -*-
-import hashlib
 from sqlalchemy.orm import Session
 from models import (
     Role, User, Commune, Village, Household,
     LivelihoodModel, MonitoringRound, GisFeature
 )
-
-
-def hash_password(password: str) -> str:
-    return hashlib.sha256(f"mcnv_propoor_salt_{password}".encode("utf-8")).hexdigest()
+from security import hash_password  # re-exported for main.py and existing imports
 
 
 def seed_database(db: Session):

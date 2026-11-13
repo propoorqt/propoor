@@ -8,7 +8,7 @@ let me = JSON.parse(localStorage.getItem("mcnv_user") || "{}");
 let PERMS = new Set(me.permissions || []);
 const can = (...p) => p.some(x => PERMS.has(x));
 
-const S = { meta: null, hh: [], hhById: {}, gis: [], dash: null, view: null, profileId: null, editId: null, roles: [] };
+const S = { meta: null, hh: [], hhById: {}, gis: [], dash: null, view: null, profileId: null, profileDetail: null, editId: null, roles: [] };
 let coordDirty = false;
 
 // ---------------------------------------------------------------- helpers
@@ -182,6 +182,21 @@ async function reloadData() {
   [S.hh, S.gis] = await Promise.all([api("/api/households"), api("/api/gis-features")]);
   S.hhById = Object.fromEntries(S.hh.map(h => [h.id, h]));
 }
+
+// Merge a single updated/created household into local state without refetching the whole list.
+// Field data connections are limited (ToR §2), so create/edit/relocate patch in place instead.
+function putHousehold(h) {
+  const i = S.hh.findIndex(x => x.id === h.id);
+  if (i === -1) S.hh.push(h); else S.hh[i] = h;
+  S.hhById[h.id] = h;
+}
+
+function putGisFeature(g) {
+  const i = S.gis.findIndex(x => x.id === g.id);
+  if (i === -1) S.gis.push(g); else S.gis[i] = g;
+}
+
+function removeGisFeature(id) { S.gis = S.gis.filter(g => g.id !== id); }
 
 function matchHH(h, f) {
   if (f.commune && f.commune !== "ALL" && h.commune_code !== f.commune) return false;
@@ -438,14 +453,13 @@ async function popupAct(act, id) {
     else if (act === "gisdel") {
       if (!confirm(t("confirm_delete"))) return;
       await api("/api/gis-features/" + id, { method: "DELETE" });
-      S.gis = await api("/api/gis-features");
+      removeGisFeature(id);
       M.map.closePopup(); renderMap();
     } else if (act === "gisrename") {
       const g = S.gis.find(x => x.id === id);
       const name = prompt(t("feat_label"), g ? g.label : "");
       if (name === null) return;
-      await api("/api/gis-features/" + id, { method: "PUT", body: { label: name } });
-      S.gis = await api("/api/gis-features");
+      putGisFeature(await api("/api/gis-features/" + id, { method: "PUT", body: { label: name } }));
       M.map.closePopup(); renderMap();
     }
   } catch (e) { if (e.message !== "401") toast(e.message, true); }
@@ -646,10 +660,10 @@ async function submitFeature(e) {
   const geometry = p.type === "Point" ? { type: "Point", coordinates: c[0] }
     : p.type === "Line" ? { type: "LineString", coordinates: c } : { type: "Polygon", coordinates: [[...c, c[0]]] };
   try {
-    await api("/api/gis-features", { method: "POST", body: { household_id: +val("feat-hh"), feature_type: p.type, geometry, label: val("feat-label") } });
+    const saved = await api("/api/gis-features", { method: "POST", body: { household_id: +val("feat-hh"), feature_type: p.type, geometry, label: val("feat-label") } });
+    putGisFeature(saved);
     closeModal("modal-feat");
     toast(t("feat_saved"));
-    S.gis = await api("/api/gis-features");
     resetInteraction();
     if (M.tool !== "select") updateBar();
     renderMap();
@@ -718,6 +732,7 @@ async function openProfile(id) {
   try {
     const d = await api("/api/households/" + id);
     if (S.profileId !== id) return;
+    S.profileDetail = d;
     const kv = (k, v) => `<dt>${esc(t(k))}</dt><dd>${v}</dd>`;
     $("prof-body").innerHTML = `
       <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
@@ -744,7 +759,9 @@ async function openProfile(id) {
         ${kv("prof_disb", esc(tv(d.livelihood.disbursement_status)))}${kv("prof_counterpart", esc(d.livelihood.counterpart_description))}
         ${kv("th_status", esc(tv(d.status)))}
       </dl></div>
-      <div class="psec"><h4>${esc(t("prof_sec_me"))}</h4>${d.rounds.length ? `<div class="tbl-wrap"><table>
+      <div class="psec"><h4>${esc(t("prof_sec_me"))}
+        ${can("edit") ? `<button class="btn ghost sm" style="float:right" onclick="openRoundForm(${d.id})">${esc(t("btn_add_round"))}</button>` : ""}
+      </h4>${d.rounds.length ? `<div class="tbl-wrap"><table>
         <thead><tr><th>${esc(t("th_round"))}</th><th>${esc(t("th_date"))}</th><th>${esc(t("th_progress"))}</th><th>${esc(t("th_health"))}</th><th>${esc(t("th_notes"))}</th></tr></thead>
         <tbody>${d.rounds.map(r => `<tr><td class="ctr">${r.round_number}</td><td>${esc(r.monitoring_date)}</td><td>${r.progress_percent}%</td>
           <td>${esc(tv(r.health_status))} ${r.risk_flag ? `<span class="badge b-bad">${esc(t("att_risk"))}</span>` : ""}</td>
@@ -759,15 +776,60 @@ async function openProfile(id) {
 
 function closeProfile() { $("prof-panel").classList.remove("on"); S.profileId = null; }
 
+// ---------------------------------------------------------------- monitoring round form (ToR §4.2)
+function roundForDisplay() {
+  return (S.profileDetail && S.profileDetail.id === S.roundHhId) ? S.profileDetail.rounds : [];
+}
+
+function roundNumberChanged() {
+  const n = +val("rnd-number");
+  const r = roundForDisplay().find(x => x.round_number === n);
+  $("rnd-date").value = r ? r.monitoring_date : new Date().toISOString().slice(0, 10);
+  $("rnd-progress").value = r ? r.progress_percent : 0;
+  $("rnd-health").value = r ? r.health_status : "";
+  $("rnd-risk").checked = r ? r.risk_flag : false;
+  $("rnd-notes").value = r ? r.notes : "";
+  $("rnd-needs").value = r ? r.needs_support : "";
+}
+
+function openRoundForm(hhId) {
+  S.roundHhId = hhId;
+  const rounds = roundForDisplay();
+  const nextN = Math.min(4, (rounds.length ? Math.max(...rounds.map(r => r.round_number)) : 0) + 1);
+  fillSelect("rnd-number", [1, 2, 3, 4].map(n => ({ v: String(n), l: rounds.some(r => r.round_number === n) ? `${n} (${t("common_actions")}: ${t("btn_edit")})` : String(n) })));
+  $("rnd-number").value = String(nextN);
+  $("rnd-number").onchange = roundNumberChanged;
+  roundNumberChanged();
+  $("modal-round").classList.add("on");
+}
+
+async function submitRoundForm(e) {
+  e.preventDefault();
+  const body = {
+    round_number: +val("rnd-number"), monitoring_date: val("rnd-date"), progress_percent: +val("rnd-progress"),
+    health_status: val("rnd-health").trim(), risk_flag: chk("rnd-risk"), notes: val("rnd-notes").trim(), needs_support: val("rnd-needs").trim()
+  };
+  try {
+    const saved = await api(`/api/households/${S.roundHhId}/rounds`, { method: "POST", body });
+    putHousehold(saved);
+    closeModal("modal-round");
+    toast(t("rnd_saved"));
+    if (S.view) await renderView(S.view);
+    if (S.profileId === S.roundHhId) openProfile(S.roundHhId);
+  } catch (err) { if (err.message !== "401") toast(err.message, true); }
+}
+
 async function relocate(id) {
   const h = S.hhById[id];
   closeProfile();
   await go("map");
   startPick(`${t("pick_banner_relocate")} ${h.smart_id}`, async ll => {
     try {
-      await api("/api/households/" + id, { method: "PUT", body: { lat: +ll.lat.toFixed(7), lng: +ll.lng.toFixed(7) } });
+      const updated = await api("/api/households/" + id, { method: "PUT", body: { lat: +ll.lat.toFixed(7), lng: +ll.lng.toFixed(7) } });
+      putHousehold(updated);
+      S.gis = await api("/api/gis-features");  // the household's own Point feature moved with it server-side
       toast(t("reloc_done"));
-      await reloadData(); renderMap(); focusHH(id);
+      renderMap(); focusHH(id);
     } catch (e) { if (e.message !== "401") toast(e.message, true); }
   });
 }
@@ -842,18 +904,22 @@ async function submitHhForm(e) {
     support_amount_vnd: +val("f-amount"), verified: chk("f-verified")
   };
   try {
-    let id = S.editId;
+    let id = S.editId, saved, coordsChanged;
     if (id) {
+      const prev = S.hhById[id];
       const body = { ...common, status: val("f-status") };
+      coordsChanged = hasCoord && (+lat !== prev.lat || +lng !== prev.lng);
       if (hasCoord) { body.lat = +lat; body.lng = +lng; }
-      await api("/api/households/" + id, { method: "PUT", body });
+      saved = await api("/api/households/" + id, { method: "PUT", body });
     } else {
-      const r = await api("/api/households", { method: "POST", body: { ...common, model_type: val("f-model"), village_code: val("f-village"), lat: hasCoord ? +lat : null, lng: hasCoord ? +lng : null } });
-      id = r.id;
+      saved = await api("/api/households", { method: "POST", body: { ...common, model_type: val("f-model"), village_code: val("f-village"), lat: hasCoord ? +lat : null, lng: hasCoord ? +lng : null } });
+      id = saved.id;
+      coordsChanged = hasCoord;  // the server auto-creates a Point feature for the new household
     }
+    putHousehold(saved);
+    if (coordsChanged) S.gis = await api("/api/gis-features");  // skip this fetch when only non-spatial fields changed
     closeModal("modal-hh");
     toast(t("saved_ok"));
-    await reloadData();
     renderNav();
     if (S.view) await renderView(S.view);
     if (S.profileId === id) openProfile(id);
