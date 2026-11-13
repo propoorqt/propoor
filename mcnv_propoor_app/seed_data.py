@@ -220,7 +220,7 @@ def seed_database(db: Session):
             geojson=f'{{"type":"Point","coordinates":[{lng},{lat}]}}',
             area_ha=1.0 if mtype == "N" else 0.0,
             length_m=0.0,
-            label=f"{smart_id} - {head_name}"
+            label=smart_id
         )
         db.add(gf)
 

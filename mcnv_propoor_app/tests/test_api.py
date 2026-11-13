@@ -1,0 +1,183 @@
+# -*- coding: utf-8 -*-
+"""API tests against a throw-away SQLite DB. Run:  python -m unittest discover -s tests -v"""
+import os
+import sys
+import tempfile
+import time
+import unittest
+
+_tmp = tempfile.mkdtemp(prefix="mcnv_test_")
+os.environ["DATABASE_URL"] = f"sqlite:///{os.path.join(_tmp, 'test.db')}"
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from fastapi.testclient import TestClient  # noqa: E402
+import main  # noqa: E402
+
+client = TestClient(main.app)
+PW = "mcnv2026"
+
+
+def auth(username):
+    r = client.post("/api/auth/login", json={"username": username, "password": PW})
+    assert r.status_code == 200, r.text
+    return {"Authorization": "Bearer " + r.json()["token"]}
+
+
+def new_hh(headers, **over):
+    body = {"model_type": "H", "village_code": "HS", "head_name": "Test Chủ hộ",
+            "beneficiary_woman_name": "Test Phụ nữ", "activity_name_vi": "Nuôi gà",
+            "lat": 16.7450, "lng": 106.6150}
+    body.update(over)
+    return client.post("/api/households", json=body, headers=headers)
+
+
+class AuthTests(unittest.TestCase):
+    def test_login_and_bad_password(self):
+        self.assertEqual(client.post("/api/auth/login", json={"username": "locvutrung", "password": "x"}).status_code, 401)
+        r = client.post("/api/auth/login", json={"username": "locvutrung", "password": PW})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("manage_users", r.json()["user"]["permissions"])
+
+    def test_requires_token_and_expiry(self):
+        self.assertEqual(client.get("/api/households").status_code, 401)
+        h = auth("locvutrung")
+        token = h["Authorization"].split()[1]
+        uid, _ = main.ACTIVE_TOKENS[token]
+        main.ACTIVE_TOKENS[token] = (uid, time.time() - 1)
+        self.assertEqual(client.get("/api/households", headers=h).status_code, 401)
+
+
+class RbacTests(unittest.TestCase):
+    def test_viewer_gets_aggregates_only(self):
+        h = auth("viewer_me")
+        d = client.get("/api/dashboard/summary", headers=h)
+        self.assertEqual(d.status_code, 200)
+        self.assertEqual(d.json()["attention"], [])
+        for url in ("/api/households", "/api/gis-features", "/api/households/1", "/api/export/households.csv"):
+            self.assertEqual(client.get(url, headers=h).status_code, 403, url)
+
+    def test_field_officer_scope(self):
+        h = auth("field_hp")
+        rows = client.get("/api/households", headers=h).json()
+        self.assertTrue(rows and all(r["commune_code"] == "HP" for r in rows))
+        self.assertEqual(new_hh(h, village_code="KT").status_code, 403)  # HL village
+        hl = [r for r in auth("locvutrung") and client.get("/api/households", headers=auth("locvutrung")).json()
+              if r["commune_code"] == "HL"][0]
+        self.assertEqual(client.get(f"/api/households/{hl['id']}", headers=h).status_code, 403)
+        self.assertEqual(client.put(f"/api/households/{hl['id']}", json={"phone": "1"}, headers=h).status_code, 403)
+
+    def test_commune_staff_cannot_create_but_can_edit(self):
+        h = auth("commune_hl")
+        self.assertEqual(new_hh(h, village_code="KT").status_code, 403)
+        hh = client.get("/api/households", headers=h).json()[0]
+        self.assertEqual(client.put(f"/api/households/{hh['id']}", json={"verified": True}, headers=h).status_code, 200)
+
+    def test_admin_only_endpoints(self):
+        for u in ("mcnv_pm", "field_hp", "viewer_me"):
+            h = auth(u)
+            for url in ("/api/users", "/api/roles", "/api/audit-logs"):
+                self.assertEqual(client.get(url, headers=h).status_code, 403, (u, url))
+        self.assertEqual(client.get("/api/audit-logs", headers=auth("locvutrung")).status_code, 200)
+
+
+class HouseholdTests(unittest.TestCase):
+    def test_create_unique_ids_and_no_default_location(self):
+        h = auth("mcnv_pm")
+        a = new_hh(h, lat=None, lng=None).json()
+        b = new_hh(h).json()
+        self.assertNotEqual(a["smart_id"], b["smart_id"])
+        got = client.get(f"/api/households/{a['id']}", headers=h).json()
+        self.assertIsNone(got["lat"])
+        self.assertEqual(client.get("/api/dashboard/summary", headers=h).json()["kpis"]["unlocated_households"] >= 1, True)
+
+    def test_validation(self):
+        h = auth("mcnv_pm")
+        self.assertEqual(new_hh(h, model_type="X").status_code, 422)
+        self.assertEqual(new_hh(h, lat=123.0).status_code, 422)
+        self.assertEqual(new_hh(h, lat=16.7, lng=None).status_code, 400)
+        self.assertEqual(new_hh(h, village_code="ZZ").status_code, 400)
+
+    def test_update_moves_location_and_point_feature(self):
+        h = auth("mcnv_pm")
+        hid = new_hh(h).json()["id"]
+        r = client.put(f"/api/households/{hid}", json={"lat": 16.7501, "lng": 106.6201, "verified": True,
+                                                         "support_amount_vnd": 9000000, "status": "Hoàn thành"}, headers=h)
+        self.assertEqual(r.status_code, 200)
+        d = client.get(f"/api/households/{hid}", headers=h).json()
+        self.assertEqual((d["lat"], d["lng"], d["verified"], d["support_amount_vnd"], d["status"]),
+                         (16.7501, 106.6201, True, 9000000, "Hoàn thành"))
+        pts = [g for g in d["gis_features"] if g["feature_type"] == "Point"]
+        self.assertEqual(pts[0]["geometry"]["coordinates"], [106.6201, 16.7501])
+        self.assertEqual(client.put(f"/api/households/{hid}", json={"status": "bogus"}, headers=h).status_code, 400)
+        self.assertEqual(client.put(f"/api/households/{hid}", json={"lat": 16.7}, headers=h).status_code, 400)
+
+    def test_detail_contains_monitoring_history(self):
+        h = auth("mcnv_pm")
+        hid = [r for r in client.get("/api/households", headers=h).json() if r["rounds_done"] == 2][0]["id"]
+        d = client.get(f"/api/households/{hid}", headers=h).json()
+        self.assertEqual([r["round_number"] for r in d["rounds"]], [1, 2])
+
+    def test_dashboard_matches_list(self):
+        h = auth("mcnv_pm")
+        rows = client.get("/api/households", headers=h).json()
+        k = client.get("/api/dashboard/summary", headers=h).json()["kpis"]
+        self.assertEqual(k["total_households"], len(rows))
+        self.assertEqual(k["risk_alerts"], sum(r["risk_flag"] for r in rows))
+        self.assertEqual(k["delayed_households"], sum(r["delayed"] for r in rows))
+        self.assertEqual(k["monitored_households"], sum(r["monitored"] for r in rows))
+        self.assertEqual(k["model_h"] + k["model_t"] + k["model_n"], len(rows))
+
+
+class GisTests(unittest.TestCase):
+    SQUARE = [[106.6150, 16.7450], [106.61594, 16.7450], [106.61594, 16.74590], [106.6150, 16.74590]]
+
+    def test_polygon_area_and_line_length(self):
+        h = auth("mcnv_pm")
+        hid = new_hh(h).json()["id"]
+        r = client.post("/api/gis-features", headers=h, json={
+            "household_id": hid, "feature_type": "Polygon", "label": "Vườn",
+            "geometry": {"type": "Polygon", "coordinates": [self.SQUARE]}})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertAlmostEqual(r.json()["area_ha"], 1.0, delta=0.03)  # ~100 m x 100 m
+        ring = r.json()["geometry"]["coordinates"][0]
+        self.assertEqual(ring[0], ring[-1])  # ring closed server-side
+        ln = client.post("/api/gis-features", headers=h, json={
+            "household_id": hid, "feature_type": "Line",
+            "geometry": {"type": "LineString", "coordinates": [[106.615, 16.745], [106.615, 16.746]]}})
+        self.assertAlmostEqual(ln.json()["length_m"], 111.2, delta=1.0)
+        fid = ln.json()["id"]
+        self.assertEqual(client.put(f"/api/gis-features/{fid}", json={"label": "Đường nước"}, headers=h).json()["label"], "Đường nước")
+        self.assertEqual(client.delete(f"/api/gis-features/{fid}", headers=h).status_code, 200)
+        ids = [g["id"] for g in client.get("/api/gis-features", headers=h).json()]
+        self.assertNotIn(fid, ids)
+
+    def test_invalid_geometry_and_scope(self):
+        h = auth("mcnv_pm")
+        hid = new_hh(h).json()["id"]
+        bad = [("Polygon", {"type": "Polygon", "coordinates": [[[106.6, 16.7], [106.7, 16.7]]]}),
+               ("Line", {"type": "Polygon", "coordinates": []}),
+               ("Point", {"type": "Point", "coordinates": [999, 16]})]
+        for ft, geom in bad:
+            r = client.post("/api/gis-features", headers=h, json={"household_id": hid, "feature_type": ft, "geometry": geom})
+            self.assertEqual(r.status_code, 400, (ft, r.text))
+        hl = [r for r in client.get("/api/households", headers=h).json() if r["commune_code"] == "HL"][0]
+        r = client.post("/api/gis-features", headers=auth("field_hp"), json={
+            "household_id": hl["id"], "feature_type": "Point", "geometry": {"type": "Point", "coordinates": [106.5, 16.8]}})
+        self.assertEqual(r.status_code, 403)
+
+
+class ExportTests(unittest.TestCase):
+    def test_export_permission_bom_and_formula_guard(self):
+        self.assertEqual(client.get("/api/export/households.csv", headers=auth("field_hp")).status_code, 403)
+        h = auth("mcnv_pm")
+        new_hh(h, head_name="=HYPERLINK(\"http://x\")")
+        r = client.get("/api/export/households.csv", headers=h)
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.text.startswith("﻿Smart_ID"))
+        self.assertIn("'=HYPERLINK", r.text)
+        logs = client.get("/api/audit-logs", headers=auth("locvutrung")).json()
+        self.assertTrue(any(a["action"] == "EXPORT" for a in logs))
+
+
+if __name__ == "__main__":
+    unittest.main()

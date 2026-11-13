@@ -3,1027 +3,494 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MCNV PRO-POOR WebGIS</title>
-  <script src="/static/i18n.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <title>MCNV PRO-POOR M&E</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+  <script src="/static/i18n.js"></script>
   <style>
+    :root {
+      --g: #1B5E20; --g2: #2E7D32; --g3: #388E3C; --g-soft: #F0FDF4; --g-line: #86EFAC;
+      --bg: #F8FAFC; --card: #FFFFFF; --bd: #CBD5E1; --bd-soft: #E2E8F0;
+      --tx: #1E293B; --tx2: #64748B; --danger: #B91C1C; --warn: #B45309;
+      --mH: #22C55E; --mT: #38BDF8; --mN: #F59E0B;
+    }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Arial, sans-serif; }
-    html, body { height: 100%; width: 100%; overflow: hidden; background: #F8FAFC; color: #1E293B; font-size: 14px; }
+    html, body { height: 100%; background: var(--bg); color: var(--tx); font-size: 14px; }
+    button { font: inherit; cursor: pointer; }
+    h2 { font-size: 20px; color: var(--g); }
+    h3 { font-size: 15px; color: var(--tx); }
 
-    .app-shell { display: flex; height: 100vh; width: 100vw; }
+    /* ---------- Shell ---------- */
+    .topbar { height: 52px; background: var(--g); color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; position: relative; z-index: 1200; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand b { font-size: 17px; letter-spacing: .4px; }
+    .brand small { opacity: .85; font-size: 12px; }
+    .top-right { display: flex; align-items: center; gap: 8px; }
+    .user-badge { font-size: 13px; background: rgba(255,255,255,.16); padding: 4px 10px; border-radius: 4px; max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .btn-top { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.4); padding: 5px 10px; border-radius: 6px; font-weight: 600; font-size: 13px; }
+    .btn-top:hover { background: #fff; color: var(--g); }
+    .btn-top.active { background: #fff; color: var(--g); }
+    #nav-toggle { display: none; }
+    .body { display: flex; height: calc(100vh - 52px); }
 
-    /* LEFT SIDEBAR (CLEAN LIGHT SLATE) */
-    .sidebar {
-      width: 280px;
-      background: #FFFFFF;
-      border-right: 1px solid #CBD5E1;
-      display: flex;
-      flex-direction: column;
-      z-index: 1000;
-      flex-shrink: 0;
-      box-shadow: 2px 0 8px rgba(15, 23, 42, 0.06);
-    }
-    .sidebar-header {
-      padding: 12px 14px;
-      border-bottom: 1px solid #E2E8F0;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      background: #F8FAFC;
-    }
-    .brand-title { font-size: 15px; font-weight: 700; color: #1B5E20; }
-    .brand-sub { font-size: 11.5px; color: #64748B; }
-    .btn-amber {
-      background: #F59E0B;
-      color: #0F172A;
-      border: none;
-      padding: 7px 12px;
-      border-radius: 6px;
-      font-size: 13px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .btn-amber:hover { background: #D97706; }
+    .nav { width: 248px; background: var(--card); border-right: 1px solid var(--bd); overflow-y: auto; flex-shrink: 0; padding: 8px 0; z-index: 1100; }
+    .nav-group { padding: 10px 16px 4px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: var(--tx2); }
+    .nav-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 16px; border: none; background: none; text-align: left; font-size: 14px; color: var(--tx); border-left: 3px solid transparent; }
+    .nav-item:hover:not(.soon) { background: var(--g-soft); }
+    .nav-item.active { background: var(--g-soft); border-left-color: var(--g); color: var(--g); font-weight: 700; }
+    .nav-item.soon { color: #94A3B8; cursor: not-allowed; }
+    .nav-item .ico { width: 20px; text-align: center; }
+    .nav-item .soon-tag { margin-left: auto; font-size: 10.5px; background: var(--bd-soft); color: var(--tx2); padding: 1px 6px; border-radius: 8px; }
 
-    .sidebar-body {
-      flex: 1;
-      overflow-y: auto;
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-    .sb-section-title {
-      font-size: 12px;
-      font-weight: 700;
-      text-transform: uppercase;
-      color: #475569;
-      letter-spacing: 0.5px;
-      margin-bottom: 8px;
-      border-bottom: 1px solid #E2E8F0;
-      padding-bottom: 4px;
-    }
-    .layer-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 7px 10px;
-      background: #F8FAFC;
-      border: 1px solid #E2E8F0;
-      color: #1E293B;
-      border-radius: 6px;
-      margin-bottom: 6px;
-      cursor: pointer;
-      font-size: 13.5px;
-    }
-    .layer-item:hover { background: #F1F5F9; border-color: #CBD5E1; }
-    .layer-left { display: flex; align-items: center; gap: 8px; }
-    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-    .dot-H { background: #22C55E; }
-    .dot-T { background: #38BDF8; }
-    .dot-N { background: #F59E0B; }
+    main { flex: 1; min-width: 0; position: relative; }
+    .view { display: none; height: 100%; overflow-y: auto; padding: 20px 24px 32px; }
+    .view.on { display: block; }
+    #v-map.on { display: flex; padding: 0; overflow: hidden; }
 
-    .sb-select {
-      width: 100%;
-      background: #FFFFFF;
-      color: #1E293B;
-      border: 1px solid #CBD5E1;
-      padding: 8px 10px;
-      border-radius: 6px;
-      font-size: 13.5px;
-      margin-bottom: 8px;
-    }
-
-    .nav-btn {
-      width: 100%;
-      background: #F8FAFC;
-      color: #1E293B;
-      border: 1px solid #CBD5E1;
-      padding: 9px 12px;
-      border-radius: 6px;
-      font-size: 13.5px;
-      font-weight: 600;
-      text-align: left;
-      cursor: pointer;
-      margin-bottom: 6px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .nav-btn:hover { background: #E2E8F0; color: #0F172A; }
-
-    /* MAIN MAP AREA */
-    .map-workspace {
-      flex: 1;
-      position: relative;
-      height: 100vh;
-      overflow: hidden;
-    }
-    #map-container { width: 100%; height: 100%; background: #E2E8F0; }
-
-    /* TOP FLOATING BAR */
-    .top-floating-bar {
-      position: absolute;
-      top: 12px;
-      left: 14px;
-      right: 14px;
-      z-index: 900;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      pointer-events: none;
-    }
-    .top-floating-bar > * { pointer-events: auto; }
-
-    .search-pill {
-      background: rgba(15, 23, 42, 0.92);
-      border: 1px solid #334155;
-      border-radius: 8px;
-      padding: 6px 12px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      width: 340px;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-    }
-    .search-pill input {
-      background: transparent;
-      border: none;
-      outline: none;
-      color: #F8FAFC;
-      font-size: 13.5px;
-      width: 100%;
-    }
-    .crs-pill {
-      background: rgba(15, 23, 42, 0.92);
-      border: 1px solid #334155;
-      border-radius: 8px;
-      padding: 7px 14px;
-      font-size: 13px;
-      font-weight: 600;
-      color: #FCD34D;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-    }
-    .top-actions {
-      display: flex;
-      gap: 8px;
-      align-items: center;
-    }
-    .dark-btn {
-      background: rgba(15, 23, 42, 0.92);
-      color: #F8FAFC;
-      border: 1px solid #334155;
-      padding: 7px 12px;
-      border-radius: 8px;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-    }
-    .dark-btn:hover { background: #F1F5F9; border-color: #1B5E20; }
-    .lang-btn.active { background: #1B5E20; color: #FFFFFF; border-color: #1B5E20; }
-
-    /* RIGHT FLOATING GIS TOOLBAR */
-    .right-gis-tools {
-      position: absolute;
-      top: 72px;
-      right: 14px;
-      z-index: 900;
-      background: rgba(15, 23, 42, 0.92);
-      border: 1px solid #334155;
-      border-radius: 8px;
-      padding: 8px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      width: 135px;
-      box-shadow: 0 4px 16px rgba(0,0,0,0.35);
-    }
-    .tool-btn {
-      background: transparent;
-      color: #E2E8F0;
-      border: 1px solid transparent;
-      padding: 7px 10px;
-      border-radius: 6px;
-      font-size: 13px;
-      font-weight: 600;
-      text-align: left;
-      cursor: pointer;
-    }
-    .tool-btn:hover { background: #F1F5F9; color: #0F172A; }
-    .tool-btn.active { background: #1B5E20; color: #FFFFFF; font-weight: 700; }
-
-    /* BOTTOM LEFT BASEMAP SWITCHER */
-    .basemap-pill {
-      position: absolute;
-      bottom: 24px;
-      left: 14px;
-      z-index: 900;
-      background: rgba(15, 23, 42, 0.92);
-      border: 1px solid #334155;
-      border-radius: 8px;
-      padding: 6px 10px;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.35);
-    }
-    .basemap-pill select {
-      background: transparent;
-      color: #F8FAFC;
-      border: none;
-      outline: none;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .basemap-pill select option { background: #FFFFFF; color: #1E293B; }
-
-    /* BOTTOM RIGHT COORDINATES BAR */
-    .coords-bar {
-      position: absolute;
-      bottom: 8px;
-      right: 14px;
-      z-index: 900;
-      background: rgba(15, 23, 42, 0.88);
-      border: 1px solid #334155;
-      border-radius: 6px;
-      padding: 4px 10px;
-      font-size: 12px;
-      color: #CBD5E1;
-      font-family: Consolas, monospace;
-    }
-
-    /* BOTTOM COLLAPSIBLE ATTRIBUTE TABLE DRAWER */
-    .attr-drawer {
-      position: absolute;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      height: 300px;
-      background: #FFFFFF;
-      color: #0F172A;
-      z-index: 950;
-      border-top: 3px solid #F59E0B;
-      display: none;
-      flex-direction: column;
-      box-shadow: 0 -6px 20px rgba(0,0,0,0.35);
-    }
-    .attr-header {
-      background: #0F172A;
-      color: #FFFFFF;
-      padding: 8px 16px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 13.5px;
-      font-weight: 700;
-    }
-    .attr-body { flex: 1; overflow: auto; }
+    /* ---------- Common widgets ---------- */
+    .card { background: var(--card); border: 1px solid var(--bd); border-radius: 8px; padding: 16px; }
+    .page-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    .btn { background: var(--g); color: #fff; border: 1px solid var(--g); padding: 7px 14px; border-radius: 6px; font-weight: 700; font-size: 13.5px; }
+    .btn:hover { background: var(--g2); }
+    .btn.ghost { background: #fff; color: var(--g); }
+    .btn.ghost:hover { background: var(--g-soft); }
+    .btn.danger { background: #fff; color: var(--danger); border-color: var(--danger); }
+    .btn.sm { padding: 3px 9px; font-size: 12.5px; }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    input, select, textarea { font: inherit; color: var(--tx); background: #fff; border: 1px solid var(--bd); border-radius: 6px; padding: 7px 10px; width: 100%; }
+    input:focus, select:focus { outline: 2px solid var(--g-line); border-color: var(--g); }
+    input[type=checkbox] { width: auto; }
+    label.fl { display: block; font-size: 12.5px; font-weight: 700; color: var(--tx2); margin-bottom: 3px; }
+    .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .tbl-wrap { overflow: auto; border: 1px solid var(--bd); border-radius: 8px; background: #fff; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th { background: #1E293B; color: #FFFFFF; padding: 8px 10px; text-align: left; position: sticky; top: 0; }
-    td { padding: 7px 10px; border-bottom: 1px solid #E2E8F0; }
-    tbody tr:hover { background: #FEF3C7; cursor: pointer; }
+    th { background: var(--g); color: #fff; padding: 8px 10px; text-align: left; position: sticky; top: 0; white-space: nowrap; z-index: 1; }
+    td { padding: 7px 10px; border-bottom: 1px solid var(--bd-soft); vertical-align: top; }
+    tbody tr.clickable { cursor: pointer; }
+    tbody tr.clickable:hover, tbody tr.sel { background: var(--g-soft); }
+    td.num, th.num { text-align: right; }
+    td.ctr, th.ctr { text-align: center; }
+    .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11.5px; font-weight: 700; border: 1px solid transparent; white-space: nowrap; }
+    .b-ok { background: #DCFCE7; color: #166534; border-color: #86EFAC; }
+    .b-warn { background: #FEF3C7; color: var(--warn); border-color: #FCD34D; }
+    .b-bad { background: #FEE2E2; color: var(--danger); border-color: #FCA5A5; }
+    .b-mute { background: var(--bd-soft); color: var(--tx2); }
+    .m-chip { display: inline-block; min-width: 22px; text-align: center; padding: 1px 6px; border-radius: 4px; color: #fff; font-weight: 700; font-size: 12px; }
+    .m-H { background: var(--mH); } .m-T { background: var(--mT); } .m-N { background: var(--mN); }
+    .bar { background: var(--bd-soft); border-radius: 4px; height: 8px; min-width: 70px; overflow: hidden; }
+    .bar > i { display: block; height: 100%; background: var(--g3); }
+    .bar.low > i { background: var(--warn); }
+    .muted { color: var(--tx2); }
+    .empty { padding: 24px; text-align: center; color: var(--tx2); }
 
-    /* MODALS (LIGHT ENTERPRISE FOR READABILITY) */
-    .modal-backdrop {
-      display: none;
-      position: fixed;
-      top: 0; left: 0; width: 100%; height: 100%;
-      background: rgba(15, 23, 42, 0.7);
-      z-index: 2000;
-      align-items: center;
-      justify-content: center;
-    }
-    .modal-box {
-      background: #FFFFFF;
-      color: #0F172A;
-      width: 95%;
-      max-width: 780px;
-      max-height: 90vh;
-      overflow-y: auto;
-      border-radius: 10px;
-      padding: 20px;
-      box-shadow: 0 12px 32px rgba(0,0,0,0.4);
-    }
-    .modal-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      border-bottom: 2px solid #0F172A;
-      padding-bottom: 10px;
-      margin-bottom: 14px;
-    }
-    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
-    .kpi-card { background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 6px; padding: 12px; text-align: center; }
-    .kpi-val { font-size: 22px; font-weight: 700; color: #002060; }
-    .kpi-lbl { font-size: 12px; color: #475569; margin-top: 2px; }
-    .modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0; }
-    .modal-grid label { display: block; font-size: 12.5px; font-weight: 700; margin-bottom: 4px; }
-    .modal-grid input, .modal-grid select { width: 100%; padding: 7px 10px; border: 1px solid #CBD5E1; border-radius: 5px; font-size: 13.5px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .kpi { background: #fff; border: 1px solid var(--bd); border-left: 4px solid var(--g); border-radius: 8px; padding: 12px 14px; }
+    .kpi.warn { border-left-color: var(--warn); } .kpi.bad { border-left-color: var(--danger); } .kpi.mute { border-left-color: var(--tx2); }
+    .kpi-val { font-size: 28px; font-weight: 800; color: var(--g); line-height: 1.15; }
+    .kpi.warn .kpi-val { color: var(--warn); } .kpi.bad .kpi-val { color: var(--danger); } .kpi.mute .kpi-val { color: var(--tx); }
+    .kpi-lbl { font-size: 12.5px; color: var(--tx2); margin-top: 2px; }
+    .chart-grid { display: grid; grid-template-columns: 1fr 1.6fr 1fr; gap: 14px; margin-bottom: 16px; }
+    .chart-box { position: relative; height: 250px; }
 
-    /* PORTAL HOMEPAGE (FOREST GREEN) */
-    #view-home { display: flex; flex-direction: column; height: 100vh; width: 100vw; background: #F1F5F9; overflow-y: auto; }
-    .portal-header { background: #1B5E20; color: #FFFFFF; padding: 10px 24px; display: flex; justify-content: space-between; align-items: center; }
-    .portal-subbar { background: #FFFFFF; border-bottom: 1px solid #CBD5E1; padding: 8px 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .portal-tiles { display: grid; grid-template-columns: repeat(8, 1fr); gap: 10px; padding: 16px 24px 8px; }
-    @media (max-width: 1100px) { .portal-tiles { grid-template-columns: repeat(4, 1fr); } }
-    .portal-tile { background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 14px 8px; text-align: center; cursor: pointer; transition: 0.15s; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
-    .portal-tile:hover, .portal-tile.active { border-color: #1B5E20; background: #F0FDF4; transform: translateY(-2px); }
-    .portal-tile-icon { font-size: 24px; margin-bottom: 6px; }
-    .portal-tile-label { font-size: 12.5px; font-weight: 700; color: #1E293B; }
-    .portal-kpis { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; padding: 10px 24px; }
-    @media (max-width: 1100px) { .portal-kpis { grid-template-columns: repeat(3, 1fr); } }
-    .portal-kpi { background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 14px; text-align: center; }
-    .portal-kpi-val { font-size: 22px; font-weight: 800; color: #1B5E20; }
-    .portal-kpi-lbl { font-size: 12px; color: #64748B; margin-top: 4px; }
-    .portal-charts { display: grid; grid-template-columns: 1fr 1.5fr; gap: 16px; padding: 10px 24px 24px; }
-    .portal-chart-card { background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 16px; }
+    /* ---------- Map view ---------- */
+    .map-panel { width: 292px; background: #fff; border-right: 1px solid var(--bd); overflow-y: auto; padding: 12px; flex-shrink: 0; z-index: 1000; }
+    .map-panel .sec { margin-bottom: 14px; }
+    .map-panel .sec-t { font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--tx2); letter-spacing: .5px; border-bottom: 1px solid var(--bd-soft); padding-bottom: 3px; margin-bottom: 8px; }
+    .map-panel .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+    .map-panel .fld { margin-bottom: 8px; }
+    .lyr { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid var(--bd-soft); border-radius: 6px; margin-bottom: 5px; background: var(--bg); font-size: 13px; cursor: pointer; }
+    .lyr .cnt { margin-left: auto; font-weight: 700; color: var(--tx2); }
+    .dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+    .result-line { font-size: 13px; font-weight: 700; color: var(--g); margin: 4px 0; }
+    .map-area { flex: 1; position: relative; min-width: 0; }
+    #map { position: absolute; inset: 0; background: var(--bd-soft); }
+    .map-search { position: absolute; top: 10px; left: 56px; width: min(380px, calc(100% - 200px)); z-index: 900; background: #fff; border: 1px solid var(--bd); border-radius: 8px; padding: 4px 8px; box-shadow: 0 2px 8px rgba(15,23,42,.15); display: flex; gap: 6px; align-items: center; }
+    .map-search input { border: none; padding: 5px 4px; }
+    .map-search input:focus { outline: none; }
+    #btn-panel { display: none; position: absolute; top: 10px; left: 10px; z-index: 950; }
+    .map-tools { position: absolute; top: 10px; right: 10px; z-index: 900; background: #fff; border: 1px solid var(--bd); border-radius: 8px; padding: 6px; width: 168px; box-shadow: 0 2px 8px rgba(15,23,42,.15); display: flex; flex-direction: column; gap: 3px; }
+    .map-tools .tt { font-size: 11.5px; font-weight: 700; text-transform: uppercase; color: var(--tx2); padding: 2px 4px; }
+    .tool-btn { background: #fff; border: 1px solid transparent; border-radius: 6px; padding: 6px 8px; text-align: left; font-size: 13px; font-weight: 600; color: var(--tx); display: flex; gap: 8px; align-items: center; }
+    .tool-btn:hover { background: var(--g-soft); }
+    .tool-btn.active { background: var(--g); color: #fff; }
+    .tool-sep { height: 1px; background: var(--bd-soft); margin: 3px 0; }
+    .map-bottom-left { position: absolute; left: 10px; bottom: 26px; z-index: 900; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+    .pill { background: #fff; border: 1px solid var(--bd); border-radius: 8px; padding: 5px 9px; box-shadow: 0 2px 8px rgba(15,23,42,.15); font-size: 12.5px; }
+    .pill select { border: none; padding: 2px; width: auto; font-weight: 600; }
+    .legend { font-size: 12px; line-height: 1.7; max-width: 250px; }
+    .legend summary { cursor: pointer; font-weight: 700; color: var(--g); }
+    .legend .pin { display: inline-flex; vertical-align: middle; margin-right: 4px; width: 18px; height: 18px; font-size: 10px; }
+    .coords { position: absolute; right: 10px; bottom: 4px; z-index: 900; background: rgba(255,255,255,.92); border: 1px solid var(--bd); border-radius: 6px; padding: 2px 8px; font: 12px Consolas, monospace; color: var(--tx); }
+    .map-bar { position: absolute; left: 50%; transform: translateX(-50%); bottom: 34px; z-index: 950; background: #fff; border: 2px solid var(--g); border-radius: 8px; padding: 8px 12px; display: none; align-items: center; gap: 10px; box-shadow: 0 4px 14px rgba(15,23,42,.25); max-width: calc(100% - 20px); flex-wrap: wrap; }
+    .map-bar.on { display: flex; }
+    .map-bar .info { font-weight: 700; color: var(--g); }
+    .attr-drawer { position: absolute; left: 0; right: 0; bottom: 0; height: 290px; background: #fff; border-top: 3px solid var(--g); z-index: 960; display: none; flex-direction: column; box-shadow: 0 -4px 16px rgba(15,23,42,.18); }
+    .attr-drawer.on { display: flex; }
+    .attr-head { background: var(--g); color: #fff; padding: 7px 14px; display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
+    .attr-head button { background: none; border: none; color: #fff; font-size: 16px; }
+    .attr-body { flex: 1; overflow: auto; }
+
+    /* Leaflet household pins */
+    .leaflet-bottom.leaflet-right { margin-bottom: 26px; }
+    .hh-icon { background: none; border: none; }
+    .pin { width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: 12px; border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.55); }
+    .pin-H { background: var(--mH); } .pin-T { background: var(--mT); } .pin-N { background: var(--mN); }
+    .pin.risk { border-color: #DC2626; box-shadow: 0 0 0 2px #fff, 0 1px 5px rgba(0,0,0,.6); }
+    .pin.unv { border-style: dashed; }
+    .hh-label { display: none; background: #fff; border: 1px solid var(--g); color: var(--g); font-weight: 700; font-size: 11px; padding: 1px 5px; box-shadow: none; }
+    .show-labels .hh-label { display: block; }
+    .leaflet-tooltip.hh-label:before { display: none; }
+    .pop { font-size: 13px; line-height: 1.5; min-width: 210px; }
+    .pop .pid { font-weight: 800; color: var(--g); font-size: 14px; }
+    .pop .pbtns { display: flex; gap: 6px; margin-top: 8px; }
+    .me-dot { background: #fff; border: 2px solid var(--g); border-radius: 50%; }
+
+    /* ---------- Overlays ---------- */
+    .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(15,23,42,.55); z-index: 3000; align-items: center; justify-content: center; padding: 12px; }
+    .modal-backdrop.on { display: flex; }
+    .modal-box { background: #fff; width: 100%; max-width: 640px; max-height: 92vh; overflow-y: auto; border-radius: 10px; padding: 18px 20px; box-shadow: 0 12px 32px rgba(0,0,0,.35); }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid var(--g); padding-bottom: 8px; margin-bottom: 12px; }
+    .x-btn { border: none; background: none; font-size: 20px; font-weight: 700; color: var(--tx2); }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .form-grid .full { grid-column: 1 / -1; }
+    .form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+    .prof-panel { position: fixed; top: 52px; right: 0; bottom: 0; width: 470px; max-width: 100vw; background: #fff; border-left: 1px solid var(--bd); box-shadow: -4px 0 18px rgba(15,23,42,.2); z-index: 2500; transform: translateX(105%); transition: transform .2s; overflow-y: auto; }
+    .prof-panel.on { transform: none; }
+    .prof-head { position: sticky; top: 0; background: var(--g); color: #fff; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; z-index: 2; }
+    .prof-head .x-btn { color: #fff; }
+    .prof-body { padding: 12px 14px 24px; }
+    .psec { border: 1px solid var(--bd); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; background: var(--bg); }
+    .psec.green { background: var(--g-soft); border-color: var(--g-line); }
+    .psec h4 { color: var(--g); font-size: 13px; margin-bottom: 6px; }
+    .kv { display: grid; grid-template-columns: 130px 1fr; gap: 3px 8px; font-size: 13px; }
+    .kv dt { color: var(--tx2); } .kv dd { font-weight: 600; word-break: break-word; }
+    .toast-wrap { position: fixed; left: 50%; top: 62px; transform: translateX(-50%); z-index: 5000; display: flex; flex-direction: column; gap: 6px; align-items: center; }
+    .toast { background: var(--g); color: #fff; padding: 8px 16px; border-radius: 6px; font-weight: 600; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+    .toast.err { background: var(--danger); }
+    .perm-chip { display: inline-block; background: var(--g-soft); border: 1px solid var(--g-line); color: var(--g); border-radius: 10px; padding: 0 8px; margin: 1px 2px 1px 0; font-size: 11.5px; font-weight: 600; }
+
+    /* ---------- Responsive (phone / tablet) ---------- */
+    @media (max-width: 1100px) { .chart-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 900px) {
+      #nav-toggle { display: inline-block; }
+      .brand small, .user-badge { display: none; }
+      .nav { position: fixed; top: 52px; bottom: 0; left: 0; transform: translateX(-105%); transition: transform .2s; box-shadow: 4px 0 16px rgba(0,0,0,.2); }
+      .nav.on { transform: none; }
+      .view { padding: 14px 12px 28px; }
+      .map-panel { position: absolute; top: 0; bottom: 0; left: 0; transform: translateX(-105%); transition: transform .2s; width: 285px; box-shadow: 4px 0 16px rgba(0,0,0,.2); }
+      .map-panel.on { transform: none; }
+      #btn-panel { display: inline-block; }
+      .map-search { left: 100px; width: calc(100% - 120px); top: 54px; }
+      .map-tools { top: 98px; width: auto; }
+      .map-tools .tool-btn span, .map-tools .tt { display: none; }
+      .map-tools .tool-btn { padding: 8px 10px; font-size: 16px; }
+      .brand { min-width: 0; }
+      .brand b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .btn-top { white-space: nowrap; padding: 5px 8px; }
+      .form-grid { grid-template-columns: 1fr; }
+      .prof-panel { width: 100vw; }
+    }
   </style>
 </head>
 <body>
 
-<!-- PORTAL HOMEPAGE -->
-<div id="view-home">
-  <div class="portal-header">
-    <div style="display:flex;align-items:center;gap:12px;">
-      <span style="font-size:18px;font-weight:800;letter-spacing:0.5px;">MCNV PRO-POOR M&E</span>
-    </div>
-    <div style="display:flex;align-items:center;gap:8px;">
-      <span id="home-user-badge" style="font-size:13px;background:rgba(255,255,255,0.15);padding:4px 10px;border-radius:4px;">User</span>
-      <button class="dark-btn lang-btn active" id="home-btn-vi" onclick="changeLang('vi')">VI</button>
-      <button class="dark-btn lang-btn" id="home-btn-en" onclick="changeLang('en')">EN</button>
-      <button class="dark-btn" style="background:#991B1B;border-color:#DC2626;color:#fff;" onclick="logout()" id="home-logout">Đăng xuất</button>
-    </div>
+<header class="topbar">
+  <div class="brand">
+    <button class="btn-top" id="nav-toggle" onclick="toggleNav()">☰</button>
+    <b>MCNV PRO-POOR M&amp;E</b>
+    <small data-i18n="brand_sub"></small>
   </div>
-  <div class="portal-subbar">
-    <div style="font-weight:700;color:#1B5E20;font-size:14px;" id="home-subtitle">Dự án Hỗ trợ Sinh kế Bền vững • Hướng Phùng & Hướng Lập (Quảng Trị)</div>
-    <div style="font-size:12.5px;color:#64748B;">VN-2000 • Quảng Trị (106°15') | WGS84</div>
+  <div class="top-right">
+    <span class="user-badge" id="user-badge"></span>
+    <button class="btn-top lang-btn" id="btn-vi" onclick="changeLang('vi')">VI</button>
+    <button class="btn-top lang-btn" id="btn-en" onclick="changeLang('en')">EN</button>
+    <button class="btn-top" onclick="logout()" data-i18n="logout"></button>
   </div>
-  <div class="portal-tiles">
-    <div class="portal-tile active" onclick="showView('home')"><div class="portal-tile-icon">🏠</div><div class="portal-tile-label" id="tile-home">Tổng quan KPI</div></div>
-    <div class="portal-tile" onclick="showView('map')"><div class="portal-tile-icon">🗺️</div><div class="portal-tile-label" id="tile-map">Bản đồ WebGIS</div></div>
-    <div class="portal-tile" onclick="showView('map'); toggleAttrTable(true);"><div class="portal-tile-icon">📋</div><div class="portal-tile-label" id="tile-hh">Hồ sơ Nông hộ</div></div>
-    <div class="portal-tile" onclick="showView('map')"><div class="portal-tile-icon">🌱</div><div class="portal-tile-label" id="tile-models">Mô hình H / T / N</div></div>
-    <div class="portal-tile" onclick="openKpiModal()"><div class="portal-tile-icon">📊</div><div class="portal-tile-label" id="tile-me">Giám sát M&E</div></div>
-    <div class="portal-tile" onclick="exportExcel()"><div class="portal-tile-icon">📥</div><div class="portal-tile-label" id="tile-export">Xuất Excel / CSV</div></div>
-    <div class="portal-tile" onclick="openAddHousehold()"><div class="portal-tile-icon">➕</div><div class="portal-tile-label" id="tile-add">Thêm Hộ mới</div></div>
-    <div class="portal-tile" onclick="openUsersModal()"><div class="portal-tile-icon">🔐</div><div class="portal-tile-label" id="tile-rbac">Phân quyền RBAC</div></div>
-  </div>
-  <div class="portal-kpis">
-    <div class="portal-kpi"><div class="portal-kpi-val" id="hk-total">0</div><div class="portal-kpi-lbl" id="hk-lbl-total">Tổng số hộ</div></div>
-    <div class="portal-kpi"><div class="portal-kpi-val" id="hk-budget">0</div><div class="portal-kpi-lbl" id="hk-lbl-budget">Tổng ngân sách (triệu)</div></div>
-    <div class="portal-kpi"><div class="portal-kpi-val" id="hk-women">0%</div><div class="portal-kpi-lbl" id="hk-lbl-women">Phụ nữ làm chủ hộ</div></div>
-    <div class="portal-kpi"><div class="portal-kpi-val" id="hk-h">0</div><div class="portal-kpi-lbl">Mô hình H</div></div>
-    <div class="portal-kpi"><div class="portal-kpi-val" id="hk-t">0</div><div class="portal-kpi-lbl">Mô hình T</div></div>
-    <div class="portal-kpi"><div class="portal-kpi-val" id="hk-n">0</div><div class="portal-kpi-lbl">Mô hình N</div></div>
-  </div>
-  <div class="portal-charts">
-    <div class="portal-chart-card"><h4 style="margin-bottom:10px;color:#1E293B;" id="home-chart1-title">Phân bổ Mô hình Sinh kế</h4><canvas id="homeChartDoughnut" height="200"></canvas></div>
-    <div class="portal-chart-card"><h4 style="margin-bottom:10px;color:#1E293B;" id="home-chart2-title">Thống kê theo Xã (Hướng Phùng & Hướng Lập)</h4><canvas id="homeChartBar" height="200"></canvas></div>
-  </div>
+</header>
+
+<div class="body">
+  <nav class="nav" id="nav"></nav>
+  <main>
+    <!-- DASHBOARD -->
+    <section class="view" id="v-dashboard">
+      <div class="page-head"><h2 data-i18n="dash_title"></h2></div>
+      <div class="kpi-grid" id="kpi-grid"></div>
+      <div class="chart-grid">
+        <div class="card"><h3 data-i18n="chart_model"></h3><div class="chart-box"><canvas id="ch-model"></canvas></div></div>
+        <div class="card"><h3 data-i18n="chart_village"></h3><div class="chart-box"><canvas id="ch-village"></canvas></div></div>
+        <div class="card"><h3 data-i18n="chart_status"></h3><div class="chart-box"><canvas id="ch-status"></canvas></div></div>
+      </div>
+      <div class="card" id="attention-card"><h3 data-i18n="att_title" style="margin-bottom:8px"></h3><div id="attention-body"></div></div>
+    </section>
+
+    <!-- MAP -->
+    <section class="view" id="v-map">
+      <aside class="map-panel" id="map-panel">
+        <div class="sec">
+          <div class="sec-t" data-i18n="map_filters"></div>
+          <div class="fld"><label class="fl" data-i18n="f_commune"></label><select id="mf-commune" onchange="mapFilterChanged('commune')"></select></div>
+          <div class="fld"><label class="fl" data-i18n="f_village"></label><select id="mf-village" onchange="mapFilterChanged()"></select></div>
+          <div class="fld"><label class="fl" data-i18n="f_status"></label><select id="mf-status" onchange="mapFilterChanged()"></select></div>
+          <div class="fld"><label class="fl" data-i18n="f_monitoring"></label><select id="mf-mon" onchange="mapFilterChanged()"></select></div>
+          <div class="fld"><label class="fl" data-i18n="f_verified"></label><select id="mf-ver" onchange="mapFilterChanged()"></select></div>
+          <button class="btn ghost sm" onclick="resetMapFilters()" data-i18n="f_reset"></button>
+        </div>
+        <div class="sec">
+          <div class="sec-t" data-i18n="map_layers"></div>
+          <label class="lyr"><input type="checkbox" id="lyr-H" checked onchange="mapFilterChanged()"><span class="dot" style="background:var(--mH)"></span><span data-i18n="kpi_model_h"></span><span class="cnt" id="cnt-H">0</span></label>
+          <label class="lyr"><input type="checkbox" id="lyr-T" checked onchange="mapFilterChanged()"><span class="dot" style="background:var(--mT)"></span><span data-i18n="kpi_model_t"></span><span class="cnt" id="cnt-T">0</span></label>
+          <label class="lyr"><input type="checkbox" id="lyr-N" checked onchange="mapFilterChanged()"><span class="dot" style="background:var(--mN)"></span><span data-i18n="kpi_model_n"></span><span class="cnt" id="cnt-N">0</span></label>
+          <label class="lyr"><input type="checkbox" id="lyr-gis" checked onchange="mapFilterChanged()"><span data-i18n="lyr_gis"></span><span class="cnt" id="cnt-gis">0</span></label>
+          <label class="lyr"><input type="checkbox" id="lyr-labels" checked onchange="updateLabels()"><span data-i18n="lyr_labels"></span></label>
+        </div>
+        <div class="sec">
+          <div class="sec-t" data-i18n="map_spatial"></div>
+          <div class="fld"><label class="fl" data-i18n="map_radius_label"></label><select id="mf-radius" onchange="radiusChanged()"></select></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn ghost sm" onclick="pickCenter()" data-i18n="map_pick_center"></button>
+            <button class="btn ghost sm" onclick="clearCenter()" data-i18n="map_clear_center"></button>
+          </div>
+        </div>
+        <div class="result-line" id="map-result"></div>
+        <div class="muted" id="map-unlocated" style="font-size:12.5px"></div>
+      </aside>
+
+      <div class="map-area" id="map-area">
+        <div id="map"></div>
+        <button class="btn ghost" id="btn-panel" onclick="document.getElementById('map-panel').classList.toggle('on')">☰ <span data-i18n="map_filters"></span></button>
+        <div class="map-search">
+          <span>🔍</span>
+          <input type="text" id="mf-q" data-i18n-ph="map_search_ph" oninput="mapFilterChanged()" onkeydown="if(event.key==='Enter') searchEnter()">
+        </div>
+
+        <div class="map-tools">
+          <div class="tt" data-i18n="tools_title"></div>
+          <button class="tool-btn active" id="tool-select" onclick="setTool('select')">🖱️ <span data-i18n="gis_tool_select"></span></button>
+          <button class="tool-btn" id="tool-point" onclick="setTool('point')">📍 <span data-i18n="gis_tool_point"></span></button>
+          <button class="tool-btn" id="tool-line" onclick="setTool('line')">〰️ <span data-i18n="gis_tool_line"></span></button>
+          <button class="tool-btn" id="tool-poly" onclick="setTool('poly')">⬠ <span data-i18n="gis_tool_poly"></span></button>
+          <button class="tool-btn" id="tool-dist" onclick="setTool('dist')">📏 <span data-i18n="gis_tool_dist"></span></button>
+          <button class="tool-btn" id="tool-area" onclick="setTool('area')">▱ <span data-i18n="gis_tool_area"></span></button>
+          <div class="tool-sep"></div>
+          <button class="tool-btn" onclick="fitResults()">🎯 <span data-i18n="act_fit"></span></button>
+          <button class="tool-btn" onclick="locateMe()">🧭 <span data-i18n="act_locate"></span></button>
+          <button class="tool-btn" onclick="toggleDrawer()">📋 <span data-i18n="act_table"></span></button>
+          <button class="tool-btn" onclick="exportGeoJSON()" id="btn-geojson">⬇️ GeoJSON</button>
+        </div>
+
+        <div class="map-bottom-left">
+          <div class="pill"><select id="gis-basemap" onchange="switchBasemap(this.value)">
+            <option value="google_hybrid" data-i18n="bm_google_hybrid"></option>
+            <option value="esri_sat" data-i18n="bm_esri_sat"></option>
+            <option value="google_terrain" data-i18n="bm_google_terrain"></option>
+            <option value="esri_topo" data-i18n="bm_esri_topo"></option>
+            <option value="carto_light" data-i18n="bm_carto_light"></option>
+            <option value="osm" data-i18n="bm_osm"></option>
+          </select></div>
+          <details class="pill legend">
+            <summary data-i18n="legend_title"></summary>
+            <div><span class="pin pin-H">H</span><span data-i18n="kpi_model_h"></span></div>
+            <div><span class="pin pin-T">T</span><span data-i18n="kpi_model_t"></span></div>
+            <div><span class="pin pin-N">N</span><span data-i18n="kpi_model_n"></span></div>
+            <div><span class="pin pin-H risk">!</span><span data-i18n="legend_risk"></span></div>
+            <div><span class="pin pin-H unv">?</span><span data-i18n="legend_unv"></span></div>
+            <div class="muted" data-i18n="legend_cluster"></div>
+          </details>
+        </div>
+
+        <div class="coords" id="coords">WGS84: 16.76000° N, 106.60000° E</div>
+
+        <div class="map-bar" id="map-bar">
+          <span class="info" id="map-bar-info"></span>
+          <button class="btn sm" id="bar-finish" onclick="finishDraw()" data-i18n="tool_finish"></button>
+          <button class="btn ghost sm" id="bar-gps" onclick="pickGps()" data-i18n="pick_use_gps"></button>
+          <button class="btn danger sm" onclick="cancelAction()" data-i18n="tool_cancel"></button>
+        </div>
+
+        <div class="attr-drawer" id="attr-drawer">
+          <div class="attr-head"><span data-i18n="attr_title"></span><button onclick="toggleDrawer()">✕</button></div>
+          <div class="attr-body">
+            <table>
+              <thead><tr>
+                <th data-i18n="th_smart_id"></th><th class="ctr" data-i18n="th_model"></th><th data-i18n="th_commune"></th><th data-i18n="th_village"></th>
+                <th data-i18n="th_head"></th><th data-i18n="th_woman"></th><th data-i18n="th_activity"></th>
+                <th class="num" data-i18n="th_budget"></th><th data-i18n="th_status"></th><th data-i18n="th_progress"></th>
+              </tr></thead>
+              <tbody id="attr-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- HOUSEHOLDS -->
+    <section class="view" id="v-households">
+      <div class="page-head"><h2 data-i18n="hh_title"></h2><button class="btn" id="btn-add-hh" onclick="openHhForm()" data-i18n="btn_add_hh2"></button></div>
+      <div class="filters">
+        <input type="text" id="hl-q" data-i18n-ph="hh_search_ph" oninput="renderHouseholds()">
+        <select id="hl-commune" onchange="hlCommuneChanged()"></select>
+        <select id="hl-village" onchange="renderHouseholds()"></select>
+        <select id="hl-model" onchange="renderHouseholds()"></select>
+        <select id="hl-status" onchange="renderHouseholds()"></select>
+      </div>
+      <div class="muted" id="hl-count" style="margin-bottom:6px"></div>
+      <div class="tbl-wrap"><table>
+        <thead><tr>
+          <th data-i18n="th_smart_id"></th><th class="ctr" data-i18n="th_model"></th><th data-i18n="th_village"></th>
+          <th data-i18n="th_head"></th><th data-i18n="th_woman"></th><th data-i18n="th_activity"></th>
+          <th class="num" data-i18n="th_budget"></th><th data-i18n="th_status"></th><th class="ctr" data-i18n="th_verified"></th>
+          <th class="ctr" data-i18n="th_gps"></th><th data-i18n="common_actions"></th>
+        </tr></thead>
+        <tbody id="hl-body"></tbody>
+      </table></div>
+    </section>
+
+    <!-- M&E -->
+    <section class="view" id="v-me">
+      <div class="page-head"><h2 data-i18n="me_title"></h2></div>
+      <div class="kpi-grid" id="me-kpis"></div>
+      <div class="filters" style="max-width:420px"><select id="me-filter" onchange="renderMe()"></select></div>
+      <div class="tbl-wrap"><table>
+        <thead><tr>
+          <th data-i18n="th_smart_id"></th><th data-i18n="th_village"></th><th data-i18n="th_head"></th>
+          <th class="ctr" data-i18n="me_rounds"></th><th data-i18n="me_last"></th><th data-i18n="th_progress"></th>
+          <th data-i18n="th_health"></th><th data-i18n="th_issue"></th><th data-i18n="th_needs"></th>
+        </tr></thead>
+        <tbody id="me-body"></tbody>
+      </table></div>
+    </section>
+
+    <!-- REPORTS -->
+    <section class="view" id="v-reports">
+      <div class="page-head"><h2 data-i18n="rep_title"></h2></div>
+      <div class="card" style="margin-bottom:14px">
+        <h3 data-i18n="rep_summary" style="margin-bottom:8px"></h3>
+        <div class="tbl-wrap"><table>
+          <thead><tr><th data-i18n="th_commune"></th><th data-i18n="th_village"></th><th class="num" data-i18n="kpi_hh_target"></th><th class="num" data-i18n="chart_monitored"></th><th class="num" data-i18n="kpi_budget_m"></th></tr></thead>
+          <tbody id="rep-body"></tbody>
+        </table></div>
+      </div>
+      <div class="card">
+        <h3 data-i18n="rep_export_title" style="margin-bottom:6px"></h3>
+        <p class="muted" id="rep-export-desc" style="margin-bottom:10px"></p>
+        <button class="btn" id="btn-export-csv" onclick="downloadCsv()" data-i18n="rep_export_btn"></button>
+        <p class="muted" style="margin-top:10px;font-size:12.5px" data-i18n="rep_excel_note"></p>
+      </div>
+    </section>
+
+    <!-- USERS -->
+    <section class="view" id="v-users">
+      <div class="page-head"><h2 data-i18n="usr_title"></h2><button class="btn" onclick="openUserForm()" data-i18n="usr_add"></button></div>
+      <div class="tbl-wrap" style="margin-bottom:16px"><table>
+        <thead><tr><th data-i18n="th_username"></th><th data-i18n="th_fullname"></th><th data-i18n="th_role"></th><th data-i18n="th_commune_scope"></th><th data-i18n="th_active"></th></tr></thead>
+        <tbody id="users-body"></tbody>
+      </table></div>
+      <h3 data-i18n="usr_roles" style="margin-bottom:8px"></h3>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th data-i18n="th_role"></th><th data-i18n="th_perms"></th><th data-i18n="th_role_desc"></th></tr></thead>
+        <tbody id="roles-body"></tbody>
+      </table></div>
+    </section>
+
+    <!-- AUDIT -->
+    <section class="view" id="v-audit">
+      <div class="page-head"><h2 data-i18n="aud_title"></h2></div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th data-i18n="th_time"></th><th data-i18n="th_user"></th><th data-i18n="th_action"></th><th data-i18n="th_target"></th><th data-i18n="th_detail"></th></tr></thead>
+        <tbody id="audit-body"></tbody>
+      </table></div>
+    </section>
+  </main>
 </div>
 
-<div class="app-shell" id="view-map" style="display:none;">
-  <!-- LEFT SIDEBAR -->
-  <div class="sidebar">
-    <div class="sidebar-header">
-      <div>
-        <div class="brand-title">MCNV PRO-POOR</div>
-        <div class="brand-sub" id="user-badge-sb">WebGIS M&E System</div>
-      </div>
-      <button class="btn-amber" id="btn-add-hh-sb" onclick="openAddHousehold()">+ Thêm Hộ</button>
-    </div>
+<!-- Household profile slide-over -->
+<aside class="prof-panel" id="prof-panel">
+  <div class="prof-head"><b data-i18n="prof_panel_title"></b><button class="x-btn" onclick="closeProfile()">✕</button></div>
+  <div class="prof-body" id="prof-body"></div>
+</aside>
 
-    <div class="sidebar-body">
-      <!-- Layers -->
-      <div>
-        <div class="sb-section-title" id="t-gis-layers">Lớp dữ liệu (Layers)</div>
-        <label class="layer-item">
-          <span class="layer-left"><input type="checkbox" id="lyr-H" checked onchange="renderGisMarkers()"> <span class="dot dot-H"></span> <span id="t-lyr-h">Hộ cá thể (H)</span></span>
-          <span id="cnt-H" style="font-weight:700; color:#94A3B8;">0</span>
-        </label>
-        <label class="layer-item">
-          <span class="layer-left"><input type="checkbox" id="lyr-T" checked onchange="renderGisMarkers()"> <span class="dot dot-T"></span> <span id="t-lyr-t">Tổ hợp tác (T)</span></span>
-          <span id="cnt-T" style="font-weight:700; color:#94A3B8;">0</span>
-        </label>
-        <label class="layer-item">
-          <span class="layer-left"><input type="checkbox" id="lyr-N" checked onchange="renderGisMarkers()"> <span class="dot dot-N"></span> <span id="t-lyr-n">Nông trại HKD_3c (N)</span></span>
-          <span id="cnt-N" style="font-weight:700; color:#94A3B8;">0</span>
-        </label>
-      </div>
-
-      <!-- Spatial Filters -->
-      <div>
-        <div class="sb-section-title" id="t-gis-spatial-filter">Phép lọc Không gian</div>
-        <select id="gis-commune-filter" class="sb-select" onchange="applySpatialFilter()">
-          <option value="ALL">Tất cả Xã (Hướng Phùng & Hướng Lập)</option>
-          <option value="HP">Xã Hướng Phùng (HP)</option>
-          <option value="HL">Xã Hướng Lập (HL)</option>
-        </select>
-        <select id="gis-radius-filter" class="sb-select" onchange="applySpatialFilter()">
-          <option value="0" id="t-gis-radius-none">Bán kính: Không giới hạn</option>
-          <option value="2">Bán kính: 2 km</option>
-          <option value="5">Bán kính: 5 km</option>
-          <option value="10">Bán kính: 10 km</option>
-        </select>
-      </div>
-
-      <!-- Database Navigation -->
-      <div>
-        <div class="sb-section-title" id="t-db-nav">Truy xuất Cơ sở Dữ liệu</div>
-        <button class="nav-btn" onclick="toggleAttrDrawer()">
-          <span id="t-nav-table">Bảng thuộc tính Hộ dân</span> <span>▾</span>
-        </button>
-        <button class="nav-btn" onclick="openDashboardModal()">
-          <span id="t-nav-dash">Dashboard KPI & Biểu đồ</span> <span>↗</span>
-        </button>
-        <button class="nav-btn" id="btn-nav-rbac" onclick="openRbacModal()">
-          <span id="t-nav-rbac">Phân quyền & Tài khoản (RBAC)</span> <span>↗</span>
-        </button>
-        <button class="nav-btn" onclick="exportCSV()">
-          <span id="t-nav-export">Xuất Dữ liệu Excel / CSV</span> <span>↓</span>
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MAIN MAP WORKSPACE -->
-  <div class="map-workspace">
-    <div id="map-container"></div>
-
-    <!-- Top Floating Bar -->
-    <div class="top-floating-bar">
-      <div class="search-pill">
-        <input type="text" id="gis-search-input" placeholder="Tìm Smart ID, tên hộ hoặc tọa độ..." onkeyup="if(event.key==='Enter') searchOnMap()">
-        <button onclick="searchOnMap()" style="background:none;border:none;color:#F59E0B;font-weight:700;cursor:pointer;">Tìm</button>
-      </div>
-
-      <div class="crs-pill">
-        VN-2000 • Quảng Trị (106°15') | WGS84
-      </div>
-
-      <div class="top-actions">
-        <button class="dark-btn" onclick="toggleAttrDrawer()" id="t-btn-attr">Bảng thuộc tính</button>
-        <button class="dark-btn lang-btn" id="btn-vi" onclick="changeLang('vi')">VI</button>
-        <button class="dark-btn lang-btn" id="btn-en" onclick="changeLang('en')">EN</button>
-        <button class="dark-btn" style="background:#991B1B;border-color:#DC2626;" onclick="logout()" id="t-logout">Đăng xuất</button>
-      </div>
-    </div>
-
-    <!-- Right Floating GIS Tools -->
-    <div class="right-gis-tools">
-      <button class="tool-btn active" id="tool-select" onclick="setGisTool('select')">Chọn đối tượng</button>
-      <button class="tool-btn" id="tool-point" onclick="setGisTool('point')">Vẽ điểm</button>
-      <button class="tool-btn" id="tool-line" onclick="setGisTool('line')">Vẽ đường</button>
-      <button class="tool-btn" id="tool-poly" onclick="setGisTool('poly')">Vẽ vùng</button>
-      <button class="tool-btn" id="tool-dist" onclick="setGisTool('dist')">Đo khoảng cách</button>
-      <button class="tool-btn" id="tool-area" onclick="setGisTool('area')">Đo diện tích</button>
-    </div>
-
-    <!-- Bottom Left Basemap Switcher -->
-    <div class="basemap-pill">
-      <select id="gis-basemap" onchange="switchBasemap(this.value)">
-        <option value="google_hybrid" id="bm-opt-google_hybrid">Vệ tinh có nhãn (Google)</option>
-        <option value="esri_sat" id="bm-opt-esri_sat">Ảnh vệ tinh (Esri)</option>
-        <option value="google_terrain" id="bm-opt-google_terrain">Địa hình (Google)</option>
-        <option value="esri_topo" id="bm-opt-esri_topo">Bản đồ địa hình (Esri)</option>
-        <option value="carto_light" id="bm-opt-carto_light">Nền sáng tối giản (Carto)</option>
-        <option value="osm" id="bm-opt-osm">Bản đồ đường phố (OSM)</option>
-      </select>
-    </div>
-
-    <!-- Bottom Right Live Coordinates -->
-    <div class="coords-bar" id="coords-display">
-      WGS84: 16.76000° N, 106.60000° E
-    </div>
-
-    <!-- Bottom Collapsible Attribute Table Drawer -->
-    <div class="attr-drawer" id="attr-drawer">
-      <div class="attr-header">
-        <span id="t-attr-title">Bảng Thuộc tính Cơ sở Dữ liệu Hộ hưởng lợi (Bấm vào dòng để Zoom & Xem Hồ sơ)</span>
-        <button onclick="toggleAttrDrawer()" style="background:none;border:none;color:#F59E0B;font-weight:700;cursor:pointer;font-size:15px;">✕</button>
-      </div>
-      <div class="attr-body">
-        <table>
-          <thead>
-            <tr>
-              <th id="t-th-smart-id">Mã Smart ID</th>
-              <th id="t-th-model">Mô hình</th>
-              <th id="t-th-commune">Xã</th>
-              <th id="t-th-village">Thôn</th>
-              <th id="t-th-head">Chủ hộ</th>
-              <th id="t-th-woman">Phụ nữ hưởng lợi</th>
-              <th id="t-th-activity">Hoạt động sinh kế</th>
-              <th id="t-th-budget">Hỗ trợ (VND)</th>
-            </tr>
-          </thead>
-          <tbody id="hh-table-body"></tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- MODAL: HOUSEHOLD DETAILED PROFILE -->
-<div class="modal-backdrop" id="modal-profile">
-  <div class="modal-box">
-    <div class="modal-head">
-      <h3 id="t-prof-title">Hồ sơ Chi tiết Nông hộ</h3>
-      <button onclick="document.getElementById('modal-profile').style.display='none'" style="border:none;background:none;font-size:18px;cursor:pointer;font-weight:700;">✕</button>
-    </div>
-    <div id="profile-content" style="font-size:14px; line-height:1.6;"></div>
-  </div>
-</div>
-
-<!-- MODAL: DASHBOARD KPI & CHARTS -->
-<div class="modal-backdrop" id="modal-dashboard">
-  <div class="modal-box" style="max-width:900px;">
-    <div class="modal-head">
-      <h3 id="t-kpi-title">Dashboard Giám sát & Đánh giá (M&E KPIs)</h3>
-      <button onclick="document.getElementById('modal-dashboard').style.display='none'" style="border:none;background:none;font-size:18px;cursor:pointer;font-weight:700;">✕</button>
-    </div>
-    <div class="kpi-grid">
-      <div class="kpi-card"><div class="kpi-val" id="kpi-total-hh">0</div><div class="kpi-lbl" id="t-kpi-total-hh">Hộ đã nhập</div></div>
-      <div class="kpi-card"><div class="kpi-val" id="kpi-budget">0</div><div class="kpi-lbl" id="t-kpi-budget">Triệu VND Hỗ trợ</div></div>
-      <div class="kpi-card"><div class="kpi-val" id="kpi-woman">0%</div><div class="kpi-lbl" id="t-kpi-woman">Phụ nữ làm chủ</div></div>
-      <div class="kpi-card"><div class="kpi-val" style="color:#C62828;" id="kpi-risk">0</div><div class="kpi-lbl" id="t-kpi-risk">Cảnh báo Rủi ro</div></div>
-    </div>
-    <div style="display:grid; grid-template-columns:1fr 1.5fr; gap:14px; height:240px;">
-      <div><canvas id="donutChart"></canvas></div>
-      <div><canvas id="barChart"></canvas></div>
-    </div>
-  </div>
-</div>
-
-<!-- MODAL: RBAC & USER MANAGEMENT -->
-<div class="modal-backdrop" id="modal-rbac">
-  <div class="modal-box" style="max-width:820px;">
-    <div class="modal-head">
-      <h3 id="t-sys-users-title">Quản lý Người dùng & Phân quyền RBAC</h3>
-      <button onclick="document.getElementById('modal-rbac').style.display='none'" style="border:none;background:none;font-size:18px;cursor:pointer;font-weight:700;">✕</button>
-    </div>
-    <table style="margin-bottom:16px;">
-      <thead>
-        <tr>
-          <th id="t-th-username">Tài khoản</th>
-          <th id="t-th-fullname">Họ và tên</th>
-          <th id="t-th-role">Vai trò</th>
-          <th id="t-th-commune-scope">Địa bàn</th>
-        </tr>
-      </thead>
-      <tbody id="users-table-body"></tbody>
-    </table>
-    <h4 style="margin-bottom:8px;">Ma trận Phân quyền 5 Vai trò (RBAC Matrix)</h4>
-    <table>
-      <thead><tr><th>Role</th><th>Name</th><th>Permissions</th></tr></thead>
-      <tbody id="roles-table-body"></tbody>
-    </table>
-  </div>
-</div>
-
-<!-- MODAL: ADD HOUSEHOLD -->
+<!-- Household form -->
 <div class="modal-backdrop" id="modal-hh">
-  <div class="modal-box" style="max-width:540px;">
-    <div class="modal-head">
-      <h3 id="t-modal-hh-title">Thêm Hộ Hưởng Lợi Mới</h3>
-      <button onclick="document.getElementById('modal-hh').style.display='none'" style="border:none;background:none;font-size:18px;cursor:pointer;font-weight:700;">✕</button>
-    </div>
-    <form onsubmit="submitHousehold(event)">
-      <div class="modal-grid">
-        <div>
-          <label>Mô hình (Model)</label>
-          <select id="new-model" required>
-            <option value="H">Hộ cá thể (H)</option>
-            <option value="T">Tổ hợp tác (T)</option>
-            <option value="N">Nông trại HKD_3c (N)</option>
-          </select>
+  <div class="modal-box">
+    <div class="modal-head"><h3 id="hh-form-title"></h3><button class="x-btn" onclick="closeModal('modal-hh')">✕</button></div>
+    <form onsubmit="submitHhForm(event)">
+      <div class="form-grid">
+        <div><label class="fl" data-i18n="fm_model"></label><select id="f-model"></select></div>
+        <div><label class="fl" data-i18n="fm_village"></label><select id="f-village" onchange="villageChangedInForm()"></select></div>
+        <div><label class="fl" data-i18n="fm_head"></label><input type="text" id="f-head" required maxlength="120"></div>
+        <div><label class="fl" data-i18n="fm_woman"></label><input type="text" id="f-woman" required maxlength="120"></div>
+        <div><label class="fl" data-i18n="fm_ethnicity"></label><select id="f-eth"></select></div>
+        <div><label class="fl" data-i18n="fm_poverty"></label><select id="f-pov"></select></div>
+        <div><label class="fl" data-i18n="fm_members"></label><input type="number" id="f-members" min="1" max="30" value="4" required></div>
+        <div><label class="fl" data-i18n="fm_phone"></label><input type="text" id="f-phone" maxlength="30"></div>
+        <div class="full"><label><input type="checkbox" id="f-womanhead"> <span data-i18n="fm_woman_head"></span></label></div>
+        <div><label class="fl" data-i18n="fm_lat"></label><input type="number" step="any" id="f-lat" min="-90" max="90" oninput="coordDirty=true"></div>
+        <div><label class="fl" data-i18n="fm_lng"></label><input type="number" step="any" id="f-lng" min="-180" max="180" oninput="coordDirty=true"></div>
+        <div class="full" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <button type="button" class="btn ghost sm" onclick="formPickOnMap()" data-i18n="fm_pick_map"></button>
+          <button type="button" class="btn ghost sm" onclick="formUseGps()" data-i18n="fm_use_gps"></button>
+          <span class="muted" style="font-size:12px" data-i18n="fm_coord_hint"></span>
         </div>
-        <div>
-          <label>Thôn (Village)</label>
-          <select id="new-village" required>
-            <option value="HS">Hướng Sơn (HP)</option>
-            <option value="HL">Hướng Linh (HP)</option>
-            <option value="HM">Hồ Mới (HP)</option>
-            <option value="CV">Chênh Vênh (HP)</option>
-            <option value="DC">Doa Cũ (HP)</option>
-            <option value="KT">Ka Tiêng (HL)</option>
-            <option value="TR">Trăng - Tà Rùng (HL)</option>
-          </select>
-        </div>
-        <div><label>Chủ hộ</label><input type="text" id="new-head" required></div>
-        <div><label>Phụ nữ hưởng lợi</label><input type="text" id="new-woman" required></div>
-        <div><label>Hoạt động sinh kế</label><input type="text" id="new-activity" required></div>
-        <div><label>Kinh phí (VND)</label><input type="number" id="new-amount" value="7000000" required></div>
+        <div class="full"><label class="fl" data-i18n="fm_activity"></label><input type="text" id="f-act" required maxlength="200"></div>
+        <div class="full"><label class="fl" data-i18n="fm_activity_en"></label><input type="text" id="f-act-en" maxlength="200"></div>
+        <div><label class="fl" data-i18n="fm_amount"></label><input type="number" id="f-amount" min="0" step="100000" value="7000000" required></div>
+        <div id="f-status-wrap"><label class="fl" data-i18n="fm_status"></label><select id="f-status"></select></div>
+        <div class="full"><label><input type="checkbox" id="f-verified"> <span data-i18n="fm_verified"></span></label></div>
+        <div class="full muted" id="f-immutable" style="font-size:12px" data-i18n="fm_immutable"></div>
       </div>
-      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
-        <button type="submit" class="btn-amber">Lưu dữ liệu</button>
+      <div class="form-actions">
+        <button type="button" class="btn ghost" onclick="closeModal('modal-hh')" data-i18n="common_cancel"></button>
+        <button type="submit" class="btn" data-i18n="common_save"></button>
       </div>
     </form>
   </div>
 </div>
 
-<script>
-  const token = localStorage.getItem("mcnv_token");
-  if (!token) window.location.href = "/login";
-  const currentUser = JSON.parse(localStorage.getItem("mcnv_user") || "{}");
-
-  let leafletMap = null, currentTileLayer = null, markerCluster = null, spatialCircle = null;
-  let gisHouseholds = [], donutChart = null, barChart = null;
-
-  const BASEMAPS = {
-    google_hybrid: { url: "https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}", attr: "&copy; Google Hybrid" },
-    esri_sat: { url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", attr: "&copy; Esri Imagery" },
-    google_terrain: { url: "https://mt1.google.com/vt/lyrs=p&x={x}&y={y}&z={z}", attr: "&copy; Google Terrain" },
-    esri_topo: { url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}", attr: "&copy; Esri Topo" },
-    carto_light: { url: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", attr: "&copy; CartoDB" },
-    osm: { url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", attr: "&copy; OpenStreetMap" }
-  };
-
-  function authHeaders() {
-    return { "Authorization": "Bearer " + token, "Content-Type": "application/json" };
-  }
-
-  function logout() {
-    fetch("/api/auth/logout", { method: "POST", headers: authHeaders() });
-    localStorage.removeItem("mcnv_token");
-    localStorage.removeItem("mcnv_user");
-    window.location.href = "/login";
-  }
-
-  function changeLang(lang) {
-    setLang(lang);
-    applyTranslations();
-    renderGisMarkers();
-    renderAttrTable();
-  }
-
-  function applyTranslations() {
-    const lang = getLang();
-    document.getElementById("btn-vi").classList.toggle("active", lang === "vi");
-    document.getElementById("btn-en").classList.toggle("active", lang === "en");
-    document.getElementById("user-badge-sb").textContent = `${currentUser.full_name || currentUser.username} (${currentUser.role_code || ""})`;
-    document.getElementById("t-logout").textContent = t("logout");
-    document.getElementById("gis-search-input").placeholder = t("gis_search_ph");
-    document.getElementById("t-gis-layers").textContent = t("gis_layers");
-    document.getElementById("t-lyr-h").textContent = t("kpi_model_h");
-    document.getElementById("t-lyr-t").textContent = t("kpi_model_t");
-    document.getElementById("t-lyr-n").textContent = t("kpi_model_n");
-    document.getElementById("t-gis-spatial-filter").textContent = t("gis_spatial_filter");
-    document.getElementById("t-gis-radius-none").textContent = t("gis_radius_none");
-    document.getElementById("tool-select").textContent = t("gis_tool_select");
-    document.getElementById("tool-point").textContent = t("gis_tool_point");
-    document.getElementById("tool-line").textContent = t("gis_tool_line");
-    document.getElementById("tool-poly").textContent = t("gis_tool_poly");
-    document.getElementById("tool-dist").textContent = t("gis_tool_dist");
-    document.getElementById("tool-area").textContent = t("gis_tool_area");
-    document.getElementById("bm-opt-google_hybrid").textContent = t("bm_google_hybrid");
-    document.getElementById("bm-opt-esri_sat").textContent = t("bm_esri_sat");
-    document.getElementById("bm-opt-google_terrain").textContent = t("bm_google_terrain");
-    document.getElementById("bm-opt-esri_topo").textContent = t("bm_esri_topo");
-    document.getElementById("bm-opt-carto_light").textContent = t("bm_carto_light");
-    document.getElementById("bm-opt-osm").textContent = t("bm_osm");
-    const homeMap = {
-      "home-subtitle": "home_subtitle", "tile-home": "tile_home", "tile-map": "tile_map",
-      "tile-hh": "tile_hh", "tile-models": "tile_models", "tile-me": "tile_me",
-      "tile-export": "tile_export", "tile-add": "tile_add", "tile-rbac": "tile_rbac",
-      "hk-lbl-total": "hk_lbl_total", "hk-lbl-budget": "hk_lbl_budget", "hk-lbl-women": "hk_lbl_women",
-      "home-chart1-title": "home_chart1", "home-chart2-title": "home_chart2", "home-logout": "logout"
-    };
-    Object.entries(homeMap).forEach(([id, key]) => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = t(key);
-    });
-    document.getElementById("home-btn-vi").classList.toggle("active", lang === "vi");
-    document.getElementById("home-btn-en").classList.toggle("active", lang === "en");
-    document.getElementById("t-th-smart-id").textContent = t("th_smart_id");
-    document.getElementById("t-th-model").textContent = t("th_model");
-    document.getElementById("t-th-commune").textContent = t("th_commune");
-    document.getElementById("t-th-village").textContent = t("th_village");
-    document.getElementById("t-th-head").textContent = t("th_head");
-    document.getElementById("t-th-woman").textContent = t("th_woman");
-    document.getElementById("t-th-activity").textContent = t("th_activity");
-    document.getElementById("t-th-budget").textContent = t("th_budget");
-    document.getElementById("t-prof-title").textContent = t("prof_title");
-    document.getElementById("t-kpi-title").textContent = t("kpi_title");
-    document.getElementById("t-sys-users-title").textContent = t("sys_users_title");
-
-    // RBAC UI Enforcement
-    const perms = currentUser.permissions || [];
-    document.getElementById("btn-add-hh-sb").style.display = perms.includes("create") ? "inline-block" : "none";
-    document.getElementById("btn-nav-rbac").style.display = perms.includes("manage_users") ? "flex" : "none";
-  }
-
-  function showView(name) {
-    document.getElementById("view-home").style.display = name === "home" ? "flex" : "none";
-    document.getElementById("view-map").style.display = name === "map" ? "flex" : "none";
-    if (name === "map" && leafletMap) {
-      setTimeout(() => leafletMap.invalidateSize(), 150);
-    }
-  }
-
-  function initMap() {
-    leafletMap = L.map("map-container", { zoomControl: false }).setView([16.76, 106.60], 12);
-    L.control.zoom({ position: "bottomright" }).addTo(leafletMap);
-    L.control.scale({ metric: true, imperial: false, position: "bottomright" }).addTo(leafletMap);
-    switchBasemap("google_hybrid");
-    markerCluster = L.markerClusterGroup();
-    leafletMap.addLayer(markerCluster);
-
-    leafletMap.on("mousemove", e => {
-      document.getElementById("coords-display").textContent =
-        `WGS84: ${e.latlng.lat.toFixed(5)}° N, ${e.latlng.lng.toFixed(5)}° E`;
-    });
-    loadHouseholds();
-    loadHomeDashboard();
-  }
-
-  let homeDoughnutInstance = null;
-  let homeBarInstance = null;
-  async function loadHomeDashboard() {
-    try {
-      const res = await fetch("/api/dashboard/summary", { headers: authHeaders() });
-      if (!res.ok) return;
-      const d = await res.json();
-      document.getElementById("home-user-badge").textContent = `${currentUser.full_name || currentUser.username} (${currentUser.role_code || ""})`;
-      document.getElementById("hk-total").textContent = d.total_households ?? 0;
-      document.getElementById("hk-budget").textContent = ((d.total_budget_vnd || 0) / 1e6).toFixed(1);
-      document.getElementById("hk-women").textContent = (d.women_headed_pct ?? 0).toFixed(1) + "%";
-      const byM = d.by_model || {};
-      document.getElementById("hk-h").textContent = byM.H ?? 0;
-      document.getElementById("hk-t").textContent = byM.T ?? 0;
-      document.getElementById("hk-n").textContent = byM.N ?? 0;
-
-      const ctx1 = document.getElementById("homeChartDoughnut");
-      if (ctx1) {
-        if (homeDoughnutInstance) homeDoughnutInstance.destroy();
-        homeDoughnutInstance = new Chart(ctx1, {
-          type: "doughnut",
-          data: {
-            labels: ["Mô hình H", "Mô hình T", "Mô hình N"],
-            datasets: [{ data: [byM.H || 0, byM.T || 0, byM.N || 0], backgroundColor: ["#22C55E", "#38BDF8", "#F59E0B"] }]
-          },
-          options: { responsive: true, plugins: { legend: { position: "bottom" } } }
-        });
-      }
-      const byC = d.by_commune || {};
-      const ctx2 = document.getElementById("homeChartBar");
-      if (ctx2) {
-        if (homeBarInstance) homeBarInstance.destroy();
-        homeBarInstance = new Chart(ctx2, {
-          type: "bar",
-          data: {
-            labels: Object.keys(byC),
-            datasets: [{ label: "Số hộ", data: Object.values(byC), backgroundColor: "#1B5E20" }]
-          },
-          options: { responsive: true, plugins: { legend: { display: false } } }
-        });
-      }
-    } catch (e) { console.error(e); }
-  }
-
-  function switchBasemap(key) {
-    if (!leafletMap) return;
-    if (currentTileLayer) leafletMap.removeLayer(currentTileLayer);
-    const bm = BASEMAPS[key] || BASEMAPS.google_hybrid;
-    currentTileLayer = L.tileLayer(bm.url, { attribution: bm.attr, maxZoom: 20 }).addTo(leafletMap);
-  }
-
-  async function loadHouseholds() {
-    const res = await fetch("/api/households", { headers: authHeaders() });
-    if (res.status === 401) return logout();
-    gisHouseholds = await res.json();
-    document.getElementById("cnt-H").textContent = gisHouseholds.filter(r => r.model_type === "H").length;
-    document.getElementById("cnt-T").textContent = gisHouseholds.filter(r => r.model_type === "T").length;
-    document.getElementById("cnt-N").textContent = gisHouseholds.filter(r => r.model_type === "N").length;
-    renderGisMarkers();
-    renderAttrTable();
-  }
-
-  function getDistanceKm(lat1, lon1, lat2, lon2) {
-    const R = 6371;
-    const dLat = (lat2 - lat1) * Math.PI / 180;
-    const dLon = (lon2 - lon1) * Math.PI / 180;
-    const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
-    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-  }
-
-  function applySpatialFilter() {
-    const comm = document.getElementById("gis-commune-filter").value;
-    const radKm = parseFloat(document.getElementById("gis-radius-filter").value || "0");
-    if (comm === "HP") leafletMap.setView([16.742, 106.612], 13);
-    else if (comm === "HL") leafletMap.setView([16.818, 106.568], 13);
-    else leafletMap.setView([16.76, 106.60], 12);
-
-    if (spatialCircle) { leafletMap.removeLayer(spatialCircle); spatialCircle = null; }
-    if (radKm > 0) {
-      const c = leafletMap.getCenter();
-      spatialCircle = L.circle([c.lat, c.lng], {
-        radius: radKm * 1000, color: "#F59E0B", fillColor: "#F59E0B", fillOpacity: 0.15, weight: 2
-      }).addTo(leafletMap);
-    }
-    renderGisMarkers();
-    renderAttrTable();
-  }
-
-  function getFilteredHouseholds() {
-    const showH = document.getElementById("lyr-H").checked;
-    const showT = document.getElementById("lyr-T").checked;
-    const showN = document.getElementById("lyr-N").checked;
-    const comm = document.getElementById("gis-commune-filter").value;
-    const radKm = parseFloat(document.getElementById("gis-radius-filter").value || "0");
-    const center = leafletMap ? leafletMap.getCenter() : { lat: 16.76, lng: 106.60 };
-
-    return gisHouseholds.filter(r => {
-      if ((r.model_type === "H" && !showH) || (r.model_type === "T" && !showT) || (r.model_type === "N" && !showN)) return false;
-      if (comm !== "ALL" && r.commune_code !== comm) return false;
-      if (radKm > 0 && r.lat && r.lng && getDistanceKm(center.lat, center.lng, r.lat, r.lng) > radKm) return false;
-      return true;
-    });
-  }
-
-  function renderGisMarkers() {
-    if (!markerCluster) return;
-    markerCluster.clearLayers();
-    const lang = getLang();
-    getFilteredHouseholds().forEach(r => {
-      if (r.lat && r.lng) {
-        const m = L.marker([r.lat, r.lng]);
-        m.bindPopup(`
-          <div style="font-size:13px; line-height:1.5;">
-            <strong style="color:#002060;">${r.smart_id}</strong> (${r.model_type})<br>
-            <strong>${r.head_name}</strong> - ${lang === "vi" ? r.village_vi : r.village_en}<br>
-            <em>${lang === "vi" ? r.activity_vi : r.activity_en}</em><br>
-            <button onclick="openHouseholdProfile('${r.smart_id}')" style="margin-top:6px;padding:4px 10px;background:#1B5E20;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:700;">${t("prof_title")}</button>
-          </div>
-        `);
-        markerCluster.addLayer(m);
-      }
-    });
-  }
-
-  function renderAttrTable() {
-    const lang = getLang();
-    const rows = getFilteredHouseholds();
-    document.getElementById("hh-table-body").innerHTML = rows.map(r => `
-      <tr onclick="zoomAndOpenProfile('${r.smart_id}', ${r.lat}, ${r.lng})">
-        <td><strong>${r.smart_id}</strong></td>
-        <td><strong>${r.model_type}</strong></td>
-        <td>${lang === "vi" ? r.commune_vi : r.commune_en}</td>
-        <td>${lang === "vi" ? r.village_vi : r.village_en}</td>
-        <td>${r.head_name}</td>
-        <td>${r.beneficiary_woman_name}</td>
-        <td>${lang === "vi" ? r.activity_vi : r.activity_en}</td>
-        <td style="text-align:right; font-weight:700;">${r.support_amount_vnd.toLocaleString()}</td>
-      </tr>
-    `).join("");
-  }
-
-  function zoomAndOpenProfile(smartId, lat, lng) {
-    if (lat && lng && leafletMap) leafletMap.setView([lat, lng], 16);
-    openHouseholdProfile(smartId);
-  }
-
-  function openHouseholdProfile(smartId) {
-    const r = gisHouseholds.find(x => x.smart_id === smartId);
-    if (!r) return;
-    const lang = getLang();
-    document.getElementById("profile-content").innerHTML = `
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
-        <div style="background:#F8FAFC; padding:12px; border-radius:6px; border:1px solid #CBD5E1;">
-          <strong style="color:#002060;">${t("prof_sec_id")}</strong><br>
-          Smart ID: <strong>${r.smart_id}</strong> (${r.model_type})<br>
-          ${t("th_commune")}: ${lang === "vi" ? r.commune_vi : r.commune_en}<br>
-          ${t("th_village")}: ${lang === "vi" ? r.village_vi : r.village_en}<br>
-          GPS: <code>${r.lat ? r.lat.toFixed(5) : "N/A"}, ${r.lng ? r.lng.toFixed(5) : "N/A"}</code>
-        </div>
-        <div style="background:#F8FAFC; padding:12px; border-radius:6px; border:1px solid #CBD5E1;">
-          <strong style="color:#002060;">${t("prof_sec_demo")}</strong><br>
-          ${t("th_head")}: <strong>${r.head_name}</strong><br>
-          ${t("th_woman")}: <strong>${r.beneficiary_woman_name}</strong><br>
-          Ethnicity: ${r.ethnicity} | Members: ${r.member_count}<br>
-          Poverty: ${r.poverty_status} | Phone: ${r.phone}
-        </div>
-        <div style="background:#F0FDF4; padding:12px; border-radius:6px; border:1px solid #86EFAC; grid-column: span 2;">
-          <strong style="color:#1B5E20;">${t("prof_sec_support")}</strong><br>
-          ${t("th_activity")}: <strong>${lang === "vi" ? r.activity_vi : r.activity_en}</strong><br>
-          ${t("th_budget")}: <strong style="color:#1B5E20;">${r.support_amount_vnd.toLocaleString()} VND</strong> | ${t("th_status")}: <strong>${r.status}</strong>
-        </div>
+<!-- Save drawn feature -->
+<div class="modal-backdrop" id="modal-feat">
+  <div class="modal-box" style="max-width:480px">
+    <div class="modal-head"><h3 data-i18n="feat_title"></h3><button class="x-btn" onclick="cancelFeature()">✕</button></div>
+    <form onsubmit="submitFeature(event)">
+      <p style="margin-bottom:10px;font-weight:700;color:var(--g)" id="feat-metrics"></p>
+      <label class="fl" data-i18n="feat_household"></label>
+      <select id="feat-hh" required style="margin-bottom:10px"></select>
+      <label class="fl" data-i18n="feat_label"></label>
+      <input type="text" id="feat-label" maxlength="150">
+      <div class="form-actions">
+        <button type="button" class="btn ghost" onclick="cancelFeature()" data-i18n="common_cancel"></button>
+        <button type="submit" class="btn" data-i18n="common_save"></button>
       </div>
-    `;
-    document.getElementById("modal-profile").style.display = "flex";
-  }
+    </form>
+  </div>
+</div>
 
-  function toggleAttrDrawer() {
-    const d = document.getElementById("attr-drawer");
-    d.style.display = (d.style.display === "flex") ? "none" : "flex";
-  }
+<!-- Add user -->
+<div class="modal-backdrop" id="modal-user">
+  <div class="modal-box" style="max-width:520px">
+    <div class="modal-head"><h3 data-i18n="modal_user_title"></h3><button class="x-btn" onclick="closeModal('modal-user')">✕</button></div>
+    <form onsubmit="submitUser(event)">
+      <div class="form-grid">
+        <div><label class="fl" data-i18n="th_username"></label><input type="text" id="u-username" required minlength="3" maxlength="64"></div>
+        <div><label class="fl" data-i18n="usr_password"></label><input type="password" id="u-password" required minlength="6"></div>
+        <div class="full"><label class="fl" data-i18n="th_fullname"></label><input type="text" id="u-fullname" required></div>
+        <div><label class="fl" data-i18n="usr_email"></label><input type="email" id="u-email"></div>
+        <div><label class="fl" data-i18n="fm_phone"></label><input type="text" id="u-phone"></div>
+        <div><label class="fl" data-i18n="th_role"></label><select id="u-role"></select></div>
+        <div><label class="fl" data-i18n="usr_scope"></label><select id="u-scope"></select></div>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn ghost" onclick="closeModal('modal-user')" data-i18n="common_cancel"></button>
+        <button type="submit" class="btn" data-i18n="common_save"></button>
+      </div>
+    </form>
+  </div>
+</div>
 
-  function setGisTool(tool) {
-    document.querySelectorAll(".tool-btn").forEach(b => b.classList.remove("active"));
-    document.getElementById(`tool-${tool}`).classList.add("active");
-  }
-
-  function searchOnMap() {
-    const q = document.getElementById("gis-search-input").value.toLowerCase().trim();
-    if (!q) return;
-    const found = gisHouseholds.find(r => r.smart_id.toLowerCase().includes(q) || r.head_name.toLowerCase().includes(q));
-    if (found && found.lat && found.lng) {
-      zoomAndOpenProfile(found.smart_id, found.lat, found.lng);
-    } else {
-      alert("Không tìm thấy hộ phù hợp.");
-    }
-  }
-
-  async function openDashboardModal() {
-    document.getElementById("modal-dashboard").style.display = "flex";
-    const res = await fetch("/api/dashboard/summary", { headers: authHeaders() });
-    const data = await res.json();
-    const k = data.kpis;
-    document.getElementById("kpi-total-hh").textContent = `${k.total_households} / ${k.target_households}`;
-    document.getElementById("kpi-budget").textContent = k.total_budget_m;
-    document.getElementById("kpi-woman").textContent = `${k.woman_headed_pct}%`;
-    document.getElementById("kpi-risk").textContent = k.risk_alerts;
-
-    const md = data.charts.model_distribution;
-    if (donutChart) donutChart.destroy();
-    donutChart = new Chart(document.getElementById("donutChart").getContext("2d"), {
-      type: "doughnut",
-      data: { labels: ["H", "T", "N"], datasets: [{ data: [md.H, md.T, md.N], backgroundColor: ["#22C55E", "#38BDF8", "#F59E0B"] }] },
-      options: { responsive: true, maintainAspectRatio: false }
-    });
-
-    const vs = data.charts.village_stats;
-    const lang = getLang();
-    if (barChart) barChart.destroy();
-    barChart = new Chart(document.getElementById("barChart").getContext("2d"), {
-      type: "bar",
-      data: {
-        labels: vs.map(v => lang === "vi" ? v.name_vi : v.name_en),
-        datasets: [{ label: t("chart_bar_hh"), data: vs.map(v => v.count), backgroundColor: "#1B5E20" }]
-      },
-      options: { responsive: true, maintainAspectRatio: false }
-    });
-  }
-
-  async function openRbacModal() {
-    document.getElementById("modal-rbac").style.display = "flex";
-    const lang = getLang();
-    const uRes = await fetch("/api/users", { headers: authHeaders() });
-    if (uRes.ok) {
-      const users = await uRes.json();
-      document.getElementById("users-table-body").innerHTML = users.map(u => `
-        <tr><td><strong>${u.username}</strong></td><td>${u.full_name}</td><td>${lang === "vi" ? u.role_name_vi : u.role_name_en}</td><td>${u.assigned_commune}</td></tr>
-      `).join("");
-    }
-    const rRes = await fetch("/api/roles", { headers: authHeaders() });
-    if (rRes.ok) {
-      const roles = await rRes.json();
-      document.getElementById("roles-table-body").innerHTML = roles.map(rl => `
-        <tr><td><strong>${rl.code}</strong></td><td>${lang === "vi" ? rl.name_vi : rl.name_en}</td><td><code>${rl.permissions.join(", ")}</code></td></tr>
-      `).join("");
-    }
-  }
-
-  function openAddHousehold() { document.getElementById("modal-hh").style.display = "flex"; }
-
-  async function submitHousehold(e) {
-    e.preventDefault();
-    const payload = {
-      model_type: document.getElementById("new-model").value,
-      village_code: document.getElementById("new-village").value,
-      head_name: document.getElementById("new-head").value,
-      beneficiary_woman_name: document.getElementById("new-woman").value,
-      activity_name_vi: document.getElementById("new-activity").value,
-      support_amount_vnd: parseInt(document.getElementById("new-amount").value, 10)
-    };
-    const res = await fetch("/api/households", { method: "POST", headers: authHeaders(), body: JSON.stringify(payload) });
-    if (res.ok) {
-      document.getElementById("modal-hh").style.display = "none";
-      loadHouseholds();
-    } else {
-      alert("Permission denied");
-    }
-  }
-
-  function exportCSV() {
-    const headers = ["Smart_ID", "Model", "Commune", "Village", "Head_Name", "Beneficiary_Woman", "Activity", "Support_VND"];
-    const lines = [headers.join(",")];
-    getFilteredHouseholds().forEach(r => {
-      lines.push([r.smart_id, r.model_type, r.commune_code, `"${r.village_vi}"`, `"${r.head_name}"`, `"${r.beneficiary_woman_name}"`, `"${r.activity_vi}"`, r.support_amount_vnd].join(","));
-    });
-    const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "MCNV_PROPOOR_WebGIS_Export.csv";
-    a.click();
-  }
-
-  applyTranslations();
-  initMap();
-</script>
+<div class="toast-wrap" id="toasts"></div>
+<script src="/static/app.js"></script>
 </body>
 </html>

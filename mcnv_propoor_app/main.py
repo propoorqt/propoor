@@ -1,37 +1,70 @@
 # -*- coding: utf-8 -*-
+import csv
+import hmac
+import io
+import json
 import os
 import secrets
-from typing import Optional
-from fastapi import FastAPI, Depends, HTTPException, Header, Request
-from fastapi.responses import HTMLResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
-from sqlalchemy.orm import Session
+import time
+from typing import Optional, Literal
 
-from database import engine, Base, get_db, SessionLocal
+from fastapi import FastAPI, Depends, HTTPException, Header, Query
+from fastapi.responses import HTMLResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session, selectinload
+
+from database import engine, Base, get_db, SessionLocal, ensure_schema
 from models import (
     Role, User, Commune, Village, Household,
-    LivelihoodModel, MonitoringRound, GisFeature, AuditLog
+    LivelihoodModel, GisFeature, AuditLog
 )
 from seed_data import seed_database, hash_password
+from geo import validate_geometry, line_length_m, ring_area_m2
 
-# Create tables and seed initial data
+# Create tables, add late columns, seed initial data
 Base.metadata.create_all(bind=engine)
-with SessionLocal() as db:
-    seed_database(db)
+ensure_schema()
+with SessionLocal() as _db:
+    seed_database(_db)
 
 app = FastAPI(
     title="MCNV PRO-POOR M&E System",
     description="Bilingual (VI/EN) Livelihood M&E & GIS Web Application for MCNV PRO-POOR Project",
-    version="1.0.0"
+    version="1.1.0"
 )
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 os.makedirs(STATIC_DIR, exist_ok=True)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
-# Simple in-memory session token store (production uses Redis / JWT)
+# Simple in-memory session store: token -> (user_id, expires_at). Production: Redis / JWT.
 ACTIVE_TOKENS = {}
+TOKEN_TTL_SECONDS = 12 * 3600
+
+DELAY_THRESHOLD = 70  # latest progress below this % counts as "delayed"
+STATUSES = ("Đang triển khai", "Hoàn thành", "Tạm dừng")
+TARGET_HOUSEHOLDS = 300
+
+
+# --- Auth / RBAC helpers ---
+def perms_of(user: User) -> set:
+    return {p.strip() for p in (user.role.permissions or "").split(",") if p.strip()}
+
+
+def require(user: User, *needed: str):
+    if not perms_of(user) & set(needed):
+        raise HTTPException(status_code=403, detail="Permission denied")
+
+
+def scope_commune(user: User) -> Optional[str]:
+    return user.assigned_commune if user.assigned_commune in ("HP", "HL") else None
+
+
+def check_scope(user: User, hh: Household):
+    sc = scope_commune(user)
+    if sc and hh.village.commune.code != sc:
+        raise HTTPException(status_code=403, detail="Household is outside your assigned commune")
 
 
 def get_current_user(
@@ -41,13 +74,35 @@ def get_current_user(
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Not authenticated")
     token = authorization.replace("Bearer ", "").strip()
-    user_id = ACTIVE_TOKENS.get(token)
-    if not user_id:
+    entry = ACTIVE_TOKENS.get(token)
+    if not entry:
         raise HTTPException(status_code=401, detail="Invalid or expired session")
-    user = db.query(User).filter(User.id == user_id, User.is_active == True).first()
+    user_id, expires = entry
+    if expires < time.time():
+        ACTIVE_TOKENS.pop(token, None)
+        raise HTTPException(status_code=401, detail="Invalid or expired session")
+    user = db.query(User).filter(User.id == user_id, User.is_active == True).first()  # noqa: E712
     if not user:
         raise HTTPException(status_code=401, detail="User not found or inactive")
     return user
+
+
+def audit(db: Session, user: User, action: str, table: str, target_id, detail: str = ""):
+    db.add(AuditLog(user_id=user.id, action=action, target_table=table,
+                    target_id=str(target_id), detail=detail))
+
+
+def user_payload(user: User) -> dict:
+    return {
+        "id": user.id,
+        "username": user.username,
+        "full_name": user.full_name,
+        "role_code": user.role.code,
+        "role_name_vi": user.role.name_vi,
+        "role_name_en": user.role.name_en,
+        "assigned_commune": user.assigned_commune,
+        "permissions": sorted(perms_of(user)),
+    }
 
 
 # --- Pydantic Schemas ---
@@ -57,107 +112,211 @@ class LoginRequest(BaseModel):
 
 
 class HouseholdCreate(BaseModel):
-    model_type: str  # H, T, N
+    model_type: Literal["H", "T", "N"]
     village_code: str
-    head_name: str
-    beneficiary_woman_name: str
+    head_name: str = Field(min_length=1, max_length=120)
+    beneficiary_woman_name: str = Field(min_length=1, max_length=120)
     is_woman_headed: bool = False
     ethnicity: str = "Vân Kiều"
     poverty_status: str = "Hộ nghèo"
-    member_count: int = 4
+    member_count: int = Field(4, ge=1, le=30)
     phone: str = ""
-    lat: Optional[float] = 16.745
-    lng: Optional[float] = 106.615
-    activity_name_vi: str
+    lat: Optional[float] = Field(None, ge=-90, le=90)
+    lng: Optional[float] = Field(None, ge=-180, le=180)
+    activity_name_vi: str = Field(min_length=1, max_length=200)
     activity_name_en: str = ""
-    support_amount_vnd: int = 7000000
+    support_amount_vnd: int = Field(7000000, ge=0)
+    verified: bool = False
+
+
+class HouseholdUpdate(BaseModel):
+    """smart_id, model_type and village are immutable (the Smart ID encodes them)."""
+    head_name: Optional[str] = Field(None, min_length=1, max_length=120)
+    beneficiary_woman_name: Optional[str] = Field(None, min_length=1, max_length=120)
+    is_woman_headed: Optional[bool] = None
+    ethnicity: Optional[str] = None
+    poverty_status: Optional[str] = None
+    member_count: Optional[int] = Field(None, ge=1, le=30)
+    phone: Optional[str] = None
+    lat: Optional[float] = Field(None, ge=-90, le=90)
+    lng: Optional[float] = Field(None, ge=-180, le=180)
+    status: Optional[str] = None
+    verified: Optional[bool] = None
+    activity_name_vi: Optional[str] = Field(None, min_length=1, max_length=200)
+    activity_name_en: Optional[str] = None
+    support_amount_vnd: Optional[int] = Field(None, ge=0)
+    counterpart_description: Optional[str] = None
+    disbursement_status: Optional[str] = None
+
+
+class GisFeatureCreate(BaseModel):
+    household_id: int
+    feature_type: Literal["Point", "Line", "Polygon"]
+    geometry: dict
+    label: str = Field("", max_length=150)
+
+
+class GisFeatureUpdate(BaseModel):
+    label: str = Field(max_length=150)
 
 
 class UserCreate(BaseModel):
-    username: str
-    password: str
+    username: str = Field(min_length=3, max_length=64)
+    password: str = Field(min_length=6)
     full_name: str
     email: str = ""
     phone: str = ""
     role_code: str
-    assigned_commune: str = "ALL"
+    assigned_commune: Literal["ALL", "HP", "HL"] = "ALL"
 
 
 # --- HTML Routes ---
+def _serve(name: str, fallback: str) -> HTMLResponse:
+    path = os.path.join(STATIC_DIR, name)
+    if not os.path.exists(path):
+        return HTMLResponse(fallback)
+    with open(path, "r", encoding="utf-8") as f:
+        return HTMLResponse(f.read(), headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/", response_class=HTMLResponse)
 def serve_dashboard():
-    index_path = os.path.join(STATIC_DIR, "index.html")
-    if not os.path.exists(index_path):
-        return HTMLResponse("<h1>MCNV PRO-POOR M&E</h1><p>UI initializing...</p>")
-    with open(index_path, "r", encoding="utf-8") as f:
-        return HTMLResponse(f.read())
+    return _serve("index.html", "<h1>MCNV PRO-POOR M&E</h1><p>UI initializing...</p>")
 
 
 @app.get("/login", response_class=HTMLResponse)
 def serve_login():
-    login_path = os.path.join(STATIC_DIR, "login.html")
-    if not os.path.exists(login_path):
-        return HTMLResponse("<h1>Login</h1>")
-    with open(login_path, "r", encoding="utf-8") as f:
-        return HTMLResponse(f.read())
+    return _serve("login.html", "<h1>Login</h1>")
 
 
 # --- Auth API ---
 @app.post("/api/auth/login")
 def login(req: LoginRequest, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.username == req.username.strip()).first()
-    if not user or user.password_hash != hash_password(req.password):
+    if not user or not hmac.compare_digest(user.password_hash, hash_password(req.password)):
         raise HTTPException(status_code=401, detail="Invalid username or password")
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account is disabled")
 
     token = secrets.token_urlsafe(32)
-    ACTIVE_TOKENS[token] = user.id
-
-    db.add(AuditLog(
-        user_id=user.id,
-        action="LOGIN",
-        target_table="users",
-        target_id=str(user.id),
-        detail=f"User {user.username} logged in"
-    ))
+    ACTIVE_TOKENS[token] = (user.id, time.time() + TOKEN_TTL_SECONDS)
+    audit(db, user, "LOGIN", "users", user.id, f"User {user.username} logged in")
     db.commit()
-
-    return {
-        "token": token,
-        "user": {
-            "id": user.id,
-            "username": user.username,
-            "full_name": user.full_name,
-            "role_code": user.role.code,
-            "role_name_vi": user.role.name_vi,
-            "role_name_en": user.role.name_en,
-            "assigned_commune": user.assigned_commune,
-            "permissions": user.role.permissions.split(",")
-        }
-    }
+    return {"token": token, "user": user_payload(user)}
 
 
 @app.post("/api/auth/logout")
 def logout(authorization: Optional[str] = Header(None)):
     if authorization and authorization.startswith("Bearer "):
-        token = authorization.replace("Bearer ", "").strip()
-        ACTIVE_TOKENS.pop(token, None)
+        ACTIVE_TOKENS.pop(authorization.replace("Bearer ", "").strip(), None)
     return {"status": "logged_out"}
 
 
 @app.get("/api/auth/me")
 def get_me(user: User = Depends(get_current_user)):
+    return user_payload(user)
+
+
+# --- Household serialisation ---
+def _latest_round(h: Household):
+    rounds = sorted(h.monitoring_rounds, key=lambda r: r.round_number)
+    return rounds, (rounds[-1] if rounds else None)
+
+
+def household_dict(h: Household) -> dict:
+    lm = h.livelihood_models[0] if h.livelihood_models else None
+    rounds, last = _latest_round(h)
+    progress = last.progress_percent if last else 0
     return {
-        "id": user.id,
-        "username": user.username,
-        "full_name": user.full_name,
-        "role_code": user.role.code,
-        "role_name_vi": user.role.name_vi,
-        "role_name_en": user.role.name_en,
-        "assigned_commune": user.assigned_commune,
-        "permissions": user.role.permissions.split(",")
+        "id": h.id,
+        "smart_id": h.smart_id,
+        "model_type": h.model_type,
+        "commune_code": h.village.commune.code,
+        "commune_vi": h.village.commune.name_vi,
+        "commune_en": h.village.commune.name_en,
+        "village_code": h.village.code,
+        "village_vi": h.village.name_vi,
+        "village_en": h.village.name_en,
+        "head_name": h.head_name,
+        "beneficiary_woman_name": h.beneficiary_woman_name,
+        "is_woman_headed": bool(h.is_woman_headed),
+        "ethnicity": h.ethnicity,
+        "poverty_status": h.poverty_status,
+        "member_count": h.member_count,
+        "phone": h.phone,
+        "lat": h.lat,
+        "lng": h.lng,
+        "activity_vi": lm.activity_name_vi if lm else "",
+        "activity_en": lm.activity_name_en if lm else "",
+        "support_amount_vnd": lm.support_amount_vnd if lm else 0,
+        "status": h.status,
+        "verified": bool(h.verified),
+        # M&E summary (from the latest monitoring round)
+        "rounds_done": len(rounds),
+        "monitored": bool(rounds),
+        "last_round_date": last.monitoring_date if last else None,
+        "progress": progress,
+        "health_status": last.health_status if last else "",
+        "needs_support": last.needs_support if last else "",
+        "risk_flag": bool(last.risk_flag) if last else False,
+        "delayed": bool(last) and progress < DELAY_THRESHOLD,
     }
+
+
+def _household_query(db: Session):
+    return (
+        db.query(Household).join(Village).join(Commune)
+        .options(
+            selectinload(Household.village).selectinload(Village.commune),
+            selectinload(Household.livelihood_models),
+            selectinload(Household.monitoring_rounds),
+        )
+        .order_by(Household.smart_id)
+    )
+
+
+def scoped_households(user: User, db: Session, search=None, commune=None, model_type=None):
+    q = _household_query(db)
+    sc = scope_commune(user)
+    if sc:
+        q = q.filter(Commune.code == sc)
+    elif commune and commune != "ALL":
+        q = q.filter(Commune.code == commune)
+    if model_type and model_type != "ALL":
+        q = q.filter(Household.model_type == model_type)
+    rows = q.all()
+    if search:
+        s = search.lower().strip()
+        rows = [
+            h for h in rows
+            if s in h.smart_id.lower() or s in h.head_name.lower()
+            or s in h.beneficiary_woman_name.lower() or s in h.village.name_vi.lower()
+        ]
+    return rows
+
+
+def get_household_or_404(db: Session, hh_id: int) -> Household:
+    h = _household_query(db).filter(Household.id == hh_id).first()
+    if not h:
+        raise HTTPException(status_code=404, detail="Household not found")
+    return h
+
+
+# --- Meta (communes / villages for forms and filters) ---
+@app.get("/api/meta")
+def meta(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    sc = scope_commune(user)
+    communes = db.query(Commune).order_by(Commune.id).all()
+    out_c, out_v = [], []
+    for c in communes:
+        if sc and c.code != sc:
+            continue
+        out_c.append({"code": c.code, "name_vi": c.name_vi, "name_en": c.name_en})
+        for v in sorted(c.villages, key=lambda x: x.id):
+            out_v.append({"code": v.code, "commune_code": c.code,
+                          "name_vi": v.name_vi, "name_en": v.name_en})
+    return {"communes": out_c, "villages": out_v, "statuses": list(STATUSES),
+            "target_households": TARGET_HOUSEHOLDS, "delay_threshold": DELAY_THRESHOLD}
 
 
 # --- Dashboard KPI & Charts API ---
@@ -166,65 +325,71 @@ def dashboard_summary(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    hh_query = db.query(Household).join(Village).join(Commune)
-    if user.assigned_commune in ("HP", "HL"):
-        hh_query = hh_query.filter(Commune.code == user.assigned_commune)
-
-    households = hh_query.all()
-    total_hh = len(households)
-    woman_headed = sum(1 for h in households if h.is_woman_headed)
-    woman_pct = round((woman_headed / total_hh * 100), 1) if total_hh else 0
-
-    models = db.query(LivelihoodModel).filter(
-        LivelihoodModel.household_id.in_([h.id for h in households])
-    ).all() if households else []
-    total_budget_vnd = sum(m.support_amount_vnd for m in models)
+    require(user, "view", "view_summary")
+    rows = scoped_households(user, db)
+    items = [household_dict(h) for h in rows]
+    total = len(items)
+    woman_headed = sum(1 for h in items if h["is_woman_headed"])
+    total_budget = sum(h["support_amount_vnd"] for h in items)
 
     model_counts = {"H": 0, "T": 0, "N": 0}
-    for h in households:
-        model_counts[h.model_type] = model_counts.get(h.model_type, 0) + 1
+    status_counts = {}
+    commune_counts = {}
+    for h in items:
+        model_counts[h["model_type"]] = model_counts.get(h["model_type"], 0) + 1
+        status_counts[h["status"]] = status_counts.get(h["status"], 0) + 1
+        commune_counts[h["commune_code"]] = commune_counts.get(h["commune_code"], 0) + 1
 
-    # Village breakdown
-    villages = db.query(Village).all()
+    sc = scope_commune(user)
     village_stats = []
-    for v in villages:
-        if user.assigned_commune in ("HP", "HL") and v.commune.code != user.assigned_commune:
+    for v in db.query(Village).order_by(Village.id).all():
+        if sc and v.commune.code != sc:
             continue
-        v_hhs = [h for h in households if h.village_id == v.id]
-        v_budget = sum(
-            m.support_amount_vnd for m in models
-            if m.household_id in {h.id for h in v_hhs}
-        )
+        v_items = [h for h in items if h["village_code"] == v.code]
         village_stats.append({
             "code": v.code,
+            "commune_code": v.commune.code,
             "name_vi": v.name_vi,
             "name_en": v.name_en,
-            "count": len(v_hhs),
-            "budget_m": round(v_budget / 1_000_000, 2)
+            "count": len(v_items),
+            "monitored": sum(1 for h in v_items if h["monitored"]),
+            "budget_m": round(sum(h["support_amount_vnd"] for h in v_items) / 1_000_000, 2),
         })
 
-    rounds = db.query(MonitoringRound).filter(
-        MonitoringRound.household_id.in_([h.id for h in households])
-    ).all() if households else []
-    risk_count = len({r.household_id for r in rounds if r.risk_flag})
-    monitored_count = len({r.household_id for r in rounds})
+    attention = []
+    if "view" in perms_of(user):
+        attention = [
+            {"smart_id": h["smart_id"], "head_name": h["head_name"], "village_vi": h["village_vi"],
+             "village_en": h["village_en"], "progress": h["progress"], "risk_flag": h["risk_flag"],
+             "delayed": h["delayed"], "needs_support": h["needs_support"]}
+            for h in items if h["risk_flag"] or h["delayed"]
+        ]
 
+    monitored = sum(1 for h in items if h["monitored"])
     return {
         "kpis": {
-            "total_households": total_hh,
-            "target_households": 300,
-            "total_budget_m": round(total_budget_vnd / 1_000_000, 1),
-            "woman_headed_pct": woman_pct,
-            "monitored_households": monitored_count,
-            "risk_alerts": risk_count,
+            "total_households": total,
+            "target_households": TARGET_HOUSEHOLDS,
+            "verified_households": sum(1 for h in items if h["verified"]),
+            "unlocated_households": sum(1 for h in items if h["lat"] is None or h["lng"] is None),
+            "total_budget_m": round(total_budget / 1_000_000, 1),
+            "woman_headed_pct": round(woman_headed / total * 100, 1) if total else 0,
+            "monitored_households": monitored,
+            "not_monitored_households": total - monitored,
+            "risk_alerts": sum(1 for h in items if h["risk_flag"]),
+            "delayed_households": sum(1 for h in items if h["delayed"]),
+            "delay_threshold": DELAY_THRESHOLD,
             "model_h": model_counts["H"],
             "model_t": model_counts["T"],
             "model_n": model_counts["N"],
         },
         "charts": {
             "model_distribution": model_counts,
-            "village_stats": village_stats
-        }
+            "status_distribution": status_counts,
+            "commune_distribution": commune_counts,
+            "village_stats": village_stats,
+        },
+        "attention": attention,
     }
 
 
@@ -237,55 +402,50 @@ def list_households(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    is_viewer = (user.role.code == "viewer")
-    q = db.query(Household).join(Village).join(Commune)
+    require(user, "view")
+    return [household_dict(h) for h in scoped_households(user, db, search, commune, model_type)]
 
-    if user.assigned_commune in ("HP", "HL"):
-        q = q.filter(Commune.code == user.assigned_commune)
-    elif commune and commune != "ALL":
-        q = q.filter(Commune.code == commune)
 
-    if model_type and model_type != "ALL":
-        q = q.filter(Household.model_type == model_type)
+@app.get("/api/households/{hh_id}")
+def household_detail(hh_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require(user, "view")
+    h = get_household_or_404(db, hh_id)
+    check_scope(user, h)
+    data = household_dict(h)
+    lm = h.livelihood_models[0] if h.livelihood_models else None
+    data["livelihood"] = {
+        "scale_description": lm.scale_description if lm else "",
+        "counterpart_description": lm.counterpart_description if lm else "",
+        "disbursement_status": lm.disbursement_status if lm else "",
+    }
+    users = {u.id: u.full_name for u in db.query(User).all()}
+    rounds, _ = _latest_round(h)
+    data["rounds"] = [{
+        "round_number": r.round_number,
+        "monitoring_date": r.monitoring_date,
+        "monitor_name": users.get(r.monitor_user_id, ""),
+        "progress_percent": r.progress_percent,
+        "health_status": r.health_status,
+        "risk_flag": bool(r.risk_flag),
+        "notes": r.notes,
+        "needs_support": r.needs_support,
+    } for r in rounds]
+    data["gis_features"] = [gis_dict(g) for g in h.gis_features]
+    return data
 
-    rows = q.all()
-    if search:
-        s = search.lower().strip()
-        rows = [
-            h for h in rows
-            if s in h.smart_id.lower()
-            or s in h.head_name.lower()
-            or s in h.beneficiary_woman_name.lower()
-            or s in h.village.name_vi.lower()
-        ]
 
-    result = []
-    for h in rows:
-        lm = h.livelihood_models[0] if h.livelihood_models else None
-        result.append({
-            "id": h.id,
-            "smart_id": h.smart_id,
-            "model_type": h.model_type,
-            "commune_code": h.village.commune.code,
-            "commune_vi": h.village.commune.name_vi,
-            "commune_en": h.village.commune.name_en,
-            "village_vi": h.village.name_vi,
-            "village_en": h.village.name_en,
-            "head_name": "*** (Masked)" if is_viewer else h.head_name,
-            "beneficiary_woman_name": "*** (Masked)" if is_viewer else h.beneficiary_woman_name,
-            "is_woman_headed": h.is_woman_headed,
-            "ethnicity": h.ethnicity,
-            "poverty_status": h.poverty_status,
-            "member_count": h.member_count,
-            "phone": "***" if is_viewer else h.phone,
-            "lat": h.lat,
-            "lng": h.lng,
-            "activity_vi": lm.activity_name_vi if lm else "",
-            "activity_en": lm.activity_name_en if lm else "",
-            "support_amount_vnd": lm.support_amount_vnd if lm else 0,
-            "status": h.status
-        })
-    return result
+def _next_smart_id(db: Session, model_type: str, village: Village) -> str:
+    n = 0
+    for (sid,) in db.query(Household.smart_id).all():
+        tail = sid.rsplit("-", 1)[-1]
+        if tail.isdigit():
+            n = max(n, int(tail))
+    existing = {sid for (sid,) in db.query(Household.smart_id).all()}
+    while True:
+        n += 1
+        sid = f"{model_type}-{village.commune.code}{village.code}-{n:03d}"
+        if sid not in existing:
+            return sid
 
 
 @app.post("/api/households")
@@ -294,23 +454,23 @@ def create_household(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    if "create" not in user.role.permissions:
-        raise HTTPException(status_code=403, detail="Permission denied")
-
+    require(user, "create")
     village = db.query(Village).filter(Village.code == req.village_code).first()
     if not village:
         raise HTTPException(status_code=400, detail="Invalid village code")
+    sc = scope_commune(user)
+    if sc and village.commune.code != sc:
+        raise HTTPException(status_code=403, detail="Village is outside your assigned commune")
+    if (req.lat is None) != (req.lng is None):
+        raise HTTPException(status_code=400, detail="lat and lng must be provided together")
 
-    # Auto-generate Smart ID: [H/T/N]-[HP/HL][VillageCode]-[001]
-    count = db.query(Household).count() + 1
-    smart_id = f"{req.model_type}-{village.commune.code}{village.code}-{count:03d}"
-
+    smart_id = _next_smart_id(db, req.model_type, village)
     hh = Household(
         smart_id=smart_id,
         model_type=req.model_type,
         village_id=village.id,
-        head_name=req.head_name,
-        beneficiary_woman_name=req.beneficiary_woman_name,
+        head_name=req.head_name.strip(),
+        beneficiary_woman_name=req.beneficiary_woman_name.strip(),
         is_woman_headed=req.is_woman_headed,
         ethnicity=req.ethnicity,
         poverty_status=req.poverty_status,
@@ -318,48 +478,221 @@ def create_household(
         phone=req.phone,
         lat=req.lat,
         lng=req.lng,
-        status="Đang triển khai"
+        status="Đang triển khai",
+        verified=req.verified,
     )
     db.add(hh)
     db.flush()
-
-    lm = LivelihoodModel(
+    db.add(LivelihoodModel(
         household_id=hh.id,
         model_code=req.model_type,
         activity_name_vi=req.activity_name_vi,
         activity_name_en=req.activity_name_en or req.activity_name_vi,
         support_amount_vnd=req.support_amount_vnd,
-        disbursement_status="Đã giải ngân"
-    )
-    db.add(lm)
+        disbursement_status="Đã giải ngân",
+    ))
+    if req.lat is not None:
+        db.add(GisFeature(
+            household_id=hh.id, feature_type="Point",
+            geojson=json.dumps({"type": "Point", "coordinates": [req.lng, req.lat]}),
+            label=smart_id,  # no personal names in feature labels
+        ))
+    audit(db, user, "CREATE", "households", hh.id, f"Created {smart_id}")
     db.commit()
-
     return {"status": "created", "smart_id": smart_id, "id": hh.id}
 
 
-# --- Users & RBAC Management API ---
+@app.put("/api/households/{hh_id}")
+def update_household(
+    hh_id: int,
+    req: HouseholdUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    require(user, "edit")
+    h = get_household_or_404(db, hh_id)
+    check_scope(user, h)
+    data = req.model_dump(exclude_unset=True)
+
+    if "status" in data and data["status"] not in STATUSES:
+        raise HTTPException(status_code=400, detail="Invalid status")
+    if ("lat" in data) != ("lng" in data):
+        raise HTTPException(status_code=400, detail="lat and lng must be updated together")
+    if "lat" in data and (data["lat"] is None) != (data["lng"] is None):
+        raise HTTPException(status_code=400, detail="lat and lng must be provided together")
+
+    # Keep the auto-created Point feature in sync when the household location moves
+    if "lat" in data and (data["lat"], data["lng"]) != (h.lat, h.lng):
+        for g in h.gis_features:
+            if g.feature_type != "Point" or h.lat is None:
+                continue
+            c = json.loads(g.geojson).get("coordinates", [])
+            if len(c) >= 2 and abs(c[0] - h.lng) < 1e-9 and abs(c[1] - h.lat) < 1e-9 and data["lat"] is not None:
+                g.geojson = json.dumps({"type": "Point", "coordinates": [data["lng"], data["lat"]]})
+
+    for k in ("head_name", "beneficiary_woman_name", "is_woman_headed", "ethnicity",
+              "poverty_status", "member_count", "phone", "lat", "lng", "status", "verified"):
+        if k in data and (data[k] is not None or k in ("lat", "lng")):
+            setattr(h, k, data[k])
+
+    lm_fields = {k: data[k] for k in ("activity_name_vi", "activity_name_en", "support_amount_vnd",
+                                      "counterpart_description", "disbursement_status")
+                 if k in data and data[k] is not None}
+    if lm_fields:
+        lm = h.livelihood_models[0] if h.livelihood_models else None
+        if not lm:
+            lm = LivelihoodModel(household_id=h.id, model_code=h.model_type,
+                                 activity_name_vi=lm_fields.get("activity_name_vi", ""),
+                                 activity_name_en=lm_fields.get("activity_name_en", ""))
+            db.add(lm)
+        for k, v in lm_fields.items():
+            setattr(lm, k, v)
+
+    audit(db, user, "UPDATE", "households", h.id, f"Updated {h.smart_id}: {', '.join(sorted(data))}")
+    db.commit()
+    return {"status": "updated", "id": h.id, "smart_id": h.smart_id}
+
+
+# --- GIS Features API (drawn points / lines / polygons, linked to a household) ---
+def gis_dict(g: GisFeature) -> dict:
+    return {
+        "id": g.id,
+        "household_id": g.household_id,
+        "smart_id": g.household.smart_id if g.household else "",
+        "feature_type": g.feature_type,
+        "geometry": json.loads(g.geojson),
+        "area_ha": g.area_ha,
+        "length_m": g.length_m,
+        "label": g.label,
+    }
+
+
+def _get_feature(db: Session, user: User, fid: int) -> GisFeature:
+    g = db.query(GisFeature).filter(GisFeature.id == fid).first()
+    if not g:
+        raise HTTPException(status_code=404, detail="Feature not found")
+    check_scope(user, g.household)
+    return g
+
+
+@app.get("/api/gis-features")
+def list_gis_features(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require(user, "view")
+    sc = scope_commune(user)
+    q = db.query(GisFeature).join(Household).join(Village).join(Commune)
+    if sc:
+        q = q.filter(Commune.code == sc)
+    return [gis_dict(g) for g in q.order_by(GisFeature.id).all()]
+
+
+@app.post("/api/gis-features")
+def create_gis_feature(
+    req: GisFeatureCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    require(user, "edit")
+    h = get_household_or_404(db, req.household_id)
+    check_scope(user, h)
+    coords, err = validate_geometry(req.feature_type, req.geometry)
+    if err:
+        raise HTTPException(status_code=400, detail=err)
+    length = area = 0.0
+    if req.feature_type == "Line":
+        length = line_length_m(coords)
+    elif req.feature_type == "Polygon":
+        area = ring_area_m2(coords) / 10_000
+        ring = coords + [coords[0]] if coords[0] != coords[-1] else coords
+        length = line_length_m(ring)
+        req.geometry = {"type": "Polygon", "coordinates": [ring]}
+    g = GisFeature(
+        household_id=h.id, feature_type=req.feature_type,
+        geojson=json.dumps(req.geometry), area_ha=round(area, 4), length_m=round(length, 1),
+        label=req.label.strip() or h.smart_id,
+    )
+    db.add(g)
+    db.flush()
+    audit(db, user, "CREATE", "gis_features", g.id, f"{req.feature_type} for {h.smart_id}")
+    db.commit()
+    db.refresh(g)
+    return gis_dict(g)
+
+
+@app.put("/api/gis-features/{fid}")
+def update_gis_feature(fid: int, req: GisFeatureUpdate,
+                       user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require(user, "edit")
+    g = _get_feature(db, user, fid)
+    g.label = req.label.strip()
+    audit(db, user, "UPDATE", "gis_features", g.id, "Renamed feature")
+    db.commit()
+    return gis_dict(g)
+
+
+@app.delete("/api/gis-features/{fid}")
+def delete_gis_feature(fid: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require(user, "edit")
+    g = _get_feature(db, user, fid)
+    audit(db, user, "DELETE", "gis_features", g.id, f"{g.feature_type} of {g.household.smart_id}")
+    db.delete(g)
+    db.commit()
+    return {"status": "deleted"}
+
+
+# --- Export API (personal data: requires the 'export' permission) ---
+def _csv_safe(v):
+    s = "" if v is None else str(v)
+    return "'" + s if s[:1] in ("=", "+", "-", "@") else s
+
+
+@app.get("/api/export/households.csv")
+def export_households_csv(
+    search: Optional[str] = None,
+    commune: Optional[str] = None,
+    model_type: Optional[str] = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    require(user, "export")
+    rows = [household_dict(h) for h in scoped_households(user, db, search, commune, model_type)]
+    cols = [
+        ("smart_id", "Smart_ID"), ("model_type", "Model"), ("commune_vi", "Commune"), ("village_vi", "Village"),
+        ("head_name", "Head_Name"), ("beneficiary_woman_name", "Beneficiary_Woman"),
+        ("is_woman_headed", "Woman_Headed"), ("ethnicity", "Ethnicity"), ("poverty_status", "Poverty_Status"),
+        ("member_count", "Members"), ("phone", "Phone"), ("lat", "Lat"), ("lng", "Lng"),
+        ("activity_vi", "Activity"), ("support_amount_vnd", "Support_VND"), ("status", "Status"),
+        ("verified", "Verified"), ("rounds_done", "Monitoring_Rounds"), ("progress", "Latest_Progress_Pct"),
+        ("risk_flag", "Risk_Flag"),
+    ]
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow([c[1] for c in cols])
+    for r in rows:
+        w.writerow([_csv_safe(r[k]) for k, _ in cols])
+    audit(db, user, "EXPORT", "households", "csv", f"{len(rows)} rows")
+    db.commit()
+    return Response(
+        content="﻿" + buf.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="MCNV_PROPOOR_households.csv"'},
+    )
+
+
+# --- Users, Roles & Audit ---
 @app.get("/api/users")
 def list_users(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    if "manage_users" not in user.role.permissions:
-        raise HTTPException(status_code=403, detail="Admin permission required")
-    users = db.query(User).all()
+    require(user, "manage_users")
     return [
         {
-            "id": u.id,
-            "username": u.username,
-            "full_name": u.full_name,
-            "email": u.email,
-            "phone": u.phone,
-            "role_code": u.role.code,
-            "role_name_vi": u.role.name_vi,
-            "role_name_en": u.role.name_en,
-            "assigned_commune": u.assigned_commune,
-            "is_active": u.is_active
+            "id": u.id, "username": u.username, "full_name": u.full_name, "email": u.email,
+            "phone": u.phone, "role_code": u.role.code, "role_name_vi": u.role.name_vi,
+            "role_name_en": u.role.name_en, "assigned_commune": u.assigned_commune,
+            "is_active": u.is_active,
         }
-        for u in users
+        for u in db.query(User).order_by(User.id).all()
     ]
 
 
@@ -369,24 +702,20 @@ def create_user(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    if "manage_users" not in user.role.permissions:
-        raise HTTPException(status_code=403, detail="Admin permission required")
-    if db.query(User).filter(User.username == req.username).first():
+    require(user, "manage_users")
+    username = req.username.strip()
+    if db.query(User).filter(User.username == username).first():
         raise HTTPException(status_code=400, detail="Username already exists")
     role = db.query(Role).filter(Role.code == req.role_code).first()
     if not role:
         raise HTTPException(status_code=400, detail="Invalid role code")
-
     new_u = User(
-        username=req.username.strip(),
-        password_hash=hash_password(req.password),
-        full_name=req.full_name,
-        email=req.email,
-        phone=req.phone,
-        role_id=role.id,
-        assigned_commune=req.assigned_commune
+        username=username, password_hash=hash_password(req.password), full_name=req.full_name,
+        email=req.email, phone=req.phone, role_id=role.id, assigned_commune=req.assigned_commune,
     )
     db.add(new_u)
+    db.flush()
+    audit(db, user, "CREATE", "users", new_u.id, f"Created user {username} ({role.code})")
     db.commit()
     return {"status": "created", "username": new_u.username}
 
@@ -396,16 +725,28 @@ def list_roles(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    roles = db.query(Role).all()
+    require(user, "manage_users")
     return [
         {
-            "code": r.code,
-            "name_vi": r.name_vi,
-            "name_en": r.name_en,
-            "description_vi": r.description_vi,
-            "description_en": r.description_en,
-            "permissions": r.permissions.split(",")
+            "code": r.code, "name_vi": r.name_vi, "name_en": r.name_en,
+            "description_vi": r.description_vi, "description_en": r.description_en,
+            "permissions": [p for p in r.permissions.split(",") if p],
         }
-        for r in roles
+        for r in db.query(Role).order_by(Role.id).all()
     ]
 
+
+@app.get("/api/audit-logs")
+def list_audit_logs(
+    limit: int = Query(200, ge=1, le=1000),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    require(user, "manage_users")
+    names = {u.id: u.username for u in db.query(User).all()}
+    logs = db.query(AuditLog).order_by(AuditLog.id.desc()).limit(limit).all()
+    return [{
+        "id": a.id, "username": names.get(a.user_id, ""), "action": a.action,
+        "target_table": a.target_table, "target_id": a.target_id, "detail": a.detail,
+        "created_at": a.created_at.strftime("%Y-%m-%d %H:%M:%S") if a.created_at else "",
+    } for a in logs]

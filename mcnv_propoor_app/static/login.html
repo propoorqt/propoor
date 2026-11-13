@@ -136,11 +136,11 @@
       <div class="demo-box">
         <p id="lbl-demo">Tài khoản dùng thử nhanh (Mật khẩu: mcnv2026):</p>
         <div class="demo-grid">
-          <button type="button" class="demo-pill" onclick="fillDemo('locvutrung')">Admin (Lộc Vũ Trung)</button>
-          <button type="button" class="demo-pill" onclick="fillDemo('mcnv_pm')">Project Manager</button>
-          <button type="button" class="demo-pill" onclick="fillDemo('field_hp')">Field (Hướng Phùng)</button>
-          <button type="button" class="demo-pill" onclick="fillDemo('commune_hl')">Commune (Hướng Lập)</button>
-          <button type="button" class="demo-pill" onclick="fillDemo('viewer_me')">Viewer (M&E)</button>
+          <button type="button" class="demo-pill" id="demo-admin" onclick="fillDemo('locvutrung')">Admin (Lộc Vũ Trung)</button>
+          <button type="button" class="demo-pill" id="demo-pm" onclick="fillDemo('mcnv_pm')">Project Manager</button>
+          <button type="button" class="demo-pill" id="demo-field" onclick="fillDemo('field_hp')">Field (Hướng Phùng)</button>
+          <button type="button" class="demo-pill" id="demo-commune" onclick="fillDemo('commune_hl')">Commune (Hướng Lập)</button>
+          <button type="button" class="demo-pill" id="demo-viewer" onclick="fillDemo('viewer_me')">Viewer (M&E)</button>
         </div>
       </div>
     </div>
@@ -157,6 +157,7 @@
       document.getElementById("lbl-pass").textContent = t("login_pass");
       document.getElementById("btn-login").textContent = t("login_btn");
       document.getElementById("lbl-demo").textContent = t("login_demo");
+      ["admin", "pm", "field", "commune", "viewer"].forEach(k => { document.getElementById("demo-" + k).textContent = t("demo_" + k); });
     }
 
     function switchLang(lang) {
@@ -184,7 +185,7 @@
         });
         const data = await res.json();
         if (!res.ok) {
-          errBox.textContent = data.detail || "Login failed";
+          errBox.textContent = res.status === 401 ? t("login_error") : (data.detail || t("login_error"));
           errBox.style.display = "block";
           return;
         }
@@ -192,7 +193,7 @@
         localStorage.setItem("mcnv_user", JSON.stringify(data.user));
         window.location.href = "/";
       } catch (err) {
-        errBox.textContent = "Network error";
+        errBox.textContent = t("login_network");
         errBox.style.display = "block";
       }
     }

@@ -84,6 +84,7 @@ class Household(Base):
     lat = Column(Float, nullable=True)
     lng = Column(Float, nullable=True)
     status = Column(String(50), default="Đang triển khai")
+    verified = Column(Boolean, default=False, server_default="0")  # profile + GPS verified by staff
     created_at = Column(DateTime, default=datetime.utcnow)
 
     village = relationship("Village", back_populates="households")
