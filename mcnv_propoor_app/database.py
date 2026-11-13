@@ -16,33 +16,42 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
 
+# Columns added after the first release, per table: (column, SQL type). create_all() never
+# alters an existing table, so these are applied by hand via ALTER TABLE on every startup.
+_NEW_COLUMNS = {
+    "households": [("verified", "BOOLEAN DEFAULT 0"), ("import_ref", "VARCHAR(40)")],
+    "media_attachments": [("mime_type", "VARCHAR(60)"), ("description", "TEXT"), ("uploaded_by", "INTEGER")],
+}
+
+# FK lookup indexes added after the first release (Base.metadata.create_all only applies index=True to new tables)
+_NEW_INDEXES = {
+    "households": ["village_id", "import_ref"],
+    "livelihood_models": ["household_id"],
+    "monitoring_rounds": ["household_id"],
+    "gis_features": ["household_id"],
+    "media_attachments": ["household_id"],
+}
+
+
 def ensure_schema():
     """create_all never alters existing tables: add columns/indexes introduced after the first release."""
     from sqlalchemy import inspect, text
     insp = inspect(engine)
     tables = insp.get_table_names()
-    if "households" in tables:
-        cols = {c["name"] for c in insp.get_columns("households")}
-        if "verified" not in cols:
-            with engine.begin() as conn:
-                conn.execute(text("ALTER TABLE households ADD COLUMN verified BOOLEAN DEFAULT 0"))
-        if "import_ref" not in cols:
-            with engine.begin() as conn:
-                conn.execute(text("ALTER TABLE households ADD COLUMN import_ref VARCHAR(40)"))
 
-    # FK lookup indexes added after the first release (Base.metadata.create_all only applies index=True to new tables)
-    fk_indexes = {
-        "households": "village_id",
-        "livelihood_models": "household_id",
-        "monitoring_rounds": "household_id",
-        "gis_features": "household_id",
-    }
     with engine.begin() as conn:
-        for table, col in fk_indexes.items():
-            if table in tables:
+        for table, columns in _NEW_COLUMNS.items():
+            if table not in tables:
+                continue
+            existing = {c["name"] for c in insp.get_columns(table)}
+            for col, sql_type in columns:
+                if col not in existing:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {sql_type}"))
+        for table, cols in _NEW_INDEXES.items():
+            if table not in tables:
+                continue
+            for col in cols:
                 conn.execute(text(f"CREATE INDEX IF NOT EXISTS ix_{table}_{col} ON {table} ({col})"))
-        if "households" in tables:
-            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_households_import_ref ON households (import_ref)"))
 
 
 def get_db():

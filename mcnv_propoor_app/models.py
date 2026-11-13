@@ -148,14 +148,19 @@ class GisFeature(Base):
 
 
 class MediaAttachment(Base):
-    """Photos with GPS watermark and audio transcripts."""
+    """Evidence photos (optionally GPS/date watermarked) and audio notes for a household or
+    one of its monitoring rounds. file_path is a random on-disk filename (see media.py) --
+    never derived from user input -- served only via the authenticated /api/media/{id}/file."""
     __tablename__ = "media_attachments"
 
     id = Column(Integer, primary_key=True, index=True)
-    household_id = Column(Integer, ForeignKey("households.id"), nullable=False)
+    household_id = Column(Integer, ForeignKey("households.id"), nullable=False, index=True)
     round_id = Column(Integer, ForeignKey("monitoring_rounds.id"), nullable=True)
     media_type = Column(String(20), nullable=False)  # photo, audio
     file_path = Column(String(255), nullable=False)
+    mime_type = Column(String(60), default="")
+    description = Column(Text, default="")
+    uploaded_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     watermark_gps = Column(String(120), default="")
     captured_at = Column(DateTime, default=datetime.utcnow)
     transcript_text = Column(Text, default="")

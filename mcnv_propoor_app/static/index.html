@@ -166,6 +166,12 @@
     .psec h4 { color: var(--g); font-size: 13px; margin-bottom: 6px; }
     .kv { display: grid; grid-template-columns: 130px 1fr; gap: 3px 8px; font-size: 13px; }
     .kv dt { color: var(--tx2); } .kv dd { font-weight: 600; word-break: break-word; }
+    .media-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+    .media-card { display: flex; gap: 8px; align-items: flex-start; border: 1px solid var(--bd); border-radius: 8px; padding: 8px; background: #fff; }
+    .media-thumb { min-width: 72px; height: 72px; flex-shrink: 0; border-radius: 6px; background: var(--bd-soft); display: flex; align-items: center; justify-content: center; font-size: 26px; overflow: hidden; }
+    .media-thumb img { width: 72px; height: 72px; object-fit: cover; cursor: zoom-in; border-radius: 6px; }
+    .media-thumb audio { width: 180px; height: 32px; }
+    .media-meta { flex: 1; font-size: 12.5px; min-width: 0; }
     .toast-wrap { position: fixed; left: 50%; top: 62px; transform: translateX(-50%); z-index: 5000; display: flex; flex-direction: column; gap: 6px; align-items: center; }
     .toast { background: var(--g); color: #fff; padding: 8px 16px; border-radius: 6px; font-weight: 600; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
     .toast.err { background: var(--danger); }
@@ -371,7 +377,10 @@
       <div class="card">
         <h3 data-i18n="rep_export_title" style="margin-bottom:6px"></h3>
         <p class="muted" id="rep-export-desc" style="margin-bottom:10px"></p>
-        <button class="btn" id="btn-export-csv" onclick="downloadCsv()" data-i18n="rep_export_btn"></button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn" id="btn-export-csv" onclick="downloadCsv()" data-i18n="rep_export_btn"></button>
+          <button class="btn ghost" id="btn-export-xlsx" onclick="downloadXlsx()" data-i18n="rep_export_xlsx_btn"></button>
+        </div>
         <p class="muted" style="margin-top:10px;font-size:12.5px" data-i18n="rep_excel_note"></p>
       </div>
     </section>
@@ -481,6 +490,37 @@
       </div>
       <div class="form-actions">
         <button type="button" class="btn ghost" onclick="closeModal('modal-round')" data-i18n="common_cancel"></button>
+        <button type="submit" class="btn" data-i18n="common_save"></button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Upload evidence photo / audio -->
+<div class="modal-backdrop" id="modal-media">
+  <div class="modal-box" style="max-width:520px">
+    <div class="modal-head"><h3 data-i18n="media_title"></h3><button class="x-btn" onclick="closeModal('modal-media')">✕</button></div>
+    <form onsubmit="submitMediaForm(event)">
+      <div class="form-grid">
+        <div><label class="fl" data-i18n="media_type"></label><select id="media-type" onchange="mediaTypeChanged()">
+          <option value="photo" data-i18n="media_type_photo"></option>
+          <option value="audio" data-i18n="media_type_audio"></option>
+        </select></div>
+        <div><label class="fl" data-i18n="media_round"></label><select id="media-round"></select></div>
+        <div class="full"><label class="fl" data-i18n="media_file"></label><input type="file" id="media-file" required></div>
+        <div class="full"><label class="fl" data-i18n="media_desc"></label><input type="text" id="media-desc" maxlength="300"></div>
+        <div class="full" id="media-watermark-wrap">
+          <label><input type="checkbox" id="media-watermark"> <span data-i18n="media_watermark"></span></label>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px">
+            <input type="number" step="any" id="media-lat" placeholder="Lat">
+            <input type="number" step="any" id="media-lng" placeholder="Lng">
+          </div>
+          <button type="button" class="btn ghost sm" style="margin-top:6px" onclick="mediaUseGps()" data-i18n="pick_use_gps"></button>
+          <p class="muted" style="font-size:12px;margin-top:4px" data-i18n="media_watermark_hint"></p>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn ghost" onclick="closeModal('modal-media')" data-i18n="common_cancel"></button>
         <button type="submit" class="btn" data-i18n="common_save"></button>
       </div>
     </form>

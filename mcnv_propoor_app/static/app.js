@@ -73,7 +73,6 @@ const NAV = [
     { id: "map", k: "nav_map", ico: "🗺️", need: ["view"] },
     { id: "households", k: "nav_households", ico: "👨‍👩‍👧", need: ["view"] },
     { id: "me", k: "nav_me", ico: "📈", need: ["view"] },
-    { id: "media", k: "nav_media", ico: "📷", soon: true, need: ["view"] },
     { id: "offline", k: "nav_offline", ico: "🔄", soon: true, need: ["view"] }
   ] },
   { g: "nav_g_reports", items: [{ id: "reports", k: "nav_reports", ico: "📥", need: ["view", "view_summary"] }] },
@@ -128,7 +127,7 @@ function applyI18n() {
   $("user-badge").textContent = `${me.full_name || me.username} • ${nm(me, "role_name")}`;
   $("btn-add-hh").style.display = can("create") ? "" : "none";
   ["tool-point", "tool-line", "tool-poly"].forEach(id => { $(id).style.display = can("edit") ? "" : "none"; });
-  $("btn-export-csv").style.display = can("export") ? "" : "none";
+  $("btn-export-csv").style.display = $("btn-export-xlsx").style.display = can("export") ? "" : "none";
   $("rep-export-desc").textContent = can("export") ? t("rep_export_desc") : t("rep_no_export");
   $("btn-geojson").title = t("act_geojson");
   document.querySelectorAll(".map-tools .tool-btn").forEach(b => { const sp = b.querySelector("span"); if (sp) b.title = sp.textContent; });
@@ -801,13 +800,16 @@ async function openProfile(id) {
           <td>${esc(r.notes)}${r.needs_support && r.needs_support !== "Không" ? `<br><i>${esc(t("th_needs"))}: ${esc(r.needs_support)}</i>` : ""}</td></tr>`).join("")}</tbody></table></div>`
         : `<div class="muted">${esc(t("prof_no_rounds"))}</div>`}</div>
       <div class="psec"><h4>${esc(t("prof_gis"))}</h4>${d.gis_features.length ? d.gis_features.map(g => `<div>• ${esc(t("ft_" + g.feature_type))}: ${esc(g.label)}${g.area_ha ? ` — ${g.area_ha.toFixed(3)} ha` : ""}${g.length_m && g.feature_type === "Line" ? ` — ${fmtLen(g.length_m)}` : ""}</div>`).join("") : `<div class="muted">${esc(t("common_none"))}</div>`}</div>
-      <div class="psec"><h4>${esc(t("prof_media"))}</h4><div class="muted">${esc(t("prof_media_soon"))}</div></div>`;
+      <div class="psec"><h4>${esc(t("prof_media"))}
+        ${can("edit") ? `<button class="btn ghost sm" style="float:right" onclick="openMediaForm(${d.id})">${esc(t("btn_add_media"))}</button>` : ""}
+      </h4><div id="prof-media-list" class="media-grid"><div class="muted">${esc(t("common_loading"))}</div></div></div>`;
+    loadProfileMedia(id);
   } catch (e) {
     if (e.message !== "401") { $("prof-body").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   }
 }
 
-function closeProfile() { $("prof-panel").classList.remove("on"); S.profileId = null; }
+function closeProfile() { $("prof-panel").classList.remove("on"); S.profileId = null; revokeMediaBlobs(); }
 
 // ---------------------------------------------------------------- monitoring round form (ToR §4.2)
 function roundForDisplay() {
@@ -850,6 +852,108 @@ async function submitRoundForm(e) {
     if (S.view) await renderView(S.view);
     if (S.profileId === S.roundHhId) openProfile(S.roundHhId);
   } catch (err) { if (err.message !== "401") toast(err.message, true); }
+}
+
+// ---------------------------------------------------------------- evidence media: photos & audio (ToR §4.2)
+const mediaBlobCache = {};  // media id -> object URL, revoked whenever the profile panel reloads/closes
+
+function revokeMediaBlobs() {
+  Object.values(mediaBlobCache).forEach(u => { try { URL.revokeObjectURL(u); } catch (e) { /* already revoked */ } });
+  Object.keys(mediaBlobCache).forEach(k => delete mediaBlobCache[k]);
+}
+
+async function authFetchBlobUrl(url) {
+  const res = await fetch(url, { headers: { "Authorization": "Bearer " + token } });
+  if (res.status === 401) { logout(); throw new Error("401"); }
+  if (!res.ok) throw new Error(t("err_generic"));
+  return URL.createObjectURL(await res.blob());
+}
+
+async function loadProfileMedia(hhId) {
+  let items;
+  try { items = await api(`/api/households/${hhId}/media`); }
+  catch (e) { if (e.message !== "401" && S.profileId === hhId) $("prof-media-list").innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if (S.profileId !== hhId) return;
+  revokeMediaBlobs();
+  if (!items.length) { $("prof-media-list").innerHTML = `<div class="muted">${esc(t("common_none"))}</div>`; return; }
+  $("prof-media-list").innerHTML = items.map(m => `
+    <div class="media-card">
+      <div class="media-thumb" id="mt-${m.id}">${m.media_type === "photo" ? "📷" : "🎙️"}</div>
+      <div class="media-meta">
+        <div>${esc(m.captured_at)}${m.round_number ? ` • ${esc(t("th_round"))} ${m.round_number}` : ""}</div>
+        ${m.description ? `<div class="muted">${esc(m.description)}</div>` : ""}
+        ${m.watermark_gps ? `<div class="muted">📍 ${esc(m.watermark_gps)}</div>` : ""}
+      </div>
+      ${can("edit") ? `<button class="btn danger sm" onclick="deleteMedia(${m.id},${hhId})">${esc(t("btn_delete"))}</button>` : ""}
+    </div>`).join("");
+  items.forEach(async m => {
+    try {
+      const url = await authFetchBlobUrl(`/api/media/${m.id}/file`);
+      mediaBlobCache[m.id] = url;
+      const el = $("mt-" + m.id);
+      if (!el) { URL.revokeObjectURL(url); return; }
+      el.innerHTML = m.media_type === "photo" ? `<img src="${url}" alt="" onclick="window.open('${url}','_blank')">` : `<audio controls src="${url}"></audio>`;
+    } catch (e) { /* keep the icon placeholder */ }
+  });
+}
+
+function deleteMedia(id, hhId) {
+  if (!confirm(t("confirm_delete"))) return;
+  api(`/api/media/${id}`, { method: "DELETE" }).then(() => loadProfileMedia(hhId))
+    .catch(e => { if (e.message !== "401") toast(e.message, true); });
+}
+
+function mediaTypeChanged() {
+  const isPhoto = val("media-type") === "photo";
+  $("media-file").accept = isPhoto ? "image/jpeg,image/png,image/webp" : "audio/*";
+  $("media-watermark-wrap").style.display = isPhoto ? "" : "none";
+}
+
+function openMediaForm(hhId) {
+  S.mediaHhId = hhId;
+  const rounds = (S.profileDetail && S.profileDetail.id === hhId) ? S.profileDetail.rounds : [];
+  fillSelect("media-round", [{ v: "", l: t("common_none") }, ...rounds.map(r => ({ v: String(r.round_number), l: `${t("th_round")} ${r.round_number} (${r.monitoring_date})` }))]);
+  $("media-file").value = "";
+  $("media-desc").value = "";
+  $("media-type").value = "photo";
+  mediaTypeChanged();
+  const hh = S.hhById[hhId];
+  $("media-lat").value = hh && hh.lat != null ? hh.lat : "";
+  $("media-lng").value = hh && hh.lng != null ? hh.lng : "";
+  $("media-watermark").checked = true;
+  $("modal-media").classList.add("on");
+}
+
+function mediaUseGps() {
+  navigator.geolocation.getCurrentPosition(pos => {
+    $("media-lat").value = pos.coords.latitude.toFixed(6);
+    $("media-lng").value = pos.coords.longitude.toFixed(6);
+  }, () => toast(t("gps_unavailable"), true), { enableHighAccuracy: true, timeout: 15000 });
+}
+
+async function submitMediaForm(e) {
+  e.preventDefault();
+  const f = $("media-file").files[0];
+  if (!f) { toast(t("media_pick_file"), true); return; }
+  const isPhoto = val("media-type") === "photo";
+  const wantWatermark = isPhoto && chk("media-watermark");
+  if (wantWatermark && (val("media-lat") === "" || val("media-lng") === "")) { toast(t("media_need_gps"), true); return; }
+
+  const fd = new FormData();
+  fd.append("file", f);
+  fd.append("media_type", val("media-type"));
+  fd.append("description", val("media-desc").trim());
+  if (val("media-round")) fd.append("round_number", val("media-round"));
+  if (wantWatermark) { fd.append("lat", val("media-lat")); fd.append("lng", val("media-lng")); fd.append("watermark", "true"); }
+
+  try {
+    const res = await fetch(`/api/households/${S.mediaHhId}/media`, { method: "POST", headers: { "Authorization": "Bearer " + token }, body: fd });
+    if (res.status === 401) return logout();
+    if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(Array.isArray(d.detail) ? t("err_generic") : (d.detail || t("err_generic"))); }
+    closeModal("modal-media");
+    toast(t("media_saved"));
+    loadProfileMedia(S.mediaHhId);
+  } catch (err) { toast(err.message, true); }
 }
 
 async function relocate(id) {
@@ -1006,6 +1110,15 @@ async function downloadCsv() {
     if (res.status === 401) return logout();
     if (!res.ok) throw new Error(res.status === 403 ? t("err_denied") : t("err_generic"));
     download(`MCNV_PROPOOR_households_${new Date().toISOString().slice(0, 10)}.csv`, await res.blob());
+  } catch (e) { toast(e.message, true); }
+}
+
+async function downloadXlsx() {
+  try {
+    const res = await fetch("/api/export/households.xlsx", { headers: { "Authorization": "Bearer " + token } });
+    if (res.status === 401) return logout();
+    if (!res.ok) throw new Error(res.status === 403 ? t("err_denied") : t("err_generic"));
+    download(`MCNV_PROPOOR_households_${new Date().toISOString().slice(0, 10)}.xlsx`, await res.blob());
   } catch (e) { toast(e.message, true); }
 }
 

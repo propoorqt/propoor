@@ -5,10 +5,11 @@ import json
 import os
 import secrets
 import time
+from datetime import datetime
 from typing import Optional, Literal
 
-from fastapi import FastAPI, Depends, HTTPException, Header, Query, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi import FastAPI, Depends, HTTPException, Header, Query, Request, UploadFile, File, Form
+from fastapi.responses import HTMLResponse, Response, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, selectinload
@@ -16,12 +17,14 @@ from sqlalchemy.orm import Session, selectinload
 from database import engine, Base, get_db, SessionLocal, ensure_schema
 from models import (
     Role, User, Commune, Village, Household,
-    LivelihoodModel, MonitoringRound, GisFeature, AuditLog
+    LivelihoodModel, MonitoringRound, GisFeature, MediaAttachment, AuditLog
 )
 from seed_data import seed_database, fix_legacy_model_groups, import_field_households
 from field_data import MODEL_GROUPS
+from excel_export import build_households_workbook
 from security import hash_password, verify_password, LoginThrottle
 from geo import validate_geometry, line_length_m, ring_area_m2
+import media as media_store
 
 # Create tables, add late columns, seed initial + real field data
 Base.metadata.create_all(bind=engine)
@@ -620,6 +623,119 @@ def upsert_monitoring_round(
     return household_dict(h)
 
 
+# --- Evidence photos & audio notes (ToR §4.2: "Quản lý hình ảnh/tệp đính kèm") ---
+# Files are stored outside static/ and served only through the authenticated endpoint below,
+# so RBAC/commune scoping applies to photos too -- never a public static mount for these.
+def media_dict(m: MediaAttachment, round_number_by_id: dict) -> dict:
+    return {
+        "id": m.id,
+        "household_id": m.household_id,
+        "round_number": round_number_by_id.get(m.round_id),
+        "media_type": m.media_type,
+        "mime_type": m.mime_type,
+        "description": m.description,
+        "watermark_gps": m.watermark_gps,
+        "captured_at": m.captured_at.strftime("%Y-%m-%d %H:%M") if m.captured_at else "",
+    }
+
+
+@app.post("/api/households/{hh_id}/media")
+async def upload_media(
+    hh_id: int,
+    file: UploadFile = File(...),
+    media_type: Literal["photo", "audio"] = Form(...),
+    description: str = Form(""),
+    round_number: Optional[int] = Form(None),
+    lat: Optional[float] = Form(None),
+    lng: Optional[float] = Form(None),
+    watermark: bool = Form(False),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    require(user, "edit")
+    h = get_household_or_404(db, hh_id)
+    check_scope(user, h)
+    if len(description) > 300:
+        raise HTTPException(status_code=400, detail="Mô tả tối đa 300 ký tự")
+
+    round_id = None
+    if round_number is not None:
+        rnd = next((r for r in h.monitoring_rounds if r.round_number == round_number), None)
+        if not rnd:
+            raise HTTPException(status_code=400, detail="Đợt giám sát không tồn tại cho hộ này")
+        round_id = rnd.id
+
+    data = await file.read()
+    try:
+        ext = media_store.validate_upload(file.content_type, len(data), media_type)
+    except media_store.MediaError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    watermark_gps = ""
+    captured_at = datetime.utcnow()
+    if media_type == "photo" and watermark:
+        if lat is None or lng is None:
+            raise HTTPException(status_code=400, detail="Cần tọa độ GPS để đóng dấu lên ảnh")
+        try:
+            data = media_store.watermark_jpeg(data, lat, lng, captured_at)
+            ext = ".jpg"
+        except Exception:
+            raise HTTPException(status_code=400, detail="Không đọc được tệp ảnh")
+        watermark_gps = f"{lat:.5f},{lng:.5f}"
+
+    filename = media_store.save_file(data, ext)
+    m = MediaAttachment(
+        household_id=h.id, round_id=round_id, media_type=media_type, file_path=filename,
+        mime_type="image/jpeg" if (media_type == "photo" and watermark) else file.content_type,
+        description=description.strip(), uploaded_by=user.id, watermark_gps=watermark_gps, captured_at=captured_at,
+    )
+    db.add(m)
+    db.flush()
+    audit(db, user, "CREATE", "media_attachments", m.id, f"{media_type} for {h.smart_id}")
+    db.commit()
+    return media_dict(m, {r.id: r.round_number for r in h.monitoring_rounds})
+
+
+@app.get("/api/households/{hh_id}/media")
+def list_media(hh_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require(user, "view")
+    h = get_household_or_404(db, hh_id)
+    check_scope(user, h)
+    rounds_by_id = {r.id: r.round_number for r in h.monitoring_rounds}
+    items = db.query(MediaAttachment).filter(MediaAttachment.household_id == h.id) \
+        .order_by(MediaAttachment.captured_at.desc()).all()
+    return [media_dict(m, rounds_by_id) for m in items]
+
+
+def _get_media_or_404(db: Session, user: User, media_id: int) -> MediaAttachment:
+    m = db.query(MediaAttachment).filter(MediaAttachment.id == media_id).first()
+    if not m:
+        raise HTTPException(status_code=404, detail="Media not found")
+    check_scope(user, get_household_or_404(db, m.household_id))
+    return m
+
+
+@app.get("/api/media/{media_id}/file")
+def get_media_file(media_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require(user, "view")
+    m = _get_media_or_404(db, user, media_id)
+    path = os.path.join(media_store.UPLOAD_DIR, m.file_path)
+    if not os.path.exists(path):
+        raise HTTPException(status_code=404, detail="File not found")
+    return FileResponse(path, media_type=m.mime_type or "application/octet-stream")
+
+
+@app.delete("/api/media/{media_id}")
+def delete_media(media_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require(user, "edit")
+    m = _get_media_or_404(db, user, media_id)
+    media_store.delete_file(m.file_path)
+    audit(db, user, "DELETE", "media_attachments", m.id, f"{m.media_type} id={m.id}")
+    db.delete(m)
+    db.commit()
+    return {"status": "deleted"}
+
+
 # --- GIS Features API (drawn points / lines / polygons, linked to a household) ---
 def gis_dict(g: GisFeature) -> dict:
     return {
@@ -742,6 +858,28 @@ def export_households_csv(
         content="﻿" + buf.getvalue(),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="MCNV_PROPOOR_households.csv"'},
+    )
+
+
+@app.get("/api/export/households.xlsx")
+def export_households_xlsx(
+    search: Optional[str] = None,
+    commune: Optional[str] = None,
+    model_type: Optional[str] = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    require(user, "export")
+    rows = [household_dict(h) for h in scoped_households(user, db, search, commune, model_type)]
+    wb = build_households_workbook(rows)
+    buf = io.BytesIO()
+    wb.save(buf)
+    audit(db, user, "EXPORT", "households", "xlsx", f"{len(rows)} rows")
+    db.commit()
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="MCNV_PROPOOR_households.xlsx"'},
     )
 
 

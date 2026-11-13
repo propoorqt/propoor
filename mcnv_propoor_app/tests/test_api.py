@@ -1,13 +1,17 @@
 # -*- coding: utf-8 -*-
 """API tests against a throw-away SQLite DB. Run:  python -m unittest discover -s tests -v"""
+import io
 import os
 import sys
 import tempfile
 import time
 import unittest
 
+import openpyxl
+
 _tmp = tempfile.mkdtemp(prefix="mcnv_test_")
 os.environ["DATABASE_URL"] = f"sqlite:///{os.path.join(_tmp, 'test.db')}"
+os.environ["MEDIA_DIR"] = os.path.join(_tmp, "media")  # keep uploaded test files out of the real app's storage
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -289,6 +293,93 @@ class GisTests(unittest.TestCase):
         self.assertEqual(r.status_code, 403)
 
 
+def tiny_jpeg_bytes():
+    from PIL import Image
+    img = Image.new("RGB", (120, 90), (40, 120, 60))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG")
+    return buf.getvalue()
+
+
+class MediaTests(unittest.TestCase):
+    def test_upload_photo_with_watermark_and_fetch(self):
+        h = auth("mcnv_pm")
+        hid = new_hh(h).json()["id"]
+        r = client.post(f"/api/households/{hid}/media", headers=h,
+                        files={"file": ("photo.jpg", tiny_jpeg_bytes(), "image/jpeg")},
+                        data={"media_type": "photo", "description": "Ảnh chuồng lợn", "lat": "16.745",
+                              "lng": "106.615", "watermark": "true"})
+        self.assertEqual(r.status_code, 200, r.text)
+        body = r.json()
+        self.assertEqual(body["watermark_gps"], "16.74500,106.61500")
+        self.assertEqual(body["mime_type"], "image/jpeg")
+        self.assertEqual(body["description"], "Ảnh chuồng lợn")
+        fr = client.get(f"/api/media/{body['id']}/file", headers=h)
+        self.assertEqual(fr.status_code, 200)
+        self.assertEqual(fr.content[:2], b"\xff\xd8")  # still a real JPEG after watermarking
+        self.assertIn(body["id"], [x["id"] for x in client.get(f"/api/households/{hid}/media", headers=h).json()])
+
+    def test_upload_photo_without_watermark_keeps_original_bytes(self):
+        h = auth("mcnv_pm")
+        hid = new_hh(h).json()["id"]
+        original = tiny_jpeg_bytes()
+        r = client.post(f"/api/households/{hid}/media", headers=h,
+                        files={"file": ("photo.jpg", original, "image/jpeg")}, data={"media_type": "photo"})
+        self.assertEqual(r.status_code, 200)
+        fr = client.get(f"/api/media/{r.json()['id']}/file", headers=h)
+        self.assertEqual(fr.content, original)
+
+    def test_upload_audio_and_link_to_round(self):
+        h = auth("mcnv_pm")
+        hid = new_hh(h).json()["id"]
+        client.post(f"/api/households/{hid}/rounds", headers=h,
+                   json={"round_number": 1, "monitoring_date": "2026-11-10", "progress_percent": 20,
+                         "health_status": "Ổn định", "risk_flag": False, "notes": "", "needs_support": ""})
+        r = client.post(f"/api/households/{hid}/media", headers=h,
+                        files={"file": ("note.mp3", b"fake-audio-bytes", "audio/mpeg")},
+                        data={"media_type": "audio", "round_number": "1", "description": "Phỏng vấn hộ"})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["round_number"], 1)
+        bad = client.post(f"/api/households/{hid}/media", headers=h,
+                          files={"file": ("note.mp3", b"x", "audio/mpeg")}, data={"media_type": "audio", "round_number": "4"})
+        self.assertEqual(bad.status_code, 400)  # round 4 doesn't exist for this household
+
+    def test_rejects_bad_type_and_oversize(self):
+        h = auth("mcnv_pm")
+        hid = new_hh(h).json()["id"]
+        bad_type = client.post(f"/api/households/{hid}/media", headers=h,
+                               files={"file": ("x.txt", b"hello", "text/plain")}, data={"media_type": "photo"})
+        self.assertEqual(bad_type.status_code, 400)
+        oversize = client.post(f"/api/households/{hid}/media", headers=h,
+                               files={"file": ("x.jpg", b"0" * (9 * 1024 * 1024), "image/jpeg")}, data={"media_type": "photo"})
+        self.assertEqual(oversize.status_code, 400)
+
+    def test_scope_and_permission(self):
+        h = auth("mcnv_pm")
+        hl_id = [r for r in client.get("/api/households", headers=h).json() if r["commune_code"] == "HL"][0]["id"]
+        viewer = auth("viewer_me")
+        self.assertEqual(client.post(f"/api/households/{hl_id}/media", headers=viewer,
+                                     files={"file": ("x.jpg", tiny_jpeg_bytes(), "image/jpeg")}, data={"media_type": "photo"}).status_code, 403)
+        self.assertEqual(client.get(f"/api/households/{hl_id}/media", headers=viewer).status_code, 403)
+        field_hp = auth("field_hp")
+        self.assertEqual(client.post(f"/api/households/{hl_id}/media", headers=field_hp,
+                                     files={"file": ("x.jpg", tiny_jpeg_bytes(), "image/jpeg")}, data={"media_type": "photo"}).status_code, 403)
+
+    def test_delete_removes_db_row_and_file(self):
+        h = auth("mcnv_pm")
+        hid = new_hh(h).json()["id"]
+        r = client.post(f"/api/households/{hid}/media", headers=h,
+                        files={"file": ("photo.jpg", tiny_jpeg_bytes(), "image/jpeg")}, data={"media_type": "photo"})
+        mid = r.json()["id"]
+        with main.SessionLocal() as db:
+            file_path = db.get(main.MediaAttachment, mid).file_path
+        disk_path = os.path.join(main.media_store.UPLOAD_DIR, file_path)
+        self.assertTrue(os.path.exists(disk_path))
+        self.assertEqual(client.delete(f"/api/media/{mid}", headers=h).status_code, 200)
+        self.assertFalse(os.path.exists(disk_path))
+        self.assertEqual(client.get(f"/api/media/{mid}/file", headers=h).status_code, 404)
+
+
 class ExportTests(unittest.TestCase):
     def test_export_permission_bom_and_formula_guard(self):
         self.assertEqual(client.get("/api/export/households.csv", headers=auth("field_hp")).status_code, 403)
@@ -300,6 +391,42 @@ class ExportTests(unittest.TestCase):
         self.assertIn("'=HYPERLINK", r.text)
         logs = client.get("/api/audit-logs", headers=auth("locvutrung")).json()
         self.assertTrue(any(a["action"] == "EXPORT" for a in logs))
+
+    def test_xlsx_export_permission_and_author(self):
+        self.assertEqual(client.get("/api/export/households.xlsx", headers=auth("field_hp")).status_code, 403)
+        r = client.get("/api/export/households.xlsx", headers=auth("mcnv_pm"))
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.headers["content-type"], "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        wb = openpyxl.load_workbook(io.BytesIO(r.content))
+        self.assertEqual(wb.properties.creator, "Lộc Vũ Trung")
+        self.assertEqual(wb.properties.lastModifiedBy, "Lộc Vũ Trung")
+        self.assertEqual(wb.sheetnames, ["Tổng hợp", "Dữ liệu hộ"])
+        summary = wb["Tổng hợp"]
+        data = wb["Dữ liệu hộ"]
+        self.assertTrue(data.sheet_view.showGridLines)
+        self.assertTrue(summary.sheet_view.showGridLines)
+        # every calculated cell on the summary sheet must be a formula, never a bare number (CLAUDE.md Excel rule)
+        checked = 0
+        for row in summary.iter_rows():
+            for cell in row:
+                if isinstance(cell.value, (int, float)):
+                    self.fail(f"Hardcoded number in a summary cell: {cell.coordinate} = {cell.value!r}")
+                if isinstance(cell.value, str) and cell.value.startswith("="):
+                    checked += 1
+        self.assertGreater(checked, 10)
+
+    def test_xlsx_export_formulas_match_api_totals(self):
+        h = auth("mcnv_pm")
+        rows = client.get("/api/households", headers=h).json()
+        r = client.get("/api/export/households.xlsx", headers=h)
+        wb = openpyxl.load_workbook(io.BytesIO(r.content))
+        data, summary = wb["Dữ liệu hộ"], wb["Tổng hợp"]
+        last_row = data.max_row
+        self.assertEqual(last_row, len(rows) + 1)
+        # Smart_ID column A must line up 1:1 with the API list (same scope/order) for every formula to be correct
+        self.assertEqual([data.cell(row=i + 2, column=1).value for i in range(len(rows))], [x["smart_id"] for x in rows])
+        self.assertEqual(summary["B4"].value, f"=COUNTA('Dữ liệu hộ'!$A$2:$A${last_row})")
+        self.assertEqual(summary["B6"].value, f"=SUM('Dữ liệu hộ'!$H$2:$H${last_row})")
 
 
 if __name__ == "__main__":
