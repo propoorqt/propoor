@@ -68,29 +68,55 @@ function closeModal(id) { $(id).classList.remove("on"); }
 
 // ---------------------------------------------------------------- navigation
 const NAV = [
-  { g: "nav_g_overview", items: [{ id: "dashboard", k: "nav_dashboard", ico: "📊", need: ["view", "view_summary"] }] },
-  { g: "nav_g_field", items: [
+  { g: "nav_g_overview", ico: "📊", items: [{ id: "dashboard", k: "nav_dashboard", ico: "📊", need: ["view", "view_summary"] }] },
+  { g: "nav_g_field", ico: "🗺️", items: [
     { id: "map", k: "nav_map", ico: "🗺️", need: ["view"] },
     { id: "households", k: "nav_households", ico: "👨‍👩‍👧", need: ["view"] },
     { id: "me", k: "nav_me", ico: "📈", need: ["view"] },
     { id: "offline", k: "nav_offline", ico: "🔄", soon: true, need: ["view"] }
   ] },
-  { g: "nav_g_reports", items: [{ id: "reports", k: "nav_reports", ico: "📥", need: ["view", "view_summary"] }] },
-  { g: "nav_g_admin", items: [
+  { g: "nav_g_reports", ico: "📥", items: [{ id: "reports", k: "nav_reports", ico: "📥", need: ["view", "view_summary"] }] },
+  { g: "nav_g_admin", ico: "🔐", items: [
     { id: "users", k: "nav_users", ico: "🔐", need: ["manage_users"] },
     { id: "audit", k: "nav_audit", ico: "🧾", need: ["manage_users"] }
   ] }
 ];
 const allowedViews = () => NAV.flatMap(g => g.items).filter(i => !i.soon && can(...i.need)).map(i => i.id);
 
+// ---------------------------------------------------------------- ribbon nav + dropdowns
+let openDropdownKey = null;
+function closeRibbonDropdown() {
+  if (!openDropdownKey) return;
+  const el = $("rd-" + openDropdownKey);
+  if (el) el.classList.remove("on");
+  openDropdownKey = null;
+}
+function toggleRibbonDropdown(key) {
+  const wasOpen = openDropdownKey === key;
+  closeRibbonDropdown();
+  if (!wasOpen) { $("rd-" + key).classList.add("on"); openDropdownKey = key; }
+}
+document.addEventListener("click", e => {
+  if (openDropdownKey && !e.target.closest(".ribbon-tile-wrap")) closeRibbonDropdown();
+});
+
 function renderNav() {
-  $("nav").innerHTML = NAV.map(g => {
+  openDropdownKey = null;
+  $("ribbon").innerHTML = NAV.map(g => {
     const items = g.items.filter(i => can(...i.need));
     if (!items.length) return "";
-    return `<div class="nav-group">${esc(t(g.g))}</div>` + items.map(i => i.soon
-      ? `<button class="nav-item soon" disabled><span class="ico">${i.ico}</span>${esc(t(i.k))}<span class="soon-tag">${esc(t("nav_soon"))}</span></button>`
-      : `<button class="nav-item${S.view === i.id ? " active" : ""}" onclick="go('${i.id}')"><span class="ico">${i.ico}</span>${esc(t(i.k))}</button>`
-    ).join("");
+    const active = items.some(i => i.id === S.view);
+    if (items.length === 1) {
+      const i = items[0];
+      return `<button class="ribbon-tile${active ? " active" : ""}" onclick="go('${i.id}')"><span class="ico">${g.ico}</span><span class="lbl">${esc(t(g.g))}</span></button>`;
+    }
+    return `<div class="ribbon-tile-wrap">
+      <button class="ribbon-tile${active ? " active" : ""}" onclick="toggleRibbonDropdown('${g.g}')"><span class="ico">${g.ico}</span><span class="lbl">${esc(t(g.g))}</span><span class="chev">▾</span></button>
+      <div class="ribbon-dropdown" id="rd-${g.g}">${items.map(i => i.soon
+        ? `<button class="ribbon-dropdown-item soon" disabled><span class="ico">${i.ico}</span>${esc(t(i.k))}<span class="soon-tag">${esc(t("nav_soon"))}</span></button>`
+        : `<button class="ribbon-dropdown-item${S.view === i.id ? " active" : ""}" onclick="go('${i.id}')"><span class="ico">${i.ico}</span>${esc(t(i.k))}</button>`
+      ).join("")}</div>
+    </div>`;
   }).join("");
 }
 
@@ -101,7 +127,6 @@ async function go(id) {
   S.view = id;
   history.replaceState(null, "", "#" + id);
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.id === "v-" + id));
-  $("nav").classList.remove("on");
   renderNav();
   try { await renderView(id); } catch (e) { if (e.message !== "401") toast(e.message, true); }
 }
@@ -1207,6 +1232,7 @@ async function renderAudit() {
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") {
     if ($("modal-feat").classList.contains("on")) cancelFeature();
+    else if (openDropdownKey) closeRibbonDropdown();
     else if (M.map && (M.pick || M.tool !== "select" || M.pts.length)) cancelAction();
     else closeProfile();
   } else if (e.key === "Enter" && M.map && (M.tool === "line" || M.tool === "poly") && S.view === "map" && !document.querySelector(".modal-backdrop.on") && document.activeElement.tagName !== "INPUT") {
