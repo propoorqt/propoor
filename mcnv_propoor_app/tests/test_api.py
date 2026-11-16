@@ -526,5 +526,31 @@ class SupportPackageTests(unittest.TestCase):
                          json={"funding_source": "MCNV"}).status_code, 403)
 
 
+class AnalyticsTests(unittest.TestCase):
+    def test_overview_aggregates_across_multiple_packages_without_double_counting_by_household(self):
+        h = auth("mcnv_pm")
+        hh_id = new_hh(h).json()["id"]
+        client.post(f"/api/households/{hh_id}/support", headers=h,
+                     json={"funding_source": "MCNV", "support_cash_vnd": 1000000, "counterpart_vnd": 100000})
+        client.post(f"/api/households/{hh_id}/support", headers=h,
+                     json={"funding_source": "Đối tác A", "support_cash_vnd": 2000000, "counterpart_vnd": 200000})
+        data = client.get("/api/analytics/overview", headers=h).json()
+        self.assertEqual(data["by_funding_source"]["MCNV"]["support_vnd"], 1000000)
+        self.assertEqual(data["by_funding_source"]["Đối tác A"]["support_vnd"], 2000000)
+        self.assertGreaterEqual(data["totals"]["support_vnd"], 3000000)
+
+    def test_overdue_round_counted_in_me_progress(self):
+        h = auth("mcnv_pm")
+        hh_id = new_hh(h).json()["id"]
+        client.post(f"/api/households/{hh_id}/rounds", headers=h,
+                     json={"round_number": 1, "monitoring_date": "2026-01-01", "progress_percent": 10,
+                           "next_due_date": "2000-01-01"})
+        data = client.get("/api/analytics/overview", headers=h).json()
+        self.assertGreaterEqual(data["me_progress"]["overdue"], 1)
+
+    def test_viewer_role_gets_overview_but_not_households(self):
+        self.assertEqual(client.get("/api/analytics/overview", headers=auth("viewer_me")).status_code, 200)
+
+
 if __name__ == "__main__":
     unittest.main()

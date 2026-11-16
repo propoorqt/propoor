@@ -688,6 +688,50 @@ def upsert_monitoring_round(
     return household_dict(h)
 
 
+@app.get("/api/analytics/overview")
+def analytics_overview(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require(user, "view", "view_summary")
+    rows = scoped_households(user, db)
+    items = [household_dict(h) for h in rows]
+
+    by_model = {}
+    for item in items:
+        by_model[item["model_type"]] = by_model.get(item["model_type"], 0) + 1
+
+    by_funding_source = {}
+    for h in rows:
+        for p in h.support_packages:
+            bucket = by_funding_source.setdefault(p.funding_source, {"count": 0, "support_vnd": 0.0, "counterpart_vnd": 0.0})
+            bucket["count"] += 1
+            bucket["support_vnd"] += p.support_cash_vnd
+            bucket["counterpart_vnd"] += p.counterpart_vnd
+    totals = {
+        "support_vnd": sum(b["support_vnd"] for b in by_funding_source.values()),
+        "counterpart_vnd": sum(b["counterpart_vnd"] for b in by_funding_source.values()),
+    }
+
+    today = datetime.utcnow().strftime("%Y-%m-%d")
+    on_time = overdue = no_schedule = 0
+    for h in rows:
+        due_dates = [r.next_due_date for r in h.monitoring_rounds if r.next_due_date]
+        if not due_dates:
+            if h.monitoring_rounds:
+                no_schedule += 1
+            continue
+        if any(d < today for d in due_dates):
+            overdue += 1
+        elif any(d >= today for d in due_dates):
+            on_time += 1
+    risk_flagged = sum(1 for item in items if item["risk_flag"])
+
+    return {
+        "by_model": by_model,
+        "by_funding_source": by_funding_source,
+        "totals": totals,
+        "me_progress": {"on_time": on_time, "overdue": overdue, "no_schedule": no_schedule, "risk_flagged": risk_flagged},
+    }
+
+
 def support_package_dict(p: SupportPackage) -> dict:
     return {
         "id": p.id,
