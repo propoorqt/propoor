@@ -802,12 +802,29 @@ async function openProfile(id) {
         ${kv("prof_disb", esc(tv(d.livelihood.disbursement_status)))}${kv("prof_counterpart", esc(d.livelihood.counterpart_description))}
         ${kv("th_status", esc(tv(d.status)))}
       </dl></div>
+      ${d.key_person_name || d.key_person_phone ? `<div class="psec"><h4>${esc(t("prof_sec_keyperson"))}</h4><dl class="kv">
+        ${kv("fm_key_name", esc(d.key_person_name))}${kv("fm_key_phone", esc(d.key_person_phone))}
+      </dl></div>` : ""}
+      <div class="psec"><h4>${esc(t("prof_sec_financials"))}</h4>${d.support_packages.length ? d.support_packages.map(p => `
+        <dl class="kv">
+          ${kv("prof_fund_source", esc(p.funding_source))}${kv("prof_cash", num(p.support_cash_vnd) + " VND")}
+          ${kv("prof_inkind", p.support_inkind_desc ? `${esc(p.support_inkind_desc)} (${num(p.support_inkind_value_vnd)} VND)` : "–")}
+          ${kv("prof_counterpart", num(p.counterpart_vnd) + " VND")}${kv("prof_disb_status", esc(tv(p.disbursement_status)))}
+        </dl>`).join("<hr>") : `<div class="muted">${esc(t("common_none"))}</div>`}</div>
+      <div class="psec"><h4>${esc(t("prof_sec_stage"))}</h4><dl class="kv">
+        ${kv("prof_cycle", d.current_cycle)}${kv("th_stage", esc(tv(d.current_stage)))}
+        ${kv("th_hhstatus", `<span class="badge ${d.household_status === "rui_ro" ? "b-bad" : d.household_status === "can_ho_tro" ? "b-warn" : "b-ok"}">${esc(tv(d.household_status))}</span>`)}
+        ${kv("prof_last_updated", esc(d.last_updated_at || "–"))}
+      </dl></div>
       <div class="psec"><h4>${esc(t("prof_sec_me"))}
         ${can("edit") ? `<button class="btn ghost sm" style="float:right" onclick="openRoundForm(${d.id})">${esc(t("btn_add_round"))}</button>` : ""}
       </h4>${d.rounds.length ? `<div class="tbl-wrap"><table>
-        <thead><tr><th>${esc(t("th_round"))}</th><th>${esc(t("th_date"))}</th><th>${esc(t("th_progress"))}</th><th>${esc(t("th_health"))}</th><th>${esc(t("th_notes"))}</th></tr></thead>
+        <thead><tr><th>${esc(t("th_round"))}</th><th>${esc(t("th_date"))}</th><th>${esc(t("th_progress"))}</th><th>${esc(t("th_health"))}</th>
+          <th>${esc(t("th_officer"))}</th><th>${esc(t("th_due"))}</th><th>${esc(t("th_notes"))}</th></tr></thead>
         <tbody>${d.rounds.map(r => `<tr><td class="ctr">${r.round_number}</td><td>${esc(r.monitoring_date)}</td><td>${r.progress_percent}%</td>
           <td>${esc(tv(r.health_status))} ${r.risk_flag ? `<span class="badge b-bad">${esc(t("att_risk"))}</span>` : ""}</td>
+          <td>${esc(r.field_officer_name)}</td>
+          <td>${esc(r.next_due_date || "–")} ${r.overdue ? `<span class="badge b-bad">${esc(t("badge_overdue"))}</span>` : ""}</td>
           <td>${esc(r.notes)}${r.needs_support && r.needs_support !== "Không" ? `<br><i>${esc(t("th_needs"))}: ${esc(r.needs_support)}</i>` : ""}</td></tr>`).join("")}</tbody></table></div>`
         : `<div class="muted">${esc(t("prof_no_rounds"))}</div>`}</div>
       <div class="psec"><h4>${esc(t("prof_gis"))}</h4>${d.gis_features.length ? d.gis_features.map(g => `<div>• ${esc(t("ft_" + g.feature_type))}: ${esc(g.label)}${g.area_ha ? ` — ${g.area_ha.toFixed(3)} ha` : ""}${g.length_m && g.feature_type === "Line" ? ` — ${fmtLen(g.length_m)}` : ""}</div>`).join("") : `<div class="muted">${esc(t("common_none"))}</div>`}</div>
