@@ -280,6 +280,12 @@ const yesNo = b => b ? `<span class="badge b-ok">✓</span>` : `<span class="bad
 const issueBadges = h => (h.risk_flag ? `<span class="badge b-bad">${esc(t("att_risk"))}</span> ` : "") + (h.delayed ? `<span class="badge b-warn">${esc(t("att_delayed"))}</span>` : "");
 
 // ---------------------------------------------------------------- dashboard
+async function goMeFiltered(f) {
+  await go("me");
+  $("me-filter").value = f;
+  await renderMe();
+}
+
 const charts = {};
 function drawChart(key, canvasId, cfg) {
   if (typeof Chart === "undefined") return;
@@ -291,16 +297,16 @@ async function loadDash() {
   S.dash = await api("/api/dashboard/summary");
   const k = S.dash.kpis, c = S.dash.charts;
   const pct = k.target_households ? Math.min(100, Math.round(k.total_households / k.target_households * 100)) : 0;
-  const card = (cls, v, l, extra = "") => `<div class="kpi ${cls}"><div class="kpi-val">${v}</div><div class="kpi-lbl">${esc(l)}</div>${extra}</div>`;
+  const card = (cls, v, l, extra = "", onclick = "") => `<div class="kpi ${cls}${onclick ? " clickable" : ""}"${onclick ? ` onclick="${onclick}"` : ""}><div class="kpi-val">${v}</div><div class="kpi-lbl">${esc(l)}</div>${extra}</div>`;
   const cards = [
-    card("", `${num(k.total_households)} / ${num(k.target_households)}`, t("kpi_hh_target"), progBar(pct)),
+    card("", `${num(k.total_households)} / ${num(k.target_households)}`, t("kpi_hh_target"), progBar(pct), can("view") ? "go('households')" : ""),
     card("", `${num(k.verified_households)} / ${num(k.total_households)}`, t("kpi_verified")),
-    card("", num(k.total_budget_m), t("kpi_budget_m")),
+    card("", num(k.total_budget_m), t("kpi_budget_m"), "", "go('reports')"),
     card("", `${k.woman_headed_pct}%`, t("kpi_woman_pct")),
-    card("", num(k.monitored_households), t("kpi_monitored_hh")),
-    card(k.not_monitored_households ? "warn" : "", num(k.not_monitored_households), t("kpi_not_monitored")),
-    card(k.delayed_households ? "warn" : "", num(k.delayed_households), `${t("kpi_delayed")} (${t("kpi_delayed_hint")} ${k.delay_threshold}%)`),
-    card(k.risk_alerts ? "bad" : "", num(k.risk_alerts), t("kpi_risk_alerts"))
+    card("", num(k.monitored_households), t("kpi_monitored_hh"), "", can("view") ? "goMeFiltered('monitored')" : ""),
+    card(k.not_monitored_households ? "warn" : "", num(k.not_monitored_households), t("kpi_not_monitored"), "", can("view") ? "goMeFiltered('not')" : ""),
+    card(k.delayed_households ? "warn" : "", num(k.delayed_households), `${t("kpi_delayed")} (${t("kpi_delayed_hint")} ${k.delay_threshold}%)`, "", can("view") ? "goMeFiltered('delayed')" : ""),
+    card(k.risk_alerts ? "bad" : "", num(k.risk_alerts), t("kpi_risk_alerts"), "", can("view") ? "goMeFiltered('risk')" : "")
   ];
   if (can("view")) cards.push(card(k.unlocated_households ? "mute" : "", num(k.unlocated_households), t("kpi_unlocated")));
   $("kpi-grid").innerHTML = cards.join("");
