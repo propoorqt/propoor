@@ -353,8 +353,9 @@
 
     <!-- M&E -->
     <section class="view" id="v-me">
-      <div class="page-head"><h2 data-i18n="me_title"></h2></div>
+      <div class="page-head"><h2 data-i18n="me_title"></h2><button class="btn ghost sm" id="btn-export-xlsx-me" onclick="downloadXlsx()" data-i18n="rep_export_xlsx_btn"></button></div>
       <div class="kpi-grid" id="me-kpis"></div>
+      <div class="kpi-grid" id="me-officer-kpis"></div>
       <div class="filters" style="max-width:420px"><select id="me-filter" onchange="renderMe()"></select></div>
       <div class="tbl-wrap"><table>
         <thead><tr>

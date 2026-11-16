@@ -110,7 +110,7 @@ async function renderView(id) {
   if (id === "dashboard") await loadDash();
   else if (id === "map") { initMap(); renderMap(); setTimeout(() => M.map.invalidateSize(), 120); }
   else if (id === "households") renderHouseholds();
-  else if (id === "me") renderMe();
+  else if (id === "me") await renderMe();
   else if (id === "reports") await renderReports();
   else if (id === "users") await renderUsers();
   else if (id === "audit") await renderAudit();
@@ -127,7 +127,7 @@ function applyI18n() {
   $("user-badge").textContent = `${me.full_name || me.username} • ${nm(me, "role_name")}`;
   $("btn-add-hh").style.display = can("create") ? "" : "none";
   ["tool-point", "tool-line", "tool-poly"].forEach(id => { $(id).style.display = can("edit") ? "" : "none"; });
-  $("btn-export-csv").style.display = $("btn-export-xlsx").style.display = can("export") ? "" : "none";
+  $("btn-export-csv").style.display = $("btn-export-xlsx").style.display = $("btn-export-xlsx-me").style.display = can("export") ? "" : "none";
   $("rep-export-desc").textContent = can("export") ? t("rep_export_desc") : t("rep_no_export");
   $("btn-geojson").title = t("act_geojson");
   document.querySelectorAll(".map-tools .tool-btn").forEach(b => { const sp = b.querySelector("span"); if (sp) b.title = sp.textContent; });
@@ -1117,7 +1117,7 @@ async function submitHhForm(e) {
 }
 
 // ---------------------------------------------------------------- M&E tracking
-function renderMe() {
+async function renderMe() {
   const k = {
     monitored: S.hh.filter(h => h.monitored).length, not: S.hh.filter(h => !h.monitored).length,
     delayed: S.hh.filter(h => h.delayed).length, risk: S.hh.filter(h => h.risk_flag).length
@@ -1125,6 +1125,14 @@ function renderMe() {
   const card = (cls, v, l) => `<div class="kpi ${cls}"><div class="kpi-val">${v}</div><div class="kpi-lbl">${esc(l)}</div></div>`;
   $("me-kpis").innerHTML = card("", `${k.monitored} / ${S.hh.length}`, t("kpi_monitored_hh")) + card(k.not ? "warn" : "", k.not, t("kpi_not_monitored")) +
     card(k.delayed ? "warn" : "", k.delayed, t("kpi_delayed")) + card(k.risk ? "bad" : "", k.risk, t("kpi_risk_alerts"));
+
+  if (can("view", "view_summary")) {
+    const ov = await api("/api/analytics/overview");
+    const p = ov.me_progress;
+    $("me-officer-kpis").innerHTML = card("", p.on_time, t("kpi_me_on_time")) + card(p.overdue ? "bad" : "", p.overdue, t("kpi_me_overdue")) +
+      card(p.no_schedule ? "warn" : "", p.no_schedule, t("kpi_me_no_schedule")) + card(p.risk_flagged ? "bad" : "", p.risk_flagged, t("kpi_me_risk_flagged"));
+  }
+
   const f = val("me-filter");
   const rows = S.hh.filter(h => matchHH(h, { mon: f }));
   $("me-body").innerHTML = rows.length ? rows.map(h => `<tr class="clickable" onclick="openProfile(${h.id})">

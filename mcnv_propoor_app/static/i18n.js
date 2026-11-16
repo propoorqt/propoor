@@ -355,6 +355,7 @@ Object.assign(I18N.vi, {
   th_round: "Đợt", th_date: "Ngày", th_monitor: "Người giám sát", th_health: "Tình hình", th_notes: "Ghi chú",
   // M&E
   me_title: "Theo dõi Giám sát & Đánh giá", me_rounds: "Số đợt giám sát", me_last: "Lần gần nhất", me_of4: "/ 4 đợt",
+  kpi_me_on_time: "Đúng hạn", kpi_me_overdue: "Quá hạn", kpi_me_no_schedule: "Chưa có hạn", kpi_me_risk_flagged: "Có cảnh báo rủi ro",
   btn_add_round: "+ Ghi nhận đợt giám sát", rnd_title: "Ghi nhận đợt giám sát", rnd_number: "Đợt số",
   rnd_date: "Ngày giám sát", rnd_progress: "Tiến độ (%)", rnd_health: "Tình hình (sức khỏe cây trồng/vật nuôi)",
   rnd_risk: "Có cảnh báo rủi ro", rnd_notes: "Ghi chú / kết quả", rnd_needs: "Nhu cầu hỗ trợ tiếp theo",
@@ -452,6 +453,7 @@ Object.assign(I18N.en, {
   media_saved: "Evidence saved",
   th_round: "Round", th_date: "Date", th_monitor: "Monitored by", th_health: "Situation", th_notes: "Notes",
   me_title: "Monitoring & Evaluation Tracking", me_rounds: "Rounds done", me_last: "Latest visit", me_of4: "/ 4 rounds",
+  kpi_me_on_time: "On time", kpi_me_overdue: "Overdue", kpi_me_no_schedule: "No due date", kpi_me_risk_flagged: "Risk-flagged",
   btn_add_round: "+ Record monitoring round", rnd_title: "Record monitoring round", rnd_number: "Round",
   rnd_date: "Visit date", rnd_progress: "Progress (%)", rnd_health: "Situation (crop/livestock condition)",
   rnd_risk: "Flag a risk", rnd_notes: "Notes / outcome", rnd_needs: "Next support needed",
