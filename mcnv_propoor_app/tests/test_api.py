@@ -429,5 +429,22 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(summary["B6"].value, f"=SUM('Dữ liệu hộ'!$H$2:$H${last_row})")
 
 
+class SchemaUpgradeTests(unittest.TestCase):
+    def test_new_columns_and_table_exist(self):
+        from sqlalchemy import inspect
+        insp = inspect(main.engine)
+        hh_cols = {c["name"] for c in insp.get_columns("households")}
+        self.assertTrue({"key_person_name", "key_person_phone", "current_cycle",
+                          "current_stage", "household_status", "last_updated_at"} <= hh_cols)
+        mr_cols = {c["name"] for c in insp.get_columns("monitoring_rounds")}
+        self.assertTrue({"update_frequency", "field_officer_name",
+                          "form_progress_pct", "next_due_date"} <= mr_cols)
+        self.assertIn("support_packages", insp.get_table_names())
+        sp_cols = {c["name"] for c in insp.get_columns("support_packages")}
+        self.assertTrue({"id", "household_id", "funding_source", "support_cash_vnd",
+                          "support_inkind_desc", "support_inkind_value_vnd", "counterpart_vnd",
+                          "disbursement_status", "disbursed_at"} <= sp_cols)
+
+
 if __name__ == "__main__":
     unittest.main()

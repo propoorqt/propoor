@@ -87,11 +87,18 @@ class Household(Base):
     verified = Column(Boolean, default=False, server_default="0")  # profile + GPS verified by staff
     import_ref = Column(String(40), unique=True, nullable=True)  # source row id for idempotent bulk imports
     created_at = Column(DateTime, default=datetime.utcnow)
+    key_person_name = Column(String(120), default="")
+    key_person_phone = Column(String(30), default="")
+    current_cycle = Column(Integer, default=1)
+    current_stage = Column(String(30), default="cap_phat")  # cap_phat/theo_doi_3m/theo_doi_6m/nghiem_thu
+    household_status = Column(String(30), default="tot")  # tot/can_ho_tro/rui_ro
+    last_updated_at = Column(DateTime, nullable=True)
 
     village = relationship("Village", back_populates="households")
     livelihood_models = relationship("LivelihoodModel", back_populates="household")
     monitoring_rounds = relationship("MonitoringRound", back_populates="household")
     gis_features = relationship("GisFeature", back_populates="household")
+    support_packages = relationship("SupportPackage", back_populates="household")
 
 
 class LivelihoodModel(Base):
@@ -127,8 +134,31 @@ class MonitoringRound(Base):
     notes = Column(Text, default="")
     needs_support = Column(Text, default="")
     created_at = Column(DateTime, default=datetime.utcnow)
+    update_frequency = Column(String(20), default="monthly")  # monthly/quarterly
+    field_officer_name = Column(String(120), default="")
+    form_progress_pct = Column(Integer, default=0)
+    next_due_date = Column(String(20), nullable=True)  # YYYY-MM-DD, mirrors monitoring_date's string convention
 
     household = relationship("Household", back_populates="monitoring_rounds")
+
+
+class SupportPackage(Base):
+    """A single disbursement/package of financial or in-kind support plus the household's
+    counterpart contribution; a household can have more than one (different funding sources)."""
+    __tablename__ = "support_packages"
+
+    id = Column(Integer, primary_key=True, index=True)
+    household_id = Column(Integer, ForeignKey("households.id"), nullable=False, index=True)
+    funding_source = Column(String(120), nullable=False)
+    support_cash_vnd = Column(Float, default=0.0)
+    support_inkind_desc = Column(Text, default="")
+    support_inkind_value_vnd = Column(Float, default=0.0)
+    counterpart_vnd = Column(Float, default=0.0)
+    disbursement_status = Column(String(30), default="chua_giai_ngan")  # chua_giai_ngan/da_giai_ngan_1/hoan_thanh
+    disbursed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    household = relationship("Household", back_populates="support_packages")
 
 
 class GisFeature(Base):

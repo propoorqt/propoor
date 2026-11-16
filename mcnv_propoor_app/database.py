@@ -19,8 +19,17 @@ Base = declarative_base()
 # Columns added after the first release, per table: (column, SQL type). create_all() never
 # alters an existing table, so these are applied by hand via ALTER TABLE on every startup.
 _NEW_COLUMNS = {
-    "households": [("verified", "BOOLEAN DEFAULT 0"), ("import_ref", "VARCHAR(40)")],
+    "households": [
+        ("verified", "BOOLEAN DEFAULT 0"), ("import_ref", "VARCHAR(40)"),
+        ("key_person_name", "VARCHAR(120)"), ("key_person_phone", "VARCHAR(30)"),
+        ("current_cycle", "INTEGER DEFAULT 1"), ("current_stage", "VARCHAR(30)"),
+        ("household_status", "VARCHAR(30)"), ("last_updated_at", "DATETIME"),
+    ],
     "media_attachments": [("mime_type", "VARCHAR(60)"), ("description", "TEXT"), ("uploaded_by", "INTEGER")],
+    "monitoring_rounds": [
+        ("update_frequency", "VARCHAR(20)"), ("field_officer_name", "VARCHAR(120)"),
+        ("form_progress_pct", "INTEGER DEFAULT 0"), ("next_due_date", "VARCHAR(20)"),
+    ],
 }
 
 # FK lookup indexes added after the first release (Base.metadata.create_all only applies index=True to new tables)
@@ -30,6 +39,7 @@ _NEW_INDEXES = {
     "monitoring_rounds": ["household_id"],
     "gis_features": ["household_id"],
     "media_attachments": ["household_id"],
+    "support_packages": ["household_id"],
 }
 
 
