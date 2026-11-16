@@ -446,5 +446,36 @@ class SchemaUpgradeTests(unittest.TestCase):
                           "disbursement_status", "disbursed_at"} <= sp_cols)
 
 
+class ExtendedFieldsTests(unittest.TestCase):
+    def test_create_and_update_key_person_and_stage(self):
+        h = auth("mcnv_pm")
+        r = new_hh(h, key_person_name="Chị Hồ Thị Lan", key_person_phone="0905123456",
+                   current_stage="theo_doi_3m", household_status="can_ho_tro")
+        self.assertEqual(r.status_code, 200, r.text)
+        hh_id = r.json()["id"]
+        self.assertEqual(r.json()["key_person_name"], "Chị Hồ Thị Lan")
+        self.assertEqual(r.json()["current_stage"], "theo_doi_3m")
+        r2 = client.put(f"/api/households/{hh_id}", json={"household_status": "rui_ro"}, headers=h)
+        self.assertEqual(r2.status_code, 200, r2.text)
+        self.assertEqual(r2.json()["household_status"], "rui_ro")
+        self.assertIsNotNone(r2.json()["last_updated_at"])
+
+    def test_rejects_unknown_stage_or_status(self):
+        h = auth("mcnv_pm")
+        r = new_hh(h, current_stage="not_a_stage")
+        self.assertEqual(r.status_code, 400)
+
+    def test_filters_by_stage_status_and_key_person_search(self):
+        h = auth("mcnv_pm")
+        new_hh(h, head_name="Unique Stage Test", current_stage="nghiem_thu", household_status="rui_ro",
+               key_person_name="Anh Nguyễn Văn Tìm", key_person_phone="0987000111")
+        rows = client.get("/api/households?current_stage=nghiem_thu", headers=h).json()
+        self.assertTrue(all(r["current_stage"] == "nghiem_thu" for r in rows))
+        rows = client.get("/api/households?household_status=rui_ro", headers=h).json()
+        self.assertTrue(any(r["head_name"] == "Unique Stage Test" for r in rows))
+        rows = client.get("/api/households?search=0987000111", headers=h).json()
+        self.assertTrue(any(r["head_name"] == "Unique Stage Test" for r in rows))
+
+
 if __name__ == "__main__":
     unittest.main()

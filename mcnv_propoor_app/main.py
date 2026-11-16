@@ -64,6 +64,9 @@ async def security_headers(request: Request, call_next):
 DELAY_THRESHOLD = 70  # latest progress below this % counts as "delayed"
 STATUSES = ("Đang triển khai", "Hoàn thành", "Tạm dừng")
 TARGET_HOUSEHOLDS = 300
+STAGES = ("cap_phat", "theo_doi_3m", "theo_doi_6m", "nghiem_thu")
+HH_STATUSES = ("tot", "can_ho_tro", "rui_ro")
+DISBURSEMENT_STATUSES = ("chua_giai_ngan", "da_giai_ngan_1", "hoan_thanh")
 
 
 # --- Auth / RBAC helpers ---
@@ -146,6 +149,10 @@ class HouseholdCreate(BaseModel):
     activity_name_en: str = ""
     support_amount_vnd: int = Field(7000000, ge=0)
     verified: bool = False
+    key_person_name: str = ""
+    key_person_phone: str = ""
+    current_stage: str = "cap_phat"
+    household_status: str = "tot"
 
 
 class HouseholdUpdate(BaseModel):
@@ -166,6 +173,11 @@ class HouseholdUpdate(BaseModel):
     support_amount_vnd: Optional[int] = Field(None, ge=0)
     counterpart_description: Optional[str] = None
     disbursement_status: Optional[str] = None
+    key_person_name: Optional[str] = None
+    key_person_phone: Optional[str] = None
+    current_cycle: Optional[int] = Field(None, ge=1)
+    current_stage: Optional[str] = None
+    household_status: Optional[str] = None
 
 
 class GisFeatureCreate(BaseModel):
@@ -291,6 +303,12 @@ def household_dict(h: Household) -> dict:
         "support_amount_vnd": lm.support_amount_vnd if lm else 0,
         "status": h.status,
         "verified": bool(h.verified),
+        "key_person_name": h.key_person_name or "",
+        "key_person_phone": h.key_person_phone or "",
+        "current_cycle": h.current_cycle,
+        "current_stage": h.current_stage,
+        "household_status": h.household_status,
+        "last_updated_at": h.last_updated_at.strftime("%Y-%m-%d %H:%M") if h.last_updated_at else None,
         # M&E summary (from the latest monitoring round)
         "rounds_done": len(rounds),
         "monitored": bool(rounds),
@@ -315,7 +333,8 @@ def _household_query(db: Session):
     )
 
 
-def scoped_households(user: User, db: Session, search=None, commune=None, model_type=None):
+def scoped_households(user: User, db: Session, search=None, commune=None, model_type=None,
+                       current_stage=None, household_status=None):
     q = _household_query(db)
     sc = scope_commune(user)
     if sc:
@@ -324,6 +343,10 @@ def scoped_households(user: User, db: Session, search=None, commune=None, model_
         q = q.filter(Commune.code == commune)
     if model_type and model_type != "ALL":
         q = q.filter(Household.model_type == model_type)
+    if current_stage and current_stage != "ALL":
+        q = q.filter(Household.current_stage == current_stage)
+    if household_status and household_status != "ALL":
+        q = q.filter(Household.household_status == household_status)
     rows = q.all()
     if search:
         s = search.lower().strip()
@@ -331,6 +354,7 @@ def scoped_households(user: User, db: Session, search=None, commune=None, model_
             h for h in rows
             if s in h.smart_id.lower() or s in h.head_name.lower()
             or s in h.beneficiary_woman_name.lower() or s in h.village.name_vi.lower()
+            or s in (h.key_person_name or "").lower() or s in (h.key_person_phone or "")
         ]
     return rows
 
@@ -441,11 +465,14 @@ def list_households(
     search: Optional[str] = None,
     commune: Optional[str] = None,
     model_type: Optional[str] = None,
+    current_stage: Optional[str] = None,
+    household_status: Optional[str] = None,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     require(user, "view")
-    return [household_dict(h) for h in scoped_households(user, db, search, commune, model_type)]
+    return [household_dict(h) for h in scoped_households(
+        user, db, search, commune, model_type, current_stage, household_status)]
 
 
 @app.get("/api/households/{hh_id}")
@@ -504,6 +531,10 @@ def create_household(
         raise HTTPException(status_code=403, detail="Village is outside your assigned commune")
     if (req.lat is None) != (req.lng is None):
         raise HTTPException(status_code=400, detail="lat and lng must be provided together")
+    if req.current_stage not in STAGES:
+        raise HTTPException(status_code=400, detail="Invalid current_stage")
+    if req.household_status not in HH_STATUSES:
+        raise HTTPException(status_code=400, detail="Invalid household_status")
 
     smart_id = _next_smart_id(db, village)
     hh = Household(
@@ -521,6 +552,11 @@ def create_household(
         lng=req.lng,
         status="Đang triển khai",
         verified=req.verified,
+        key_person_name=req.key_person_name.strip(),
+        key_person_phone=req.key_person_phone.strip(),
+        current_stage=req.current_stage,
+        household_status=req.household_status,
+        last_updated_at=datetime.utcnow(),
     )
     db.add(hh)
     db.flush()
@@ -557,6 +593,10 @@ def update_household(
 
     if "status" in data and data["status"] not in STATUSES:
         raise HTTPException(status_code=400, detail="Invalid status")
+    if "current_stage" in data and data["current_stage"] not in STAGES:
+        raise HTTPException(status_code=400, detail="Invalid current_stage")
+    if "household_status" in data and data["household_status"] not in HH_STATUSES:
+        raise HTTPException(status_code=400, detail="Invalid household_status")
     if ("lat" in data) != ("lng" in data):
         raise HTTPException(status_code=400, detail="lat and lng must be updated together")
     if "lat" in data and (data["lat"] is None) != (data["lng"] is None):
@@ -572,9 +612,11 @@ def update_household(
                 g.geojson = json.dumps({"type": "Point", "coordinates": [data["lng"], data["lat"]]})
 
     for k in ("head_name", "beneficiary_woman_name", "is_woman_headed", "ethnicity",
-              "poverty_status", "member_count", "phone", "lat", "lng", "status", "verified"):
+              "poverty_status", "member_count", "phone", "lat", "lng", "status", "verified",
+              "key_person_name", "key_person_phone", "current_cycle", "current_stage", "household_status"):
         if k in data and (data[k] is not None or k in ("lat", "lng")):
             setattr(h, k, data[k])
+    h.last_updated_at = datetime.utcnow()
 
     lm_fields = {k: data[k] for k in ("activity_name_vi", "activity_name_en", "support_amount_vnd",
                                       "counterpart_description", "disbursement_status")
