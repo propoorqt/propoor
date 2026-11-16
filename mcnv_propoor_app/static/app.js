@@ -118,15 +118,28 @@ function renderNav() {
       ).join("")}</div>
     </div>`;
   }).join("");
+  renderMobileNav();
 }
 
-function toggleNav() { $("nav").classList.toggle("on"); }
+function renderMobileNav() {
+  $("mobile-nav").innerHTML = NAV.map(g => {
+    const items = g.items.filter(i => can(...i.need));
+    if (!items.length) return "";
+    return `<div class="nav-group">${esc(t(g.g))}</div>` + items.map(i => i.soon
+      ? `<button class="nav-item soon" disabled><span class="ico">${i.ico}</span>${esc(t(i.k))}<span class="soon-tag">${esc(t("nav_soon"))}</span></button>`
+      : `<button class="nav-item${S.view === i.id ? " active" : ""}" onclick="go('${i.id}')"><span class="ico">${i.ico}</span>${esc(t(i.k))}</button>`
+    ).join("");
+  }).join("");
+}
+
+function toggleNav() { closeRibbonDropdown(); $("mobile-nav").classList.toggle("on"); }
 
 async function go(id) {
   if (!allowedViews().includes(id)) id = allowedViews()[0];
   S.view = id;
   history.replaceState(null, "", "#" + id);
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.id === "v-" + id));
+  $("mobile-nav").classList.remove("on");
   renderNav();
   try { await renderView(id); } catch (e) { if (e.message !== "401") toast(e.message, true); }
 }
