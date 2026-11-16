@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session, selectinload
 from database import engine, Base, get_db, SessionLocal, ensure_schema
 from models import (
     Role, User, Commune, Village, Household,
-    LivelihoodModel, MonitoringRound, GisFeature, MediaAttachment, AuditLog
+    LivelihoodModel, MonitoringRound, GisFeature, MediaAttachment, AuditLog, SupportPackage
 )
 from seed_data import seed_database, fix_legacy_model_groups, import_field_households
 from field_data import MODEL_GROUPS
@@ -201,6 +201,15 @@ class MonitoringRoundCreate(BaseModel):
     needs_support: str = ""
 
 
+class SupportPackageCreate(BaseModel):
+    funding_source: str = Field(min_length=1, max_length=120)
+    support_cash_vnd: float = Field(0, ge=0)
+    support_inkind_desc: str = ""
+    support_inkind_value_vnd: float = Field(0, ge=0)
+    counterpart_vnd: float = Field(0, ge=0)
+    disbursement_status: str = "chua_giai_ngan"
+
+
 class UserCreate(BaseModel):
     username: str = Field(min_length=3, max_length=64)
     password: str = Field(min_length=6)
@@ -328,6 +337,7 @@ def _household_query(db: Session):
             selectinload(Household.village).selectinload(Village.commune),
             selectinload(Household.livelihood_models),
             selectinload(Household.monitoring_rounds),
+            selectinload(Household.support_packages),
         )
         .order_by(Household.smart_id)
     )
@@ -501,6 +511,7 @@ def household_detail(hh_id: int, user: User = Depends(get_current_user), db: Ses
         "needs_support": r.needs_support,
     } for r in rounds]
     data["gis_features"] = [gis_dict(g) for g in h.gis_features]
+    data["support_packages"] = [support_package_dict(p) for p in h.support_packages]
     return data
 
 
@@ -660,6 +671,41 @@ def upsert_monitoring_round(
         action = "CREATE"
 
     audit(db, user, action, "monitoring_rounds", hh_id, f"Round {req.round_number} for {h.smart_id}")
+    db.commit()
+    db.refresh(h)
+    return household_dict(h)
+
+
+def support_package_dict(p: SupportPackage) -> dict:
+    return {
+        "id": p.id,
+        "funding_source": p.funding_source,
+        "support_cash_vnd": p.support_cash_vnd,
+        "support_inkind_desc": p.support_inkind_desc,
+        "support_inkind_value_vnd": p.support_inkind_value_vnd,
+        "counterpart_vnd": p.counterpart_vnd,
+        "disbursement_status": p.disbursement_status,
+        "disbursed_at": p.disbursed_at.strftime("%Y-%m-%d") if p.disbursed_at else None,
+        "created_at": p.created_at.strftime("%Y-%m-%d %H:%M") if p.created_at else None,
+    }
+
+
+# --- Financial support packages (ToR §4.2/4.3: funding source, cash/in-kind support, counterpart) ---
+@app.post("/api/households/{hh_id}/support")
+def create_support_package(
+    hh_id: int,
+    req: SupportPackageCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    require(user, "edit")
+    h = get_household_or_404(db, hh_id)
+    check_scope(user, h)
+    if req.disbursement_status not in DISBURSEMENT_STATUSES:
+        raise HTTPException(status_code=400, detail="Invalid disbursement_status")
+
+    db.add(SupportPackage(household_id=h.id, **req.model_dump()))
+    audit(db, user, "CREATE", "support_packages", h.id, f"{req.funding_source} for {h.smart_id}")
     db.commit()
     db.refresh(h)
     return household_dict(h)

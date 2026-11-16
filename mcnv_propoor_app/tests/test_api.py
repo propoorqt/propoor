@@ -477,5 +477,41 @@ class ExtendedFieldsTests(unittest.TestCase):
         self.assertTrue(any(r["head_name"] == "Unique Stage Test" for r in rows))
 
 
+class SupportPackageTests(unittest.TestCase):
+    def test_create_support_package_and_appears_in_detail(self):
+        h = auth("mcnv_pm")
+        hh_id = new_hh(h).json()["id"]
+        r = client.post(f"/api/households/{hh_id}/support", headers=h, json={
+            "funding_source": "MCNV", "support_cash_vnd": 5000000,
+            "support_inkind_desc": "10 con lợn giống", "support_inkind_value_vnd": 3000000,
+            "counterpart_vnd": 1000000, "disbursement_status": "da_giai_ngan_1"})
+        self.assertEqual(r.status_code, 200, r.text)
+        detail = client.get(f"/api/households/{hh_id}", headers=h).json()
+        self.assertEqual(len(detail["support_packages"]), 1)
+        self.assertEqual(detail["support_packages"][0]["funding_source"], "MCNV")
+
+    def test_household_with_no_package_returns_empty_list(self):
+        h = auth("mcnv_pm")
+        hh_id = new_hh(h).json()["id"]
+        detail = client.get(f"/api/households/{hh_id}", headers=h).json()
+        self.assertEqual(detail["support_packages"], [])
+
+    def test_rejects_unknown_disbursement_status(self):
+        h = auth("mcnv_pm")
+        hh_id = new_hh(h).json()["id"]
+        r = client.post(f"/api/households/{hh_id}/support", headers=h,
+                         json={"funding_source": "MCNV", "disbursement_status": "bogus"})
+        self.assertEqual(r.status_code, 400)
+
+    def test_scope_and_permission(self):
+        hh_id = new_hh(auth("mcnv_pm")).json()["id"]  # HS village -> HP commune
+        r = client.post(f"/api/households/{hh_id}/support", headers=auth("field_hp"),
+                         json={"funding_source": "MCNV"})
+        self.assertEqual(r.status_code, 200)  # field_hp is scoped to HP and has edit
+        self.assertEqual(
+            client.post(f"/api/households/{hh_id}/support", headers=auth("viewer_me"),
+                         json={"funding_source": "MCNV"}).status_code, 403)
+
+
 if __name__ == "__main__":
     unittest.main()
