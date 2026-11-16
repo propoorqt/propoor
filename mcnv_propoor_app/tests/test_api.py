@@ -441,6 +441,20 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(summary["B4"].value, f"=COUNTA('Dữ liệu hộ'!$A$2:$A${last_row})")
         self.assertEqual(summary["B6"].value, f"=SUM('Dữ liệu hộ'!$H$2:$H${last_row})")
 
+    def test_xlsx_includes_financial_and_key_person_columns(self):
+        h = auth("mcnv_pm")
+        hh_id = new_hh(h, key_person_name="Chị Hồ Thị Lan", key_person_phone="0905123456").json()["id"]
+        client.post(f"/api/households/{hh_id}/support", headers=h,
+                     json={"funding_source": "MCNV", "support_cash_vnd": 4000000, "counterpart_vnd": 500000})
+        r = client.get("/api/export/households.xlsx", headers=h)
+        wb = openpyxl.load_workbook(io.BytesIO(r.content))
+        data = wb["Dữ liệu hộ"]
+        header = [c.value for c in next(data.iter_rows(min_row=1, max_row=1))]
+        self.assertIn("Người đầu mối", header)
+        self.assertIn("Nguồn tiền", header)
+        summary = wb["Tổng hợp"]
+        self.assertTrue(any(c.value == "5. Theo nguồn tiền" for row in summary.iter_rows() for c in row))
+
 
 class SchemaUpgradeTests(unittest.TestCase):
     def test_new_columns_and_table_exist(self):

@@ -29,6 +29,11 @@ DATA_COLUMNS = [
     ("Tiến độ mới nhất (%)", "progress", 14, "int"),
     ("Cảnh báo rủi ro", "risk_flag", 12, "bool"),
     ("Đã giám sát", "monitored", 12, "bool"),
+    ("Người đầu mối", "key_person_name", 18, "text"),
+    ("SĐT đầu mối", "key_person_phone", 14, "text"),
+    ("Nguồn tiền", "funding_source", 16, "text"),
+    ("Tiền mặt hỗ trợ (VND)", "support_cash_vnd", 16, "int"),
+    ("Đối ứng (VND)", "counterpart_vnd", 16, "int"),
 ]
 COL = {key: i + 1 for i, (_, key, _, _) in enumerate(DATA_COLUMNS)}  # 1-based column index by field name
 
@@ -160,6 +165,8 @@ def build_households_workbook(rows: list) -> Workbook:
     row = _breakdown_table(summary, row, last_row, "2. Theo xã", "commune_vi", communes)
     row = _breakdown_table(summary, row, last_row, "3. Theo thôn", "village_vi", villages)
     row = _breakdown_table(summary, row, last_row, "4. Theo mô hình sinh kế", "model_type", groups)
+    funding_sources = sorted({h["funding_source"] for h in rows if h["funding_source"]})
+    row = _breakdown_table(summary, row, last_row, "5. Theo nguồn tiền", "funding_source", funding_sources)
 
     summary.cell(row=row, column=1,
                  value=f"Dữ liệu tham chiếu trực tiếp từ {last_row - 1} dòng trong sheet 'Dữ liệu hộ'. "

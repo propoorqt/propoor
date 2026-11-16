@@ -1014,7 +1014,15 @@ def export_households_xlsx(
     db: Session = Depends(get_db)
 ):
     require(user, "export")
-    rows = [household_dict(h) for h in scoped_households(user, db, search, commune, model_type)]
+    hh_objs = scoped_households(user, db, search, commune, model_type)
+    rows = []
+    for h in hh_objs:
+        row = household_dict(h)
+        pkg = h.support_packages[0] if h.support_packages else None
+        row["funding_source"] = pkg.funding_source if pkg else ""
+        row["support_cash_vnd"] = pkg.support_cash_vnd if pkg else 0
+        row["counterpart_vnd"] = pkg.counterpart_vnd if pkg else 0
+        rows.append(row)
     wb = build_households_workbook(rows)
     buf = io.BytesIO()
     wb.save(buf)
