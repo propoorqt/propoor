@@ -3,6 +3,7 @@ import csv
 import io
 import json
 import os
+import re
 import secrets
 import time
 from datetime import datetime
@@ -199,6 +200,10 @@ class MonitoringRoundCreate(BaseModel):
     risk_flag: bool = False
     notes: str = ""
     needs_support: str = ""
+    update_frequency: Literal["monthly", "quarterly"] = "monthly"
+    field_officer_name: str = ""
+    form_progress_pct: int = Field(0, ge=0, le=100)
+    next_due_date: Optional[str] = None
 
 
 class SupportPackageCreate(BaseModel):
@@ -509,6 +514,11 @@ def household_detail(hh_id: int, user: User = Depends(get_current_user), db: Ses
         "risk_flag": bool(r.risk_flag),
         "notes": r.notes,
         "needs_support": r.needs_support,
+        "update_frequency": r.update_frequency,
+        "field_officer_name": r.field_officer_name,
+        "form_progress_pct": r.form_progress_pct,
+        "next_due_date": r.next_due_date,
+        "overdue": bool(r.next_due_date) and r.next_due_date < datetime.utcnow().strftime("%Y-%m-%d"),
     } for r in rounds]
     data["gis_features"] = [gis_dict(g) for g in h.gis_features]
     data["support_packages"] = [support_package_dict(p) for p in h.support_packages]
@@ -658,6 +668,8 @@ def upsert_monitoring_round(
     require(user, "edit")
     h = get_household_or_404(db, hh_id)
     check_scope(user, h)
+    if req.next_due_date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", req.next_due_date):
+        raise HTTPException(status_code=400, detail="next_due_date must be YYYY-MM-DD")
 
     existing = next((r for r in h.monitoring_rounds if r.round_number == req.round_number), None)
     if existing:

@@ -254,6 +254,19 @@ class MonitoringRoundTests(unittest.TestCase):
         self.assertEqual(client.post(f"/api/households/{hl['id']}/rounds", json=self.round_body(), headers=auth("field_hp")).status_code, 403)
         self.assertEqual(client.post("/api/households/999999/rounds", json=self.round_body(), headers=h).status_code, 404)
 
+    def test_round_field_officer_fields_and_overdue_flag(self):
+        h = auth("mcnv_pm")
+        hh_id = new_hh(h).json()["id"]
+        client.post(f"/api/households/{hh_id}/rounds", headers=h, json={
+            "round_number": 1, "monitoring_date": "2026-01-10", "progress_percent": 50,
+            "update_frequency": "quarterly", "field_officer_name": "Cán bộ Trần Văn B",
+            "form_progress_pct": 80, "next_due_date": "2020-01-01"})
+        detail = client.get(f"/api/households/{hh_id}", headers=h).json()
+        rnd = detail["rounds"][0]
+        self.assertEqual(rnd["field_officer_name"], "Cán bộ Trần Văn B")
+        self.assertEqual(rnd["form_progress_pct"], 80)
+        self.assertTrue(rnd["overdue"])  # next_due_date is in the past
+
 
 class GisTests(unittest.TestCase):
     SQUARE = [[106.6150, 16.7450], [106.61594, 16.7450], [106.61594, 16.74590], [106.6150, 16.74590]]
