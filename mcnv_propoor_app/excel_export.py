@@ -104,18 +104,18 @@ def _kpi_block(ws, start_row, last_row, title):
     return r + 1
 
 
-def _breakdown_table(ws, start_row, last_row, title, key, labels):
+def _breakdown_table(ws, start_row, last_row, title, key, labels, money_key="support_amount_vnd", money_label="Hỗ trợ (VND)"):
     """One COUNTIF/SUMIF row per label (e.g. commune, village or model group) plus a formula TOTAL row."""
     ws.cell(row=start_row, column=1, value=title).font = Font(bold=True, color=GREEN, size=13)
     r = start_row + 1
-    headers = ["Nhóm", "Số hộ", "Hỗ trợ (VND)"]
+    headers = ["Nhóm", "Số hộ", money_label]
     for c, h in enumerate(headers, start=1):
         ws.cell(row=r, column=c, value=h)
     _style_header(ws, len(headers), row=r)
     r += 1
     first_data_row = r
     key_rng = f"'Dữ liệu hộ'!${_col_letter(key)}$2:${_col_letter(key)}${last_row}"
-    budget_rng = f"'Dữ liệu hộ'!${_col_letter('support_amount_vnd')}$2:${_col_letter('support_amount_vnd')}${last_row}"
+    budget_rng = f"'Dữ liệu hộ'!${_col_letter(money_key)}$2:${_col_letter(money_key)}${last_row}"
     for label in labels:
         ws.cell(row=r, column=1, value=label).border = BORDER
         cnt = ws.cell(row=r, column=2, value=f'=COUNTIF({key_rng},$A{r})')
@@ -166,7 +166,8 @@ def build_households_workbook(rows: list) -> Workbook:
     row = _breakdown_table(summary, row, last_row, "3. Theo thôn", "village_vi", villages)
     row = _breakdown_table(summary, row, last_row, "4. Theo mô hình sinh kế", "model_type", groups)
     funding_sources = sorted({h["funding_source"] for h in rows if h["funding_source"]})
-    row = _breakdown_table(summary, row, last_row, "5. Theo nguồn tiền", "funding_source", funding_sources)
+    row = _breakdown_table(summary, row, last_row, "5. Theo nguồn tiền", "funding_source", funding_sources,
+                            money_key="support_cash_vnd", money_label="Tiền mặt hỗ trợ (VND)")
 
     summary.cell(row=row, column=1,
                  value=f"Dữ liệu tham chiếu trực tiếp từ {last_row - 1} dòng trong sheet 'Dữ liệu hộ'. "

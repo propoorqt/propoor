@@ -21,13 +21,13 @@ Base = declarative_base()
 _NEW_COLUMNS = {
     "households": [
         ("verified", "BOOLEAN DEFAULT 0"), ("import_ref", "VARCHAR(40)"),
-        ("key_person_name", "VARCHAR(120)"), ("key_person_phone", "VARCHAR(30)"),
-        ("current_cycle", "INTEGER DEFAULT 1"), ("current_stage", "VARCHAR(30)"),
-        ("household_status", "VARCHAR(30)"), ("last_updated_at", "DATETIME"),
+        ("key_person_name", "VARCHAR(120) DEFAULT ''"), ("key_person_phone", "VARCHAR(30) DEFAULT ''"),
+        ("current_cycle", "INTEGER DEFAULT 1"), ("current_stage", "VARCHAR(30) DEFAULT 'cap_phat'"),
+        ("household_status", "VARCHAR(30) DEFAULT 'tot'"), ("last_updated_at", "DATETIME"),
     ],
     "media_attachments": [("mime_type", "VARCHAR(60)"), ("description", "TEXT"), ("uploaded_by", "INTEGER")],
     "monitoring_rounds": [
-        ("update_frequency", "VARCHAR(20)"), ("field_officer_name", "VARCHAR(120)"),
+        ("update_frequency", "VARCHAR(20) DEFAULT 'monthly'"), ("field_officer_name", "VARCHAR(120) DEFAULT ''"),
         ("form_progress_pct", "INTEGER DEFAULT 0"), ("next_due_date", "VARCHAR(20)"),
     ],
 }

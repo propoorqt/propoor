@@ -267,6 +267,21 @@ class MonitoringRoundTests(unittest.TestCase):
         self.assertEqual(rnd["form_progress_pct"], 80)
         self.assertTrue(rnd["overdue"])  # next_due_date is in the past
 
+    def test_resaving_a_round_without_officer_fields_does_not_wipe_them(self):
+        h = auth("mcnv_pm")
+        hh_id = new_hh(h).json()["id"]
+        client.post(f"/api/households/{hh_id}/rounds", headers=h, json={
+            "round_number": 1, "monitoring_date": "2026-01-10", "progress_percent": 50,
+            "field_officer_name": "Cán bộ Trần Văn B", "next_due_date": "2026-06-01"})
+        # Simulates a client (e.g. the current UI form) re-saving the same round without those fields
+        client.post(f"/api/households/{hh_id}/rounds", headers=h, json={
+            "round_number": 1, "monitoring_date": "2026-01-10", "progress_percent": 60})
+        detail = client.get(f"/api/households/{hh_id}", headers=h).json()
+        rnd = detail["rounds"][0]
+        self.assertEqual(rnd["field_officer_name"], "Cán bộ Trần Văn B")
+        self.assertEqual(rnd["next_due_date"], "2026-06-01")
+        self.assertEqual(rnd["progress_percent"], 60)
+
 
 class GisTests(unittest.TestCase):
     SQUARE = [[106.6150, 16.7450], [106.61594, 16.7450], [106.61594, 16.74590], [106.6150, 16.74590]]
@@ -455,6 +470,19 @@ class ExportTests(unittest.TestCase):
         summary = wb["Tổng hợp"]
         self.assertTrue(any(c.value == "5. Theo nguồn tiền" for row in summary.iter_rows() for c in row))
 
+    def test_funding_source_breakdown_sums_cash_support_not_livelihood_budget(self):
+        h = auth("mcnv_pm")
+        hh_id = new_hh(h, support_amount_vnd=7000000).json()["id"]
+        client.post(f"/api/households/{hh_id}/support", headers=h,
+                     json={"funding_source": "ZZZ_Unique_Source", "support_cash_vnd": 4000000})
+        r = client.get("/api/export/households.xlsx", headers=h)
+        wb = openpyxl.load_workbook(io.BytesIO(r.content))
+        summary = wb["Tổng hợp"]
+        rows = list(summary.iter_rows())
+        label_row = next(i for i, row in enumerate(rows) if row[0].value == "ZZZ_Unique_Source")
+        sumif_formula = rows[label_row][2].value
+        self.assertIn(f"'Dữ liệu hộ'!$Q$2:$Q${wb['Dữ liệu hộ'].max_row}", sumif_formula)  # support_cash_vnd column, not support_amount_vnd
+
 
 class SchemaUpgradeTests(unittest.TestCase):
     def test_new_columns_and_table_exist(self):
@@ -471,6 +499,41 @@ class SchemaUpgradeTests(unittest.TestCase):
         self.assertTrue({"id", "household_id", "funding_source", "support_cash_vnd",
                           "support_inkind_desc", "support_inkind_value_vnd", "counterpart_vnd",
                           "disbursement_status", "disbursed_at"} <= sp_cols)
+
+
+class MigrationDefaultsTests(unittest.TestCase):
+    def test_add_column_default_backfills_existing_rows(self):
+        import tempfile
+        from sqlalchemy import create_engine, text
+        import database
+        tmp_dir = tempfile.mkdtemp(prefix="mcnv_legacy_")
+        legacy_engine = create_engine(f"sqlite:///{os.path.join(tmp_dir, 'legacy.db')}")
+        with legacy_engine.begin() as conn:
+            conn.execute(text("CREATE TABLE households (id INTEGER PRIMARY KEY, smart_id VARCHAR(30), village_id INTEGER, import_ref VARCHAR(40))"))
+            conn.execute(text("INSERT INTO households (id, smart_id, village_id) VALUES (1, 'X-001', 1)"))
+            conn.execute(text("CREATE TABLE monitoring_rounds (id INTEGER PRIMARY KEY, household_id INTEGER)"))
+            conn.execute(text("INSERT INTO monitoring_rounds (id, household_id) VALUES (1, 1)"))
+            conn.execute(text("CREATE TABLE livelihood_models (id INTEGER PRIMARY KEY, household_id INTEGER)"))
+            conn.execute(text("CREATE TABLE gis_features (id INTEGER PRIMARY KEY, household_id INTEGER)"))
+            conn.execute(text("CREATE TABLE media_attachments (id INTEGER PRIMARY KEY, household_id INTEGER)"))
+            conn.execute(text("CREATE TABLE support_packages (id INTEGER PRIMARY KEY, household_id INTEGER)"))
+        orig_engine = database.engine
+        database.engine = legacy_engine
+        try:
+            database.ensure_schema()
+            with legacy_engine.connect() as conn:
+                row = conn.execute(text(
+                    "SELECT current_stage, household_status, key_person_name FROM households WHERE id=1"
+                )).fetchone()
+                rnd = conn.execute(text(
+                    "SELECT update_frequency FROM monitoring_rounds WHERE id=1"
+                )).fetchone()
+        finally:
+            database.engine = orig_engine
+        self.assertEqual(row[0], "cap_phat")
+        self.assertEqual(row[1], "tot")
+        self.assertEqual(row[2], "")
+        self.assertEqual(rnd[0], "monthly")
 
 
 class ExtendedFieldsTests(unittest.TestCase):
@@ -491,6 +554,16 @@ class ExtendedFieldsTests(unittest.TestCase):
         h = auth("mcnv_pm")
         r = new_hh(h, current_stage="not_a_stage")
         self.assertEqual(r.status_code, 400)
+
+    def test_filters_by_funding_source_matches_any_package(self):
+        h = auth("mcnv_pm")
+        hh_id = new_hh(h, head_name="Funding Filter Test").json()["id"]
+        client.post(f"/api/households/{hh_id}/support", headers=h,
+                     json={"funding_source": "ZZZ_Filter_Source"})
+        rows = client.get("/api/households?funding_source=ZZZ_Filter_Source", headers=h).json()
+        self.assertTrue(any(r["head_name"] == "Funding Filter Test" for r in rows))
+        rows_other = client.get("/api/households?funding_source=Nonexistent_Source", headers=h).json()
+        self.assertFalse(any(r["head_name"] == "Funding Filter Test" for r in rows_other))
 
     def test_filters_by_stage_status_and_key_person_search(self):
         h = auth("mcnv_pm")
@@ -561,6 +634,21 @@ class AnalyticsTests(unittest.TestCase):
                            "next_due_date": "2000-01-01"})
         data = client.get("/api/analytics/overview", headers=h).json()
         self.assertGreaterEqual(data["me_progress"]["overdue"], 1)
+
+    def test_only_latest_round_due_date_counts_toward_overdue(self):
+        h = auth("mcnv_pm")
+        hh_id = new_hh(h).json()["id"]
+        client.post(f"/api/households/{hh_id}/rounds", headers=h,
+                     json={"round_number": 1, "monitoring_date": "2026-01-01", "progress_percent": 10,
+                           "next_due_date": "2000-01-01"})
+        before = client.get("/api/analytics/overview", headers=h).json()["me_progress"]["overdue"]
+        # Round 2 supersedes round 1's stale due date with a future one
+        client.post(f"/api/households/{hh_id}/rounds", headers=h,
+                     json={"round_number": 2, "monitoring_date": "2026-02-01", "progress_percent": 40,
+                           "next_due_date": "2099-01-01"})
+        after = client.get("/api/analytics/overview", headers=h).json()["me_progress"]
+        self.assertEqual(after["overdue"], before - 1)
+        self.assertGreaterEqual(after["on_time"], 1)
 
     def test_viewer_role_gets_overview_but_not_households(self):
         self.assertEqual(client.get("/api/analytics/overview", headers=auth("viewer_me")).status_code, 200)

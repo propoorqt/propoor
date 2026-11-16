@@ -349,7 +349,7 @@ def _household_query(db: Session):
 
 
 def scoped_households(user: User, db: Session, search=None, commune=None, model_type=None,
-                       current_stage=None, household_status=None):
+                       current_stage=None, household_status=None, funding_source=None):
     q = _household_query(db)
     sc = scope_commune(user)
     if sc:
@@ -362,6 +362,8 @@ def scoped_households(user: User, db: Session, search=None, commune=None, model_
         q = q.filter(Household.current_stage == current_stage)
     if household_status and household_status != "ALL":
         q = q.filter(Household.household_status == household_status)
+    if funding_source and funding_source != "ALL":
+        q = q.filter(Household.support_packages.any(SupportPackage.funding_source == funding_source))
     rows = q.all()
     if search:
         s = search.lower().strip()
@@ -482,12 +484,13 @@ def list_households(
     model_type: Optional[str] = None,
     current_stage: Optional[str] = None,
     household_status: Optional[str] = None,
+    funding_source: Optional[str] = None,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     require(user, "view")
     return [household_dict(h) for h in scoped_households(
-        user, db, search, commune, model_type, current_stage, household_status)]
+        user, db, search, commune, model_type, current_stage, household_status, funding_source)]
 
 
 @app.get("/api/households/{hh_id}")
@@ -673,7 +676,7 @@ def upsert_monitoring_round(
 
     existing = next((r for r in h.monitoring_rounds if r.round_number == req.round_number), None)
     if existing:
-        for k, v in req.model_dump(exclude={"round_number"}).items():
+        for k, v in req.model_dump(exclude={"round_number"}, exclude_unset=True).items():
             setattr(existing, k, v)
         existing.monitor_user_id = user.id
         action, rnd = "UPDATE", existing
@@ -713,14 +716,14 @@ def analytics_overview(user: User = Depends(get_current_user), db: Session = Dep
     today = datetime.utcnow().strftime("%Y-%m-%d")
     on_time = overdue = no_schedule = 0
     for h in rows:
-        due_dates = [r.next_due_date for r in h.monitoring_rounds if r.next_due_date]
-        if not due_dates:
-            if h.monitoring_rounds:
-                no_schedule += 1
+        _, last = _latest_round(h)
+        if not last:
             continue
-        if any(d < today for d in due_dates):
+        if not last.next_due_date:
+            no_schedule += 1
+        elif last.next_due_date < today:
             overdue += 1
-        elif any(d >= today for d in due_dates):
+        else:
             on_time += 1
     risk_flagged = sum(1 for item in items if item["risk_flag"])
 
