@@ -332,6 +332,10 @@ Object.assign(I18N.vi, {
   fm_status: "Tình trạng triển khai", fm_verified: "Đã xác minh hồ sơ và vị trí", fm_counterpart: "Đối ứng của hộ",
   fm_disb: "Giải ngân", fm_immutable: "Mã Smart ID, mô hình và thôn không thể thay đổi sau khi tạo",
   fm_coord_hint: "Tọa độ gợi ý theo thôn, hãy chỉnh lại cho đúng vị trí nhà",
+  fm_key_name: "Người đầu mối", fm_key_phone: "SĐT đầu mối", fm_stage: "Giai đoạn hỗ trợ", fm_hhstatus: "Tình trạng hộ",
+  fm_fund_source: "Nguồn tiền", fm_cash: "Tiền mặt hỗ trợ (VND)",
+  fm_initial_support_hint: "Gói hỗ trợ ban đầu (có thể bỏ trống, thêm sau trong hồ sơ hộ)",
+  th_stage: "Giai đoạn", th_hhstatus: "Tình trạng hộ",
   // profile
   prof_panel_title: "Hồ sơ hộ", prof_ethnicity: "Dân tộc", prof_members: "Số thành viên", prof_poverty: "Phân loại hộ",
   prof_phone: "Điện thoại", prof_gps: "Tọa độ GPS", prof_disb: "Giải ngân", prof_counterpart: "Đối ứng",
@@ -423,6 +427,10 @@ Object.assign(I18N.en, {
   fm_status: "Implementation status", fm_verified: "Record and location verified", fm_counterpart: "Household counterpart",
   fm_disb: "Disbursement", fm_immutable: "Smart ID, model and village cannot be changed after creation",
   fm_coord_hint: "Coordinates are suggested from the village; adjust to the actual house location",
+  fm_key_name: "Key person", fm_key_phone: "Key person phone", fm_stage: "Support stage", fm_hhstatus: "Household status",
+  fm_fund_source: "Funding source", fm_cash: "Cash support (VND)",
+  fm_initial_support_hint: "Initial support package (optional, can be added later from the household profile)",
+  th_stage: "Stage", th_hhstatus: "Household status",
   prof_panel_title: "Household record", prof_ethnicity: "Ethnicity", prof_members: "Members", prof_poverty: "Poverty class",
   prof_phone: "Phone", prof_gps: "GPS coordinates", prof_disb: "Disbursement", prof_counterpart: "Counterpart",
   prof_woman_headed: "Woman is household head", prof_gis: "Household map features", prof_media: "Evidence photos & audio",
@@ -464,10 +472,22 @@ const DATA_EN = {
   "Vườn rau": "Vegetable garden", "Nấm": "Mushroom growing", "Nuôi bò": "Cattle raising", "Nuôi lợn": "Pig raising",
   "Nuôi dê": "Goat raising", "Nuôi gà": "Chicken raising", "Nuôi gia cầm khác": "Other poultry", "Nuôi cá": "Fish farming",
   "Mô hình kết hợp": "Combined model", "Kinh doanh nhỏ": "Small business", "Dịch vụ xay xát": "Milling service",
-  "Dịch vụ làm đẹp": "Beauty service"
+  "Dịch vụ làm đẹp": "Beauty service",
+  // Support stage / household status / disbursement status codes (not Vietnamese text, unlike the rows above)
+  "cap_phat": "Disbursed", "theo_doi_3m": "3-month follow-up", "theo_doi_6m": "6-month follow-up", "nghiem_thu": "Final review",
+  "tot": "Good", "can_ho_tro": "Needs support", "rui_ro": "At risk",
+  "chua_giai_ngan": "Not yet disbursed", "da_giai_ngan_1": "Partially disbursed", "hoan_thanh": "Completed",
+};
+
+// Same codes' Vietnamese display text, since (unlike the other stored values) the codes themselves aren't Vietnamese.
+const DATA_VI = {
+  "cap_phat": "Cấp phát", "theo_doi_3m": "Theo dõi 3 tháng", "theo_doi_6m": "Theo dõi 6 tháng", "nghiem_thu": "Nghiệm thu",
+  "tot": "Tốt", "can_ho_tro": "Cần hỗ trợ", "rui_ro": "Rủi ro",
+  "chua_giai_ngan": "Chưa giải ngân", "da_giai_ngan_1": "Đã giải ngân đợt 1", "hoan_thanh": "Hoàn thành",
 };
 function tv(v) {
-  return (getLang() === "en" && DATA_EN[v]) ? DATA_EN[v] : (v ?? "");
+  if (getLang() === "en") return DATA_EN[v] ?? (v ?? "");
+  return DATA_VI[v] ?? (v ?? "");
 }
 
 function getLang() {

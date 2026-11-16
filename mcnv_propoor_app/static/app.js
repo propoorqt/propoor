@@ -151,6 +151,8 @@ const villageOpts = (commune, withAll = true) => [
     .map(v => ({ v: v.code, l: nm(v, "name") }))
 ];
 const modelFilterOpts = withAll => [...(withAll ? [{ v: "ALL", l: t("common_all") }] : []), ...distinctGroupsInData().map(g => ({ v: g, l: tv(g) }))];
+const stageOpts = withAll => [...(withAll ? [{ v: "ALL", l: t("common_all") }] : []), ...["cap_phat", "theo_doi_3m", "theo_doi_6m", "nghiem_thu"].map(v => ({ v, l: tv(v) }))];
+const hhStatusOpts = withAll => [...(withAll ? [{ v: "ALL", l: t("common_all") }] : []), ...["tot", "can_ho_tro", "rui_ro"].map(v => ({ v, l: tv(v) }))];
 const modelFormOpts = () => [...S.modelGroups.map(g => ({ v: g, l: tv(g) })), { v: "__other__", l: t("fm_model_other") }];
 const statusOpts = withAll => [...(withAll ? [{ v: "ALL", l: t("common_all") }] : []), ...S.meta.statuses.map(s => ({ v: s, l: tv(s) }))];
 const ETHNICITIES = ["Vân Kiều", "Pa Cô", "Khác"];
@@ -167,6 +169,10 @@ function buildSelects() {
   fillSelect("hl-village", villageOpts(val("hl-commune")));
   fillSelect("hl-model", modelFilterOpts(true));
   fillSelect("hl-status", statusOpts(true));
+  fillSelect("hl-stage", stageOpts(true));
+  fillSelect("hl-hhstatus", hhStatusOpts(true));
+  fillSelect("f-stage", stageOpts(false));
+  fillSelect("f-hhstatus", hhStatusOpts(false));
   fillSelect("me-filter", [{ v: "ALL", l: t("common_all") }, { v: "not", l: t("f_mon_not") }, { v: "risk", l: t("f_mon_risk") }, { v: "delayed", l: t("f_mon_delayed") }, { v: "monitored", l: t("f_mon_monitored") }]);
   fillSelect("f-model", modelFormOpts());
   fillSelect("f-village", villageOpts(null, false).map(o => { const v = S.meta.villages.find(x => x.code === o.v); return { v: o.v, l: `${o.l} (${v.commune_code})` }; }));
@@ -214,6 +220,8 @@ function matchHH(h, f) {
   if (f.model && f.model !== "ALL" && h.model_type !== f.model) return false;
   if (f.models && !f.models[h.model_type]) return false;
   if (f.status && f.status !== "ALL" && h.status !== f.status) return false;
+  if (f.stage && f.stage !== "ALL" && h.current_stage !== f.stage) return false;
+  if (f.hhstatus && f.hhstatus !== "ALL" && h.household_status !== f.hhstatus) return false;
   if (f.mon === "monitored" && !h.monitored) return false;
   if (f.mon === "not" && h.monitored) return false;
   if (f.mon === "risk" && !h.risk_flag) return false;
@@ -738,7 +746,10 @@ function exportGeoJSON() {
 
 // ---------------------------------------------------------------- households list
 function hlFilters() {
-  return { commune: val("hl-commune"), village: val("hl-village"), model: val("hl-model"), status: val("hl-status"), q: val("hl-q") };
+  return {
+    commune: val("hl-commune"), village: val("hl-village"), model: val("hl-model"), status: val("hl-status"),
+    stage: val("hl-stage"), hhstatus: val("hl-hhstatus"), q: val("hl-q")
+  };
 }
 function hlCommuneChanged() { fillSelect("hl-village", villageOpts(val("hl-commune"))); renderHouseholds(); }
 
@@ -1019,6 +1030,12 @@ function openHhForm(id) {
   $("f-amount").value = h ? h.support_amount_vnd : 7000000;
   $("f-status").value = h ? h.status : S.meta.statuses[0];
   $("f-verified").checked = h ? h.verified : false;
+  $("f-key-name").value = h ? h.key_person_name : "";
+  $("f-key-phone").value = h ? h.key_person_phone : "";
+  $("f-stage").value = h ? h.current_stage : "cap_phat";
+  $("f-hhstatus").value = h ? h.household_status : "tot";
+  $("f-support-wrap").style.display = h ? "none" : "";
+  $("f-fund-source").value = ""; $("f-cash").value = ""; $("f-counterpart").value = "";
   if (h) { $("f-lat").value = h.lat ?? ""; $("f-lng").value = h.lng ?? ""; } else villageChangedInForm();
   $("modal-hh").classList.add("on");
 }
@@ -1050,7 +1067,9 @@ async function submitHhForm(e) {
     head_name: val("f-head").trim(), beneficiary_woman_name: val("f-woman").trim(), is_woman_headed: chk("f-womanhead"),
     ethnicity: val("f-eth"), poverty_status: val("f-pov"), member_count: +val("f-members"), phone: val("f-phone").trim(),
     activity_name_vi: val("f-act").trim(), activity_name_en: val("f-act-en").trim() || val("f-act").trim(),
-    support_amount_vnd: +val("f-amount"), verified: chk("f-verified")
+    support_amount_vnd: +val("f-amount"), verified: chk("f-verified"),
+    key_person_name: val("f-key-name").trim(), key_person_phone: val("f-key-phone").trim(),
+    current_stage: val("f-stage"), household_status: val("f-hhstatus")
   };
   try {
     let id = S.editId, saved, coordsChanged;
@@ -1064,6 +1083,11 @@ async function submitHhForm(e) {
       saved = await api("/api/households", { method: "POST", body: { ...common, model_type: selectedModelGroup(), village_code: val("f-village"), lat: hasCoord ? +lat : null, lng: hasCoord ? +lng : null } });
       id = saved.id;
       coordsChanged = hasCoord;  // the server auto-creates a Point feature for the new household
+      if (val("f-fund-source").trim()) {
+        saved = await api("/api/households/" + id + "/support", { method: "POST", body: {
+          funding_source: val("f-fund-source").trim(), support_cash_vnd: +val("f-cash") || 0, counterpart_vnd: +val("f-counterpart") || 0
+        } });
+      }
     }
     putHousehold(saved);
     if (coordsChanged) S.gis = await api("/api/gis-features");  // skip this fetch when only non-spatial fields changed
