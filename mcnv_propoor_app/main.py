@@ -353,6 +353,24 @@ def public_config():
     return {"demo": os.getenv("MCNV_DEMO") == "1"}
 
 
+@app.post("/api/auth/guest")
+def guest_session(db: Session = Depends(get_db)):
+    """Issue a read-only viewer token so community visitors land directly on #portal."""
+    user = db.query(User).filter(User.username == "viewer_me", User.is_active == True).first()  # noqa: E712
+    if not user:
+        role = db.query(Role).filter(Role.code == "viewer").first()
+        if not role:
+            raise HTTPException(status_code=503, detail="Viewer role unavailable")
+        user = db.query(User).filter(User.role_id == role.id, User.is_active == True).first()  # noqa: E712
+    if not user:
+        raise HTTPException(status_code=503, detail="Guest viewer unavailable")
+    token = secrets.token_urlsafe(32)
+    ACTIVE_TOKENS[token] = (user.id, time.time() + TOKEN_TTL_SECONDS)
+    payload = user_payload(user, token)
+    payload["is_guest"] = True
+    return {"token": token, "user": payload}
+
+
 @app.post("/api/auth/logout")
 def logout(authorization: Optional[str] = Header(None)):
     token = token_from(authorization)

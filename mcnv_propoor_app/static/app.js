@@ -2,8 +2,7 @@
    All user-entered text goes through esc() before reaching innerHTML. */
 'use strict';
 
-const token = localStorage.getItem("mcnv_token");
-if (!token) location.href = "/login";
+let token = localStorage.getItem("mcnv_token") || "";
 let me = JSON.parse(localStorage.getItem("mcnv_user") || "{}");
 let PERMS = new Set(me.permissions || []);
 const can = (...p) => p.some(x => PERMS.has(x));
@@ -281,6 +280,20 @@ function applyI18n() {
   const svgEn = `<svg width="26" height="18" viewBox="0 0 60 30" style="display:block;border-radius:2px;"><clipPath id="s"><path d="M0,0 v30 h60 v-30 z"/></clipPath><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></svg>`;
   if ($("btn-lang-toggle")) $("btn-lang-toggle").innerHTML = lang === "vi" ? svgEn : svgVi;
   $("user-badge").textContent = `${me.full_name || me.username} • ${nm(me, "role_name")}`;
+  const authBtn = $("btn-auth-action");
+  if (authBtn) {
+    if (me.is_guest) {
+      authBtn.textContent = lang === "vi" ? "Đăng nhập" : "Sign In";
+      authBtn.style.background = "#15803D";
+      authBtn.style.borderColor = "#166534";
+      authBtn.onclick = () => { location.href = "/login"; };
+    } else {
+      authBtn.textContent = t("logout");
+      authBtn.style.background = "#DC2626";
+      authBtn.style.borderColor = "#B91C1C";
+      authBtn.onclick = () => logout();
+    }
+  }
   $("btn-add-hh").style.display = can("create") ? "" : "none";
   $("btn-export-filtered").style.display = can("export") ? "" : "none";
   $("btn-archived").style.display = can("delete") ? "" : "none";
@@ -395,6 +408,9 @@ function putGisFeature(g) {
 function removeGisFeature(id) { S.gis = S.gis.filter(g => g.id !== id); }
 
 function matchHH(h, f) {
+  if (typeof PP !== "undefined" && PP.activeBlock && PP.activeBlock !== "ALL") {
+    if ((h.target_group_code || "HO") !== PP.activeBlock) return false;
+  }
   if (f.commune && f.commune !== "ALL" && h.commune_code !== f.commune) return false;
   if (f.village && f.village !== "ALL" && h.village_code !== f.village) return false;
   if (f.model && f.model !== "ALL" && h.model_type !== f.model) return false;
@@ -1562,22 +1578,38 @@ document.addEventListener("keydown", e => {
   }
 });
 
+async function ensureGuestSession() {
+  const res = await fetch("/api/auth/guest", { method: "POST" });
+  if (!res.ok) throw new Error("Guest session failed");
+  const data = await res.json();
+  token = data.token;
+  me = data.user;
+  localStorage.setItem("mcnv_token", token);
+  localStorage.setItem("mcnv_user", JSON.stringify(me));
+}
+
 async function boot() {
   if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/sw.js").catch(() => { });
   applyI18n();  // labels first: the unlock dialog can appear before any data arrives
+  if (!token) {
+    try { await ensureGuestSession(); } catch (e) { location.href = "/login"; return; }
+  }
   try { await Offline.init(me.username); } catch (e) { /* private browsing: online only */ }
   try {
     try { me = await send("/api/auth/me"); }
     catch (e) {
-      if (e.status === 401) return logout(true);
-      if (!e.network) throw e;
-      if (!await Offline.promptUnlock()) {
-        $("v-dashboard").classList.add("on");
-        $("v-dashboard").innerHTML = `<div class="empty">${esc(t("off_start_fail"))}</div>`;
-        return;
+      if (e.status === 401) {
+        try { await ensureGuestSession(); } catch (_) { return logout(true); }
+      } else {
+        if (!e.network) throw e;
+        if (!await Offline.promptUnlock()) {
+          $("v-dashboard").classList.add("on");
+          $("v-dashboard").innerHTML = `<div class="empty">${esc(t("off_start_fail"))}</div>`;
+          return;
+        }
+        Offline.setOffline(true);
+        me = await api("/api/auth/me");
       }
-      Offline.setOffline(true);
-      me = await api("/api/auth/me");
     }
     localStorage.setItem("mcnv_user", JSON.stringify(me));
     PERMS = new Set(me.permissions || []);
