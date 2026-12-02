@@ -14,15 +14,15 @@ const PP = {
   leaders: [],
 };
 
-const VND_PER_EUR = 30000;  // Per MCNV Project Document: 18,000,000,000 VND = 600,000 EUR
+const VND_PER_USD = 25000;  // Standard conversion rate: 1 USD = 25,000 VND
 
 function ppIsVi() { return getLang() === "vi"; }
 function ppFmt(n) { return Number(n || 0).toLocaleString(ppIsVi() ? "vi-VN" : "en-US"); }
 function ppMoney(vnd) {
   const val = Number(vnd || 0);
   if (ppIsVi()) return `${ppFmt(Math.round(val))} ₫`;
-  const eur = val / VND_PER_EUR;
-  return `€${eur.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+  const usd = val / VND_PER_USD;
+  return `$${usd.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 }
 function ppMoneyCompact(vnd) {
   const val = Number(vnd || 0);
@@ -30,11 +30,11 @@ function ppMoneyCompact(vnd) {
     const m = Math.round(val / 1000000);
     return { num: `${ppFmt(m)}M`, unit: "VNĐ" };
   }
-  const eur = val / VND_PER_EUR;
-  if (eur >= 1000) return { num: `€${(eur / 1000).toFixed(1)}k`, unit: "EUR" };
-  return { num: `€${Math.round(eur)}`, unit: "EUR" };
+  const usd = val / VND_PER_USD;
+  if (usd >= 1000) return { num: `$${(usd / 1000).toFixed(1)}k`, unit: "USD" };
+  return { num: `$${Math.round(usd)}`, unit: "USD" };
 }
-function ppCurUnit() { return ppIsVi() ? "VNĐ" : "EUR"; }
+function ppCurUnit() { return ppIsVi() ? "VNĐ" : "USD"; }
 
 async function loadBlocksBar() {
   try {
