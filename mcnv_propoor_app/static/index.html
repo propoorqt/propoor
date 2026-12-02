@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.css" />
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.Default.css" />
   <script src="/static/vendor/leaflet.markercluster.js"></script>
-  <script src="/static/i18n.js?v=20261202-9"></script>
+  <script src="/static/i18n.js?v=20261202-11"></script>
   <style>
     :root {
       --g: #1B5E20;
@@ -1816,12 +1816,22 @@
     }
 
     .pp-portal-bg {
+      position: relative;
       min-height: 100%;
-      background: linear-gradient(180deg, rgba(248,250,246,0.22) 0%, rgba(245,242,236,0.34) 100%),
-                  url('/static/images/bg-landscape.jpg') center/cover no-repeat fixed;
+      background: linear-gradient(180deg, rgba(208, 234, 248, 0.34) 0%, rgba(235, 247, 253, 0.10) 48%, rgba(248, 250, 252, 0.18) 100%);
       padding: 14px 24px 16px;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
+      overflow: hidden;
     }
+    .pp-portal-bg::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: url('/static/images/bg-landscape.jpg') center/cover no-repeat;
+      filter: brightness(1.14) contrast(1.04) saturate(1.08);
+      z-index: 0;
+    }
+    .pp-portal-bg > * { position: relative; z-index: 1; }
     .pp-portal-hero {
       text-align: center; max-width: 920px; margin-bottom: 26px;
       background: rgba(255, 255, 255, 0.78);
@@ -1841,19 +1851,19 @@
     }
     .pp-portal-card {
       background: #FFFFFF;
-      border: 1px solid #CBD5E1;
+      border: 1px solid rgba(255, 255, 255, 0.92);
       border-radius: 16px;
       overflow: hidden;
       cursor: pointer;
-      transform: translateY(-4px);
-      box-shadow: 0 22px 46px rgba(15, 23, 42, 0.30), 0 8px 18px rgba(27, 94, 32, 0.16);
+      transform: translateY(-5px);
+      box-shadow: 0 24px 52px rgba(15, 23, 42, 0.34), 0 10px 22px rgba(27, 94, 32, 0.18);
       display: flex; flex-direction: column;
       transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
     }
     .pp-portal-card:hover {
-      transform: translateY(-12px);
+      transform: translateY(-13px);
       border-color: #1B5E20;
-      box-shadow: 0 30px 58px rgba(27, 94, 32, 0.34), 0 12px 24px rgba(15, 23, 42, 0.20);
+      box-shadow: 0 32px 62px rgba(27, 94, 32, 0.38), 0 14px 28px rgba(15, 23, 42, 0.22);
     }
     .pp-portal-cover { position: relative; height: clamp(160px, 26vh, 220px); background: #E2E8F0; overflow: hidden; }
     .pp-portal-cover img { width: 100%; height: 100%; object-fit: cover; object-position: center 20%; }
@@ -1945,12 +1955,17 @@
       .pp-portal-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
     @media (max-width: 768px) {
-      .pp-portal-bg { padding: 16px 12px 28px; }
-      .pp-portal-hero h1 { font-size: 22px; }
-      .pp-portal-hero .pp-full-name { font-size: 13px; }
+      .pp-portal-bg { padding: 12px 10px 20px; }
       .pp-portal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-      .pp-portal-cover { height: 104px; }
+      .pp-portal-card { border-radius: 12px; transform: translateY(-2px); }
+      .pp-portal-cover { height: 78px; }
+      .pp-portal-body { padding: 7px 8px; gap: 2px; }
+      .pp-portal-title { font-size: 12.5px; text-align: center; }
+      .pp-portal-desc,
+      .pp-portal-stats { display: none !important; }
       .pp-portal-settings { display: flex; }
+      .pp-portal-actions { margin-top: 12px; gap: 6px; }
+      .pp-portal-actions .btn { font-size: 11.5px; padding: 6px 10px; }
       .pp-sidebar { position: fixed; left: 0; top: 76px; bottom: 0; z-index: 1300; display: none !important; }
       body.in-workspace.sb-open .pp-sidebar { display: flex !important; }
     }
@@ -2750,8 +2765,8 @@
 
   <div class="toast-wrap" id="toasts"></div>
   <link rel="stylesheet" href="/static/ai/ai-copilot.css" />
-  <script src="/static/app.js?v=20261202-10"></script>
-  <script src="/static/propoor-blocks.js?v=20261202-10"></script>
+  <script src="/static/app.js?v=20261202-11"></script>
+  <script src="/static/propoor-blocks.js?v=20261202-11"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>

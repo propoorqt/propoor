@@ -121,12 +121,10 @@ function renderSidebar() {
   if (!sb) return;
   const vi = ppIsVi();
   const blk = PP.blocks.find(b => b.code === PP.activeBlock);
-  const hasBlk = !!blk;
-  const blkLabel = blk ? `${blk.code} — ${vi ? blk.name_vi : blk.name_en}` : t("blk_all");
+  const blkLabel = blk ? (vi ? blk.name_vi : blk.name_en) : t("blk_all");
   const item = (id, icoKey, label) =>
     `<button class="pp-sb-item${S.view === id ? " active" : ""}" onclick="go('${id}')">${SB_ICONS[icoKey] || ""}<span>${esc(label)}</span></button>`;
 
-  const blkTag = hasBlk ? ` (${blk.code})` : "";
   sb.innerHTML = `
     <div class="pp-sb-head">
       <div class="sb-title">${esc(t("brand_title"))}</div>
@@ -136,24 +134,24 @@ function renderSidebar() {
       <div class="pp-sb-sec">${vi ? "CHÍNH" : "MAIN"}</div>
       ${item("dashboard", "dash", t("nav_dashboard"))}
       ${item("propoor_leaders", "home", t("nav_propoor_leaders"))}
-      ${item("map", "map", t("nav_map") + blkTag)}
+      ${item("map", "map", t("nav_map"))}
 
-      <div class="pp-sb-sec">${hasBlk ? (vi ? `QUẢN LÝ KHỐI ${blk.code}` : `${blk.code} MANAGEMENT`) : (vi ? "QUẢN LÝ ĐỐI TƯỢNG" : "MANAGEMENT")}</div>
-      ${can("view") ? item("households", "users", (vi ? "Nhân sự / Đối tượng" : "Members / Entities") + blkTag) : ""}
-      ${can("view") ? item("forms", "doc", t("nav_forms") + blkTag) : ""}
-      ${item("propoor_indicators", "chart", (vi ? "Chỉ số & Báo cáo" : "Indicators & Report") + blkTag)}
-      ${can("view") ? item("me", "doc", t("nav_me") + blkTag) : ""}
-      ${can("view") ? item("quality", "check", t("nav_quality") + blkTag) : ""}
+      <div class="pp-sb-sec">${vi ? "QUẢN LÝ KHỐI" : "BLOCK MANAGEMENT"}</div>
+      ${can("view") ? item("households", "users", vi ? "Nhân sự / Đối tượng" : "Members / Entities") : ""}
+      ${can("view") ? item("forms", "doc", t("nav_forms")) : ""}
+      ${item("propoor_indicators", "chart", vi ? "Chỉ số & Báo cáo" : "Indicators & Report")}
+      ${can("view") ? item("me", "doc", t("nav_me")) : ""}
+      ${can("view") ? item("quality", "check", t("nav_quality")) : ""}
 
       <div class="pp-sb-sec">${vi ? "KẾ HOẠCH & TÀI CHÍNH" : "PLANNING & FINANCE"}</div>
-      ${item("propoor_plan", "cal", t("nav_propoor_plan") + blkTag)}
-      ${item("propoor_budget", "wallet", t("nav_propoor_budget") + blkTag)}
+      ${item("propoor_plan", "cal", t("nav_propoor_plan"))}
+      ${item("propoor_budget", "wallet", t("nav_propoor_budget"))}
       ${item("propoor_coord", "users", t("nav_propoor_coord"))}
       ${item("reports", "dl", t("nav_reports"))}
       ${can("manage_users") ? item("users", "lock", t("nav_users")) : ""}
     </div>
     <div class="pp-sb-foot">
-      <button class="pp-sb-switch" onclick="openPortal()">← ${vi ? "Về Trang chủ (05 Khối)" : "Back to Home (5 Blocks)"}</button>
+      <button class="pp-sb-switch" onclick="openPortal()">← ${vi ? "Về Trang chủ" : "Back to Home"}</button>
     </div>
   `;
 }
@@ -162,15 +160,13 @@ function renderBlockTabs() {
   const el = $("pp-block-tabs");
   if (!el) return;
   const vi = ppIsVi();
-  const blk = PP.blocks.find(b => b.code === PP.activeBlock);
-  const tag = blk ? ` (${blk.code})` : "";
   const tabs = [
     ["dashboard", vi ? "Tổng quan KPI" : "KPI Dashboard"],
-    ...(can("view") ? [["households", (vi ? "Đối tượng" : "Members") + tag]] : []),
-    ["map", (vi ? "Bản đồ" : "Map") + tag],
-    ["propoor_indicators", (vi ? "Chỉ số & BC" : "Indicators") + tag],
-    ["propoor_plan", (vi ? "Kế hoạch" : "Workplan") + tag],
-    ["propoor_budget", (vi ? "Ngân sách" : "Budget") + tag],
+    ...(can("view") ? [["households", vi ? "Đối tượng" : "Members"]] : []),
+    ["map", vi ? "Bản đồ" : "Map"],
+    ["propoor_indicators", vi ? "Chỉ số & Báo cáo" : "Indicators"],
+    ["propoor_plan", vi ? "Kế hoạch" : "Workplan"],
+    ["propoor_budget", vi ? "Ngân sách" : "Budget"],
     ["propoor_leaders", vi ? "Trưởng thôn" : "Leaders"],
   ];
   el.innerHTML = tabs.map(([id, lbl]) =>
