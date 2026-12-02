@@ -344,7 +344,8 @@ async function renderPropoorIndicators() {
       <div class="tbl-wrap"><table>
         <thead><tr>
           <th>Chat_ID</th><th>Cha_ID</th><th>${vi ? "Mã Chỉ Số" : "Indicator"}</th><th>${vi ? "Kỳ báo cáo" : "Period"}</th>
-          <th>${vi ? "Ngày" : "Date"}</th><th>${vi ? "Giá trị" : "Value"}</th><th>${vi ? "Ghi chú" : "Note"}</th>
+          <th>${vi ? "Ngày" : "Date"}</th><th>${vi ? "Giá trị" : "Value"}</th><th>GPS</th><th>${vi ? "Ghi chú" : "Note"}</th>
+          ${can("edit") ? `<th>${esc(t("common_actions"))}</th>` : ""}
         </tr></thead>
         <tbody>
           ${visPeriodic.map(p => `<tr>
@@ -354,8 +355,13 @@ async function renderPropoorIndicators() {
             <td>${esc(p.period_code)}</td>
             <td>${esc(p.collected_date)}</td>
             <td>${p.value_num !== null && p.value_num !== undefined ? ppFmt(p.value_num) : ""} ${esc(p.unit)} ${p.value_text ? `(${esc(p.value_text)})` : ""}</td>
+            <td>${p.lat != null && p.lng != null ? `${Number(p.lat).toFixed(4)}, ${Number(p.lng).toFixed(4)}` : "—"}</td>
             <td>${esc(p.note)}</td>
-          </tr>`).join("") || `<tr><td colspan="7" class="empty">${esc(t("common_none"))}</td></tr>`}
+            ${can("edit") ? `<td style="white-space:nowrap;">
+              <button class="btn ghost sm" onclick="openPeriodicForm(${p.id})">${vi ? "Sửa" : "Edit"}</button>
+              ${can("delete") ? `<button class="btn ghost sm" onclick="deletePeriodic(${p.id})">${vi ? "Xóa" : "Del"}</button>` : ""}
+            </td>` : ""}
+          </tr>`).join("") || `<tr><td colspan="9" class="empty">${esc(t("common_none"))}</td></tr>`}
         </tbody>
       </table></div>
     </div>
@@ -413,23 +419,27 @@ async function downloadConsolidatedExcel(e) {
   }
 }
 
-function openPeriodicForm() {
+function openPeriodicForm(editId) {
   const vi = ppIsVi();
-  const indOpts = PP.indicators.map(i => `<option value="${esc(i.code)}">${esc(i.code)} — ${esc(vi ? i.name_vi : i.name_en)}</option>`).join("");
-  const chaOpts = S.hh.map(h => `<option value="${esc(h.cha_id || h.smart_id)}">${esc(h.cha_id || h.smart_id)} — ${esc(h.head_name)}</option>`).join("");
+  const p = editId ? PP.periodic.find(x => x.id === editId) : {};
+  const indOpts = PP.indicators.map(i => `<option value="${esc(i.code)}" ${p.indicator_code === i.code ? "selected" : ""}>${esc(i.code)} — ${esc(vi ? i.name_vi : i.name_en)}</option>`).join("");
+  const chaOpts = S.hh.map(h => `<option value="${esc(h.cha_id || h.smart_id)}" ${p.cha_id === (h.cha_id || h.smart_id) ? "selected" : ""}>${esc(h.cha_id || h.smart_id)} — ${esc(h.head_name)}</option>`).join("");
   const html = `
     <div class="modal-backdrop on" id="modal-pp-dynamic">
-      <div class="modal-box" style="max-width:520px">
-        <div class="modal-head"><h3>${vi ? "Ghi nhận Chỉ số Định kỳ" : "Add Periodic Measurement"}</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
-        <form onsubmit="submitPeriodic(event)">
+      <div class="modal-box" style="max-width:540px">
+        <div class="modal-head"><h3>${editId ? (vi ? "Cập nhật Chỉ số Định kỳ" : "Edit Measurement") : (vi ? "Ghi nhận Chỉ số Định kỳ" : "Add Periodic Measurement")}</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
+        <form onsubmit="submitPeriodic(event, ${editId || "null"})">
           <div class="form-grid">
             <div class="full"><label class="fl">${vi ? "Chỉ số M&E" : "Indicator"}</label><select id="dp-ind" required>${indOpts}</select></div>
             <div class="full"><label class="fl">${vi ? "Đối tượng (Cha_ID)" : "Entity (Cha_ID)"}</label><select id="dp-cha">${chaOpts}</select></div>
-            <div><label class="fl">${vi ? "Kỳ báo cáo" : "Period"}</label><input id="dp-period" value="2026-Q4" required></div>
-            <div><label class="fl">${vi ? "Ngày thu thập" : "Date"}</label><input type="date" id="dp-date" value="${today()}"></div>
-            <div><label class="fl">${vi ? "Giá trị số" : "Numeric Value"}</label><input type="number" step="any" id="dp-vnum"></div>
-            <div><label class="fl">${vi ? "Giá trị chữ / Mô tả" : "Text Value"}</label><input id="dp-vtxt"></div>
-            <div class="full"><label class="fl">${vi ? "Ghi chú" : "Note"}</label><textarea id="dp-note"></textarea></div>
+            <div><label class="fl">${vi ? "Kỳ báo cáo" : "Period"}</label><input id="dp-period" value="${esc(p.period_code || "2026-Q4")}" required></div>
+            <div><label class="fl">${vi ? "Ngày thu thập" : "Date"}</label><input type="date" id="dp-date" value="${esc(p.collected_date || today())}"></div>
+            <div><label class="fl">${vi ? "Giá trị số" : "Numeric Value"}</label><input type="number" step="any" id="dp-vnum" value="${p.value_num != null ? p.value_num : ""}"></div>
+            <div><label class="fl">${vi ? "Giá trị chữ / Mô tả" : "Text Value"}</label><input id="dp-vtxt" value="${esc(p.value_text || "")}"></div>
+            <div><label class="fl">GPS Lat</label><input type="number" step="any" id="dp-lat" value="${p.lat != null ? p.lat : ""}"></div>
+            <div><label class="fl">GPS Lng</label><input type="number" step="any" id="dp-lng" value="${p.lng != null ? p.lng : ""}"></div>
+            <div class="full"><button type="button" class="btn ghost sm" onclick="periodicUseGps()">📍 ${vi ? "Lấy GPS hiện tại" : "Use Current GPS"}</button></div>
+            <div class="full"><label class="fl">${vi ? "Ghi chú" : "Note"}</label><textarea id="dp-note">${esc(p.note || "")}</textarea></div>
           </div>
           <div class="form-actions">
             <button type="button" class="btn ghost" onclick="closeDynModal()">${esc(t("common_cancel"))}</button>
@@ -441,23 +451,42 @@ function openPeriodicForm() {
   document.body.insertAdjacentHTML("beforeend", html);
 }
 
-async function submitPeriodic(e) {
+function periodicUseGps() {
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      if ($("dp-lat")) $("dp-lat").value = pos.coords.latitude.toFixed(6);
+      if ($("dp-lng")) $("dp-lng").value = pos.coords.longitude.toFixed(6);
+    },
+    () => toast(t("gps_unavailable"), true), { enableHighAccuracy: true, timeout: 15000 }
+  );
+}
+
+async function submitPeriodic(e, editId) {
   e.preventDefault();
+  const body = {
+    indicator_code: val("dp-ind"),
+    cha_id: val("dp-cha"),
+    period_code: val("dp-period"),
+    collected_date: val("dp-date"),
+    value_num: val("dp-vnum") ? Number(val("dp-vnum")) : null,
+    value_text: val("dp-vtxt"),
+    lat: val("dp-lat") !== "" ? Number(val("dp-lat")) : null,
+    lng: val("dp-lng") !== "" ? Number(val("dp-lng")) : null,
+    note: val("dp-note"),
+  };
   try {
-    await api("/api/propoor/periodic-records", {
-      method: "POST",
-      body: {
-        indicator_code: val("dp-ind"),
-        cha_id: val("dp-cha"),
-        period_code: val("dp-period"),
-        collected_date: val("dp-date"),
-        value_num: val("dp-vnum") ? Number(val("dp-vnum")) : null,
-        value_text: val("dp-vtxt"),
-        note: val("dp-note"),
-      }
-    });
+    if (editId) await api(`/api/propoor/periodic-records/${editId}`, { method: "PUT", body });
+    else await api("/api/propoor/periodic-records", { method: "POST", body });
     closeDynModal();
     toast(t("saved_ok"));
+    await renderPropoorIndicators();
+  } catch (err) { toast(err.message, true); }
+}
+
+async function deletePeriodic(id) {
+  if (!confirm(ppIsVi() ? "Xóa bản ghi chỉ số này?" : "Delete this measurement?")) return;
+  try {
+    await api(`/api/propoor/periodic-records/${id}`, { method: "DELETE" });
     await renderPropoorIndicators();
   } catch (err) { toast(err.message, true); }
 }
@@ -621,7 +650,7 @@ async function renderPropoorBudget() {
         <th>${vi ? "Đợt / Mã" : "Batch"}</th><th>${vi ? "Khối" : "Block"}</th><th>${vi ? "Hạng mục" : "Category"}</th>
         <th>${vi ? "Nguồn vốn" : "Source"}</th><th>${vi ? `Dự toán (${cur})` : `Planned (${cur})`}</th>
         <th>${vi ? `Giải ngân (${cur})` : `Disbursed (${cur})`}</th><th>${vi ? "Ghi chú" : "Note"}</th>
-        ${can("delete") ? `<th>${esc(t("common_actions"))}</th>` : ""}
+        ${can("edit") ? `<th>${esc(t("common_actions"))}</th>` : ""}
       </tr></thead>
       <tbody>
         ${items.map(b => `<tr>
@@ -632,27 +661,31 @@ async function renderPropoorBudget() {
           <td style="text-align:right">${ppMoney(b.planned_vnd)}</td>
           <td style="text-align:right"><b>${ppMoney(b.disbursed_vnd)}</b></td>
           <td>${esc(b.notes)}</td>
-          ${can("delete") ? `<td><button class="btn ghost sm" onclick="deleteBudget(${b.id})">Xóa</button></td>` : ""}
+          ${can("edit") ? `<td style="white-space:nowrap;">
+            <button class="btn ghost sm" onclick="openBudgetForm(${b.id})">${vi ? "Sửa" : "Edit"}</button>
+            ${can("delete") ? `<button class="btn ghost sm" onclick="deleteBudget(${b.id})">${vi ? "Xóa" : "Del"}</button>` : ""}
+          </td>` : ""}
         </tr>`).join("")}
       </tbody>
     </table></div></div>
   `;
 }
 
-function openBudgetForm() {
+function openBudgetForm(editId) {
   const vi = ppIsVi();
+  const b = editId ? (PP.budget.items || []).find(x => x.id === editId) : {};
   const html = `
     <div class="modal-backdrop on" id="modal-pp-dynamic">
       <div class="modal-box" style="max-width:520px">
-        <div class="modal-head"><h3>${vi ? "Thêm khoản Ngân sách" : "Add Budget Item"}</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
-        <form onsubmit="submitBudget(event)">
+        <div class="modal-head"><h3>${editId ? (vi ? "Sửa khoản Ngân sách" : "Edit Budget Item") : (vi ? "Thêm khoản Ngân sách" : "Add Budget Item")}</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
+        <form onsubmit="submitBudget(event, ${editId || "null"})">
           <div class="form-grid">
-            <div class="full"><label class="fl">${vi ? "Hạng mục chi" : "Category"}</label><input id="db-cat" required></div>
-            <div><label class="fl">${vi ? "Khối" : "Block"}</label><select id="db-tg">${["ALL", "THT", "HO", "NT", "MN", "TYT"].map(c => `<option>${c}</option>`).join("")}</select></div>
-            <div><label class="fl">${vi ? "Nguồn vốn" : "Source"}</label><select id="db-src"><option>MCNV</option><option>Hộ/THT đối ứng</option><option>Khác</option></select></div>
-            <div><label class="fl">${vi ? "Dự toán (VNĐ)" : "Planned (VND)"}</label><input type="number" id="db-plan" value="0" required></div>
-            <div><label class="fl">${vi ? "Đã giải ngân (VNĐ)" : "Disbursed (VND)"}</label><input type="number" id="db-disb" value="0"></div>
-            <div class="full"><label class="fl">${vi ? "Đợt / Ghi chú" : "Notes"}</label><input id="db-note"></div>
+            <div class="full"><label class="fl">${vi ? "Hạng mục chi" : "Category"}</label><input id="db-cat" value="${esc(b.category || "")}" required></div>
+            <div><label class="fl">${vi ? "Khối" : "Block"}</label><select id="db-tg">${["ALL", "THT", "HO", "NT", "MN", "TYT"].map(c => `<option value="${c}" ${b.target_group_code === c ? "selected" : ""}>${c}</option>`).join("")}</select></div>
+            <div><label class="fl">${vi ? "Nguồn vốn" : "Source"}</label><select id="db-src">${["MCNV", "Hộ/THT đối ứng", "Khác"].map(s => `<option value="${s}" ${b.source === s ? "selected" : ""}>${s}</option>`).join("")}</select></div>
+            <div><label class="fl">${vi ? "Dự toán (VNĐ)" : "Planned (VND)"}</label><input type="number" id="db-plan" value="${b.planned_vnd || 0}" required></div>
+            <div><label class="fl">${vi ? "Đã giải ngân (VNĐ)" : "Disbursed (VND)"}</label><input type="number" id="db-disb" value="${b.disbursed_vnd || 0}"></div>
+            <div class="full"><label class="fl">${vi ? "Đợt / Ghi chú" : "Notes"}</label><input id="db-note" value="${esc(b.notes || "")}"></div>
           </div>
           <div class="form-actions">
             <button type="button" class="btn ghost" onclick="closeDynModal()">${esc(t("common_cancel"))}</button>
@@ -664,17 +697,16 @@ function openBudgetForm() {
   document.body.insertAdjacentHTML("beforeend", html);
 }
 
-async function submitBudget(e) {
+async function submitBudget(e, editId) {
   e.preventDefault();
+  const body = {
+    category: val("db-cat"), target_group_code: val("db-tg"), source: val("db-src"),
+    planned_vnd: Number(val("db-plan") || 0), disbursed_vnd: Number(val("db-disb") || 0),
+    notes: val("db-note"),
+  };
   try {
-    await api("/api/propoor/budget", {
-      method: "POST",
-      body: {
-        category: val("db-cat"), target_group_code: val("db-tg"), source: val("db-src"),
-        planned_vnd: Number(val("db-plan") || 0), disbursed_vnd: Number(val("db-disb") || 0),
-        notes: val("db-note"),
-      }
-    });
+    if (editId) await api(`/api/propoor/budget/${editId}`, { method: "PUT", body });
+    else await api("/api/propoor/budget", { method: "POST", body });
     closeDynModal();
     toast(t("saved_ok"));
     await renderPropoorBudget();

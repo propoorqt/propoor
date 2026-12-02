@@ -2624,6 +2624,13 @@
           </div>
           <div><label class="fl" data-i18n="fm_stage"></label><select id="f-stage"></select></div>
           <div><label class="fl" data-i18n="fm_hhstatus"></label><select id="f-hhstatus"></select></div>
+          <div class="full"><label class="fl">Khối đối tượng / Target Block</label><select id="f-target-group">
+              <option value="THT">THT — Tổ hợp tác</option>
+              <option value="HO">HO — Hộ cá thể (SXNN &amp; phi NN)</option>
+              <option value="NT">NT — SX&amp;KD nông trại</option>
+              <option value="MN">MN — Trường Mầm non</option>
+              <option value="TYT">TYT — Trạm Y tế</option>
+            </select></div>
           <div class="full" id="f-support-wrap" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
             <div class="full muted" style="font-size:12px;grid-column:1/-1" data-i18n="fm_initial_support_hint"></div>
             <div><label class="fl" data-i18n="fm_fund_source"></label><input type="text" id="f-fund-source"
@@ -2704,9 +2711,14 @@
           <div class="full" id="rnd-overwrite" style="color:var(--warn);font-size:12.5px" data-i18n="rnd_overwrite_hint"></div>
         </div>
         <div class="form-actions">
+          <button type="button" class="btn ghost sm" onclick="roundUseGps()" style="margin-right:auto">📍 Lấy GPS hiện tại</button>
           <button type="button" class="btn ghost" onclick="closeModal('modal-round')"
             data-i18n="common_cancel"></button>
           <button type="submit" class="btn" data-i18n="common_save"></button>
+        </div>
+        <div class="form-grid" style="margin-top:8px;">
+          <div><label class="fl">Vĩ độ GPS (Lat)</label><input type="number" step="any" id="rnd-lat" placeholder="16.7421"></div>
+          <div><label class="fl">Kinh độ GPS (Lng)</label><input type="number" step="any" id="rnd-lng" placeholder="106.6124"></div>
         </div>
       </form>
     </div>
@@ -2826,8 +2838,8 @@
 
   <div class="toast-wrap" id="toasts"></div>
   <link rel="stylesheet" href="/static/ai/ai-copilot.css" />
-  <script src="/static/app.js?v=20261202-13"></script>
-  <script src="/static/propoor-blocks.js?v=20261202-13"></script>
+  <script src="/static/app.js?v=20261202-17"></script>
+  <script src="/static/propoor-blocks.js?v=20261202-17"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>

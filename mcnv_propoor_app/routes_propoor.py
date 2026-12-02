@@ -272,6 +272,31 @@ def list_indicators(
     }
 
 
+class IndicatorIn(BaseModel):
+    scope: str = "Chung"
+    applicable_groups: str = "ALL"
+    frequency: str = "Theo giai đoạn"
+    name_vi: str
+    name_en: str = ""
+    unit: str = ""
+    baseline_value: str = ""
+    target_value: str = ""
+
+
+@router.put("/indicators/{ind_id}")
+def update_indicator(ind_id: int, payload: IndicatorIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    if not _is_privileged(user):
+        raise HTTPException(403, "Only Admins can edit M&E indicators")
+    ind = db.query(MeIndicator).filter(MeIndicator.id == ind_id).first()
+    if not ind:
+        raise HTTPException(404, "Indicator not found")
+    for k, v in payload.model_dump().items():
+        setattr(ind, k, v)
+    audit(db, user, "update", "me_indicators", ind_id, ind.code)
+    db.commit()
+    return {"ok": True}
+
+
 class PeriodicIn(BaseModel):
     household_id: Optional[int] = None
     cha_id: str = ""
@@ -283,6 +308,8 @@ class PeriodicIn(BaseModel):
     value_text: str = ""
     unit: str = ""
     note: str = ""
+    lat: Optional[float] = None
+    lng: Optional[float] = None
 
 
 @router.get("/periodic-records")
@@ -298,7 +325,7 @@ def list_periodic(indicator_code: Optional[str] = None, db: Session = Depends(ge
                 "cha_id": r.cha_id, "con_id": r.con_id, "indicator_code": r.indicator_code,
                 "period_code": r.period_code, "collected_date": r.collected_date,
                 "value_num": r.value_num, "value_text": r.value_text,
-                "unit": r.unit, "note": r.note,
+                "unit": r.unit, "note": r.note, "lat": r.lat, "lng": r.lng,
             }
             for r in rows
         ]
@@ -328,12 +355,41 @@ def create_periodic(payload: PeriodicIn, db: Session = Depends(get_db), user=Dep
         value_text=payload.value_text,
         unit=payload.unit or ind.unit,
         note=payload.note,
+        lat=payload.lat,
+        lng=payload.lng,
         created_by=user.id,
     )
     db.add(rec)
     db.commit()
     db.refresh(rec)
     return {"id": rec.id, "chat_id": rec.chat_id}
+
+
+@router.put("/periodic-records/{rec_id}")
+def update_periodic(rec_id: int, payload: PeriodicIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "edit")
+    rec = db.query(MePeriodicRecord).filter(MePeriodicRecord.id == rec_id).first()
+    if not rec:
+        raise HTTPException(404, "Record not found")
+    for k, v in payload.model_dump().items():
+        if k == "unit" and not v:
+            continue
+        setattr(rec, k, v)
+    audit(db, user, "update", "me_periodic_records", rec_id, rec.chat_id)
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/periodic-records/{rec_id}")
+def delete_periodic(rec_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "delete", "edit")
+    rec = db.query(MePeriodicRecord).filter(MePeriodicRecord.id == rec_id).first()
+    if not rec:
+        raise HTTPException(404, "Record not found")
+    db.delete(rec)
+    audit(db, user, "delete", "me_periodic_records", rec_id, rec.chat_id)
+    db.commit()
+    return {"ok": True}
 
 
 # ------------------------------------------------------------------------------
@@ -562,6 +618,19 @@ def create_budget(payload: BudgetIn, db: Session = Depends(get_db), user=Depends
     db.commit()
     db.refresh(item)
     return {"id": item.id}
+
+
+@router.put("/budget/{item_id}")
+def update_budget(item_id: int, payload: BudgetIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "edit")
+    item = db.query(BudgetItem).filter(BudgetItem.id == item_id).first()
+    if not item:
+        raise HTTPException(404, "Not found")
+    for k, v in payload.model_dump().items():
+        setattr(item, k, v)
+    audit(db, user, "update", "budget_items", item_id, item.category)
+    db.commit()
+    return {"ok": True}
 
 
 @router.delete("/budget/{item_id}")

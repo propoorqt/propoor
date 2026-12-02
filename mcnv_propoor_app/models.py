@@ -155,6 +155,8 @@ class MonitoringRound(Base):
     field_officer_name = Column(String(120), default="")
     form_progress_pct = Column(Integer, default=0)
     next_due_date = Column(String(20), nullable=True)  # YYYY-MM-DD, mirrors monitoring_date's string convention
+    lat = Column(Float, nullable=True)
+    lng = Column(Float, nullable=True)
 
     household = relationship("Household", back_populates="monitoring_rounds")
 
@@ -336,6 +338,8 @@ class MePeriodicRecord(Base):
     value_text = Column(Text, default="")
     unit = Column(String(60), default="")
     note = Column(Text, default="")
+    lat = Column(Float, nullable=True)
+    lng = Column(Float, nullable=True)
     created_by = Column(Integer, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 

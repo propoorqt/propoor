@@ -1124,6 +1124,8 @@ function roundNumberChanged() {
   $("rnd-officer").value = r ? r.field_officer_name : (me.full_name || me.username);
   $("rnd-frequency").value = r ? r.update_frequency : "monthly";
   $("rnd-due").value = r ? (r.next_due_date || "") : "";
+  if ($("rnd-lat")) $("rnd-lat").value = (r && r.lat != null) ? r.lat : "";
+  if ($("rnd-lng")) $("rnd-lng").value = (r && r.lng != null) ? r.lng : "";
   $("rnd-overwrite").style.display = r ? "" : "none";
   S.dueTouched = !!r;
   suggestDue();
@@ -1148,13 +1150,25 @@ function openRoundForm(hhId, roundNumber) {
   $("modal-round").classList.add("on");
 }
 
+function roundUseGps() {
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      if ($("rnd-lat")) $("rnd-lat").value = pos.coords.latitude.toFixed(6);
+      if ($("rnd-lng")) $("rnd-lng").value = pos.coords.longitude.toFixed(6);
+    },
+    () => toast(t("gps_unavailable"), true), { enableHighAccuracy: true, timeout: 15000 }
+  );
+}
+
 async function submitRoundForm(e) {
   e.preventDefault();
+  const rLat = val("rnd-lat"), rLng = val("rnd-lng");
   const body = {
     round_number: +val("rnd-number"), monitoring_date: val("rnd-date"), progress_percent: +val("rnd-progress"),
     health_status: val("rnd-health").trim(), risk_flag: chk("rnd-risk"), notes: val("rnd-notes").trim(), needs_support: val("rnd-needs").trim(),
     difficulties: val("rnd-difficulties").trim(), field_officer_name: val("rnd-officer").trim(),
-    update_frequency: val("rnd-frequency"), next_due_date: val("rnd-due") || null
+    update_frequency: val("rnd-frequency"), next_due_date: val("rnd-due") || null,
+    lat: rLat !== "" ? +rLat : null, lng: rLng !== "" ? +rLng : null
   };
   await once(e.target, async () => {
     const existing = roundForDisplay().find(r => r.round_number === body.round_number);
@@ -1380,6 +1394,9 @@ function openHhForm(id) {
   $("f-key-phone").value = h ? h.key_person_phone : "";
   $("f-stage").value = h ? h.current_stage : "cap_phat";
   $("f-hhstatus").value = h ? h.household_status : "tot";
+  if ($("f-target-group")) {
+    $("f-target-group").value = h ? (h.target_group_code || "HO") : ((typeof PP !== "undefined" && PP.activeBlock && PP.activeBlock !== "ALL") ? PP.activeBlock : "HO");
+  }
   $("f-support-wrap").style.display = h ? "none" : "";
   $("f-fund-source").value = ""; $("f-cash").value = ""; $("f-counterpart").value = "";
   // never pre-fill a guessed position: it would be saved as the household's real GPS fix
@@ -1421,7 +1438,7 @@ async function submitHhForm(e) {
     counterpart_description: val("f-counterpart-desc").trim(), disbursement_status: val("f-disb"),
     key_person_name: val("f-key-name").trim(), key_person_phone: val("f-key-phone").trim(),
     current_stage: val("f-stage"), household_status: val("f-hhstatus"),
-    target_group_code: (typeof PP !== "undefined" && PP.activeBlock && PP.activeBlock !== "ALL") ? PP.activeBlock : "HO"
+    target_group_code: val("f-target-group") || ((typeof PP !== "undefined" && PP.activeBlock && PP.activeBlock !== "ALL") ? PP.activeBlock : "HO")
   };
   let initialSupport = null;
   if (!S.editId) {

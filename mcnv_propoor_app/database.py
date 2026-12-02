@@ -53,7 +53,10 @@ _NEW_COLUMNS = {
     "monitoring_rounds": [
         ("update_frequency", "VARCHAR(20) DEFAULT 'monthly'"), ("field_officer_name", "VARCHAR(120) DEFAULT ''"),
         ("form_progress_pct", "INTEGER DEFAULT 0"), ("next_due_date", "VARCHAR(20)"),
-        ("difficulties", "TEXT DEFAULT ''"), _VERSION,
+        ("difficulties", "TEXT DEFAULT ''"), ("lat", "FLOAT"), ("lng", "FLOAT"), _VERSION,
+    ],
+    "me_periodic_records": [
+        ("lat", "FLOAT"), ("lng", "FLOAT"),
     ],
 }
 

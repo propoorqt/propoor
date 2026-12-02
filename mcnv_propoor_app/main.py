@@ -207,6 +207,7 @@ class HouseholdCreate(BaseModel):
 
 class HouseholdUpdate(BaseModel):
     """smart_id, model_type and village are immutable (the Smart ID encodes them)."""
+    target_group_code: Optional[str] = None
     head_name: Optional[Name] = None
     beneficiary_woman_name: Optional[Name] = None
     is_woman_headed: Optional[bool] = None
@@ -255,6 +256,8 @@ class MonitoringRoundCreate(BaseModel):
     field_officer_name: str = ""
     form_progress_pct: int = Field(0, ge=0, le=100)
     next_due_date: Optional[str] = None
+    lat: Optional[float] = Field(None, ge=-90, le=90)
+    lng: Optional[float] = Field(None, ge=-180, le=180)
     base_version: Optional[int] = None  # 0 = "this visit does not exist yet"
 
     @field_validator("monitoring_date", "next_due_date")
@@ -680,6 +683,8 @@ def round_dict(r: MonitoringRound, monitor_names: dict) -> dict:
         "form_progress_pct": r.form_progress_pct,
         "next_due_date": r.next_due_date,
         "overdue": bool(r.next_due_date) and r.next_due_date < local_today(),
+        "lat": r.lat,
+        "lng": r.lng,
     }
 
 
@@ -1149,6 +1154,15 @@ def _get_media_or_404(db: Session, user: User, media_id: int, write: bool = Fals
         raise HTTPException(status_code=404, detail="Media not found")
     accessible_household(db, user, m.household_id, write)
     return m
+
+
+@app.get("/media/leaders/{fname}")
+def serve_leader_photo(fname: str):
+    safe = os.path.basename(fname)
+    path = os.path.join(media_store.UPLOAD_DIR, "leaders", safe)
+    if not os.path.isfile(path):
+        raise HTTPException(404, "Photo not found")
+    return FileResponse(path)
 
 
 @app.get("/api/media/{media_id}/file")
