@@ -88,10 +88,6 @@ function renderPortal() {
 
   host.innerHTML = `
     <div class="pp-portal-bg">
-      <div class="pp-portal-hero">
-        <h1>${esc(t("brand_title"))}</h1>
-        <div class="pp-full-name">${esc(t("project_full_name"))}</div>
-      </div>
       <div class="pp-portal-grid">${cards}${settingsCard}</div>
       <div class="pp-portal-actions">
         <button class="btn" onclick="openProjectWide('dashboard')">${esc(t("nav_dashboard"))}</button>

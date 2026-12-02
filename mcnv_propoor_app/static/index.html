@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.css" />
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.Default.css" />
   <script src="/static/vendor/leaflet.markercluster.js"></script>
-  <script src="/static/i18n.js?v=20261202-5"></script>
+  <script src="/static/i18n.js?v=20261202-6"></script>
   <style>
     :root {
       --g: #1B5E20;
@@ -1809,10 +1809,10 @@
 
     .pp-portal-bg {
       min-height: calc(100vh - 128px);
-      background: linear-gradient(180deg, rgba(248,250,246,0.58) 0%, rgba(245,242,236,0.68) 100%),
+      background: linear-gradient(180deg, rgba(248,250,246,0.52) 0%, rgba(245,242,236,0.64) 100%),
                   url('/static/images/bg-landscape.jpg') center/cover no-repeat fixed;
-      padding: 28px 24px 40px;
-      display: flex; flex-direction: column; align-items: center;
+      padding: 22px 24px 28px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
     }
     .pp-portal-hero {
       text-align: center; max-width: 920px; margin-bottom: 26px;
@@ -1936,19 +1936,20 @@
 </head>
 
 <body>
-  <header class="topbar" style="justify-content:space-between;height:76px;padding:10px 24px;">
-    <div class="brand" style="min-width:240px;">
+  <header class="topbar" style="justify-content:space-between;height:auto;min-height:76px;padding:8px 20px;">
+    <div class="brand" style="min-width:220px;">
       <button class="btn-top" id="nav-toggle" onclick="toggleNav()">☰</button>
       <img src="/static/mcnv_logo.png" alt="MCNV"
-        style="height:46px;background:#fff;padding:4px 10px;border-radius:6px;object-fit:contain;">
+        style="height:44px;background:#fff;padding:4px 10px;border-radius:6px;object-fit:contain;">
       <span data-i18n="partner_dofa"
-        style="font-size:13px;font-weight:700;color:#FFFFFF;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.35);padding:6px 12px;border-radius:6px;white-space:nowrap;">Sở Ngoại vụ Tỉnh Quảng Trị</span>
+        style="font-size:12.5px;font-weight:700;color:#FFFFFF;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.35);padding:5px 10px;border-radius:6px;white-space:nowrap;">Sở Ngoại vụ Tỉnh Quảng Trị</span>
     </div>
-    <div class="brand-center" style="text-align:center;flex:1;">
-      <div class="brand-title" data-i18n="brand_title" style="font-size:24px;font-weight:800;letter-spacing:0.8px;">Dự án Pro Poor</div>
-      <small data-i18n="brand_sub" style="font-size:13.5px;opacity:0.95;"></small>
+    <div class="brand-center" style="text-align:center;flex:1;padding:0 12px;">
+      <div class="brand-title" data-i18n="brand_title" style="font-size:20px;font-weight:800;letter-spacing:0.6px;line-height:1.15;">Dự án Pro Poor</div>
+      <div data-i18n="project_full_name" style="font-size:12.5px;font-weight:600;opacity:0.96;line-height:1.25;margin-top:2px;"></div>
+      <small data-i18n="brand_sub" style="font-size:11.5px;opacity:0.85;"></small>
     </div>
-    <div class="brand-spacer" style="min-width:180px;text-align:right;"></div>
+    <div class="brand-spacer" style="min-width:120px;text-align:right;"></div>
   </header>
 
   <div class="ribbon" id="ribbon" style="justify-content:center;gap:16px;padding:10px 24px;"></div>
@@ -2715,8 +2716,8 @@
 
   <div class="toast-wrap" id="toasts"></div>
   <link rel="stylesheet" href="/static/ai/ai-copilot.css" />
-  <script src="/static/app.js?v=20261202-5"></script>
-  <script src="/static/propoor-blocks.js?v=20261202-5"></script>
+  <script src="/static/app.js?v=20261202-6"></script>
+  <script src="/static/propoor-blocks.js?v=20261202-6"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>
