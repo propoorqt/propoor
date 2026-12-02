@@ -34,10 +34,17 @@ _SOFT_DELETE = [("deleted_at", "DATETIME"), ("deleted_by", "INTEGER")]
 _NEW_COLUMNS = {
     "households": [
         ("verified", "BOOLEAN DEFAULT 0"), ("import_ref", "VARCHAR(40)"),
+        ("target_group_code", "VARCHAR(10) DEFAULT 'HO'"), ("cha_id", "VARCHAR(30) DEFAULT ''"),
         ("key_person_name", "VARCHAR(120) DEFAULT ''"), ("key_person_phone", "VARCHAR(30) DEFAULT ''"),
         ("current_cycle", "INTEGER DEFAULT 1"), ("current_stage", "VARCHAR(30) DEFAULT 'cap_phat'"),
         ("household_status", "VARCHAR(30) DEFAULT 'tot'"), ("last_updated_at", "DATETIME"),
         _VERSION, ("archived_at", "DATETIME"), ("archived_by", "INTEGER"), ("archive_reason", "TEXT"),
+    ],
+    "villages": [
+        ("short_code", "VARCHAR(12) DEFAULT ''"), ("old_villages", "TEXT DEFAULT ''"),
+        ("total_households", "INTEGER DEFAULT 0"), ("poor_households", "INTEGER DEFAULT 0"),
+        ("leader_name", "VARCHAR(120) DEFAULT ''"), ("leader_phone", "VARCHAR(30) DEFAULT ''"),
+        ("leader_address", "VARCHAR(200) DEFAULT ''"), ("leader_photo_url", "VARCHAR(255) DEFAULT ''"),
     ],
     "users": [("must_change_password", "BOOLEAN DEFAULT 0")],
     "media_attachments": [("mime_type", "VARCHAR(60)"), ("description", "TEXT"), ("uploaded_by", "INTEGER"), *_SOFT_DELETE],

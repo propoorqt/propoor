@@ -62,6 +62,14 @@ class Village(Base):
     code = Column(String(10), unique=True, nullable=False)
     name_vi = Column(String(100), nullable=False)
     name_en = Column(String(100), nullable=False)
+    short_code = Column(String(12), default="")
+    old_villages = Column(Text, default="")
+    total_households = Column(Integer, default=0)
+    poor_households = Column(Integer, default=0)
+    leader_name = Column(String(120), default="")
+    leader_phone = Column(String(30), default="")
+    leader_address = Column(String(200), default="")
+    leader_photo_url = Column(String(255), default="")
 
     commune = relationship("Commune", back_populates="villages")
     households = relationship("Household", back_populates="village")
@@ -73,6 +81,8 @@ class Household(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     smart_id = Column(String(30), unique=True, nullable=False, index=True)
+    target_group_code = Column(String(10), default="HO", index=True)  # THT, HO, NT, MN, TYT
+    cha_id = Column(String(30), default="", index=True)  # e.g. HP04-HO-01
     model_type = Column(String(80), nullable=False, index=True)  # livelihood model group, free text (e.g. "Nuôi lợn")
     village_id = Column(Integer, ForeignKey("villages.id"), nullable=False, index=True)
     head_name = Column(String(120), nullable=False)
@@ -273,4 +283,120 @@ class ClientOperation(Base):
     user_id = Column(Integer, nullable=False)
     kind = Column(String(40), nullable=False)
     ref_id = Column(Integer, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class TargetGroup(Base):
+    """05 normalized target groups: THT, HO, NT, MN, TYT."""
+    __tablename__ = "target_groups"
+
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(10), unique=True, nullable=False, index=True)
+    sort_order = Column(Integer, default=1)
+    name_vi = Column(String(120), nullable=False)
+    name_en = Column(String(120), nullable=False)
+    description_vi = Column(Text, default="")
+    description_en = Column(Text, default="")
+    unit_vi = Column(String(60), default="")
+    unit_en = Column(String(60), default="")
+    image_url = Column(String(255), default="")
+
+
+class MeIndicator(Base):
+    """Normalized M&E indicators (Common vs Specific; One-time vs Periodic)."""
+    __tablename__ = "me_indicators"
+
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(20), unique=True, nullable=False, index=True)
+    scope = Column(String(20), nullable=False, default="Chung")  # Chung / Riêng
+    applicable_groups = Column(String(60), default="ALL")  # e.g. THT,HO,NT
+    frequency = Column(String(40), default="Theo giai đoạn")  # 1 lần / Theo giai đoạn
+    name_vi = Column(String(250), nullable=False)
+    name_en = Column(String(250), default="")
+    unit = Column(String(60), default="")
+    baseline_value = Column(String(120), default="")
+    target_value = Column(String(120), default="")
+    storage_level = Column(String(40), default="Bảng Chắt")
+    source_ref = Column(String(120), default="")
+
+
+class MePeriodicRecord(Base):
+    """Great-grandchild table (Bang Chat): periodic M&E measurements over time."""
+    __tablename__ = "me_periodic_records"
+
+    id = Column(Integer, primary_key=True, index=True)
+    chat_id = Column(String(30), unique=True, nullable=False, index=True)
+    household_id = Column(Integer, ForeignKey("households.id"), nullable=True, index=True)
+    cha_id = Column(String(30), default="", index=True)
+    con_id = Column(String(40), default="", index=True)
+    indicator_code = Column(String(20), ForeignKey("me_indicators.code"), nullable=False, index=True)
+    period_code = Column(String(40), nullable=False)
+    collected_date = Column(String(20), default="")
+    value_num = Column(Float, nullable=True)
+    value_text = Column(Text, default="")
+    unit = Column(String(60), default="")
+    note = Column(Text, default="")
+    created_by = Column(Integer, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class CoordinationMember(Base):
+    """Project Coordination Board (MCNV, Commune PC, DoFA / So Ngoai vu) + permission delegates."""
+    __tablename__ = "coordination_board"
+
+    id = Column(Integer, primary_key=True, index=True)
+    full_name = Column(String(120), nullable=False)
+    organization = Column(String(120), nullable=False)  # MCNV, UBND xã Hướng Lập, Sở Ngoại vụ tỉnh QT...
+    role_title = Column(String(120), default="")
+    phone = Column(String(30), default="")
+    email = Column(String(120), default="")
+    cccd = Column(String(30), default="")
+    bank_account = Column(String(50), default="")
+    bank_name = Column(String(60), default="")
+    can_assign_permissions = Column(Boolean, default=False)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    is_active = Column(Boolean, default=True)
+    notes = Column(Text, default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class ProjectActivity(Base):
+    """Project activities & workplan builder (time, location, staff, indicators, budget)."""
+    __tablename__ = "project_activities"
+
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(30), unique=True, nullable=False, index=True)
+    title_vi = Column(String(220), nullable=False)
+    title_en = Column(String(220), default="")
+    target_group_code = Column(String(10), default="ALL", index=True)  # THT, HO, NT, MN, TYT, ALL
+    commune_code = Column(String(10), default="ALL")  # HP, HL, ALL
+    village_code = Column(String(20), default="")
+    location_detail = Column(String(200), default="")
+    start_date = Column(String(20), default="")
+    end_date = Column(String(20), default="")
+    participants = Column(Text, default="")
+    indicator_codes = Column(Text, default="")  # comma-separated CS-xxx
+    budget_source = Column(String(60), default="MCNV")
+    budget_planned = Column(Integer, default=0)
+    budget_actual = Column(Integer, default=0)
+    status = Column(String(30), default="planned")  # planned, in_progress, completed
+    notes = Column(Text, default="")
+    created_by = Column(Integer, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow)
+
+
+class BudgetItem(Base):
+    """Project budget ledger linked to activities and target groups."""
+    __tablename__ = "budget_items"
+
+    id = Column(Integer, primary_key=True, index=True)
+    activity_id = Column(Integer, ForeignKey("project_activities.id"), nullable=True, index=True)
+    target_group_code = Column(String(10), default="ALL", index=True)
+    dot_ho_tro = Column(String(60), default="")
+    category = Column(String(140), nullable=False)
+    source = Column(String(60), default="MCNV")  # MCNV, Đối ứng, Khác
+    planned_vnd = Column(Integer, default=0)
+    disbursed_vnd = Column(Integer, default=0)
+    notes = Column(Text, default="")
     created_at = Column(DateTime, default=datetime.utcnow)

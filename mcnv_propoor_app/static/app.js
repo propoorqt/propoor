@@ -117,6 +117,15 @@ const NAV = [
   },
   { g: "nav_g_reports", ico: "📥", items: [{ id: "reports", k: "nav_reports", ico: "📥", need: ["view", "view_summary"] }] },
   {
+    g: "nav_g_propoor", ico: "🧩", items: [
+      { id: "propoor_indicators", k: "nav_propoor_indicators", ico: "📊", need: ["view", "view_summary"] },
+      { id: "propoor_plan", k: "nav_propoor_plan", ico: "🗓️", need: ["view", "view_summary"] },
+      { id: "propoor_budget", k: "nav_propoor_budget", ico: "💰", need: ["view", "view_summary"] },
+      { id: "propoor_coord", k: "nav_propoor_coord", ico: "👥", need: ["view", "view_summary"] },
+      { id: "propoor_leaders", k: "nav_propoor_leaders", ico: "🏡", need: ["view", "view_summary"] }
+    ]
+  },
+  {
     g: "nav_g_admin", ico: "🔐", items: [
       { id: "users", k: "nav_users", ico: "🔐", need: ["manage_users"] },
       { id: "audit", k: "nav_audit", ico: "🧾", need: ["manage_users"] },
@@ -240,6 +249,11 @@ async function renderView(id) {
   else if (id === "quality") await renderQuality();
   else if (id === "offline") await Offline.render();
   else if (id === "safety") await renderSafety();
+  else if (id === "propoor_indicators") await renderPropoorIndicators();
+  else if (id === "propoor_plan") await renderPropoorPlan();
+  else if (id === "propoor_budget") await renderPropoorBudget();
+  else if (id === "propoor_coord") await renderPropoorCoord();
+  else if (id === "propoor_leaders") await renderPropoorLeaders();
 }
 
 // ---------------------------------------------------------------- i18n + selects
@@ -337,6 +351,7 @@ function changeLang(lang) {
   applyI18n();
   buildSelects();
   renderNav();
+  if (typeof renderBlocksBar === "function") renderBlocksBar();
   if (S.view) renderView(S.view).catch(() => { });
   if (S.profileId && $("prof-panel").classList.contains("on")) openProfile(S.profileId);
 }
@@ -930,7 +945,8 @@ function hlCommuneChanged() { fillSelect("hl-village", villageOpts(val("hl-commu
 function exportFiltered() { downloadXlsx(S.hh.filter(h => matchHH(h, hlFilters())).map(h => h.id)); }
 
 function renderHouseholds() {
-  const rows = S.hh.filter(h => matchHH(h, hlFilters()));
+  const activeBlk = (typeof PP !== "undefined" && PP.activeBlock && PP.activeBlock !== "ALL") ? PP.activeBlock : val("f-block");
+  const rows = S.hh.filter(h => (!activeBlk || (h.target_group_code || "HO") === activeBlk) && matchHH(h, hlFilters()));
   $("hl-count").textContent = `${rows.length} / ${S.hh.length}`;
   $("hl-body").innerHTML = rows.length ? rows.map(h => `<tr class="clickable" onclick="openProfile(${h.id})">
     <td><b>${esc(h.smart_id)}</b></td><td class="ctr">${modelChip(h.model_type)}</td><td>${esc(nm(h, "village"))}</td>
@@ -1344,7 +1360,8 @@ async function submitHhForm(e) {
     support_amount_vnd: +val("f-amount"), verified: chk("f-verified"),
     counterpart_description: val("f-counterpart-desc").trim(), disbursement_status: val("f-disb"),
     key_person_name: val("f-key-name").trim(), key_person_phone: val("f-key-phone").trim(),
-    current_stage: val("f-stage"), household_status: val("f-hhstatus")
+    current_stage: val("f-stage"), household_status: val("f-hhstatus"),
+    target_group_code: (typeof PP !== "undefined" && PP.activeBlock && PP.activeBlock !== "ALL") ? PP.activeBlock : "HO"
   };
   let initialSupport = null;
   if (!S.editId) {
@@ -1558,6 +1575,7 @@ async function boot() {
   applyI18n();
   buildSelects();
   renderNav();
+  if (typeof loadBlocksBar === "function") loadBlocksBar();
   const want = location.hash.replace("#", "");
   await go(allowedViews().includes(want) ? want : "dashboard");
   if (Offline.ready()) Offline.sync();

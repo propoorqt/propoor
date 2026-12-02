@@ -41,6 +41,8 @@ from security import hash_password, verify_password, LoginThrottle
 from geo import validate_geometry, line_length_m, ring_area_m2
 import media as media_store
 from routes_forms import router as forms_router, list_templates, form_dict, _visible_forms
+from routes_propoor import router as propoor_router
+from propoor_seed import seed_propoor_normalized
 
 def ensure_review_permission(db: Session):
     """Roles created before form review existed gain the "approve" permission."""
@@ -60,13 +62,14 @@ with SessionLocal() as _db:
     fix_legacy_model_groups(_db)
     import_field_households(_db)
     ensure_review_permission(_db)
+    seed_propoor_normalized(_db)
 safety.start_daily_backups(engine, media_store.UPLOAD_DIR)
 
 _API_DOCS = os.getenv("MCNV_API_DOCS") == "1"
 app = FastAPI(
-    title="MCNV PRO-POOR M&E System",
-    description="Bilingual (VI/EN) Livelihood M&E & GIS Web Application for MCNV PRO-POOR Project",
-    version="1.2.0",
+    title="Pro Poor Project",
+    description="Bilingual (VI/EN) Web Application for Pro Poor Project",
+    version="2.0.0",
     docs_url="/docs" if _API_DOCS else None, redoc_url=None,
     openapi_url="/openapi.json" if _API_DOCS else None,
 )
@@ -75,6 +78,7 @@ STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 os.makedirs(STATIC_DIR, exist_ok=True)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.include_router(forms_router)
+app.include_router(propoor_router)
 
 LOGIN_THROTTLE = LoginThrottle(max_attempts=5, window_seconds=600, lockout_seconds=600)
 
@@ -177,6 +181,7 @@ class PasswordCheck(BaseModel):
 
 class HouseholdCreate(BaseModel):
     model_type: Group  # livelihood model group, e.g. "Nuôi lợn" (see field_data.MODEL_GROUPS)
+    target_group_code: str = "HO"
     village_code: str
     head_name: Name
     beneficiary_woman_name: Name
@@ -410,6 +415,8 @@ def household_dict(h: Household) -> dict:
         "id": h.id,
         "version": h.version,
         "smart_id": h.smart_id,
+        "target_group_code": h.target_group_code or "HO",
+        "cha_id": h.cha_id or h.smart_id,
         "model_type": h.model_type,
         "archived_at": fmt_local(h.archived_at),
         "archive_reason": h.archive_reason or "",
@@ -624,13 +631,17 @@ def list_households(
     current_stage: Optional[str] = None,
     household_status: Optional[str] = None,
     funding_source: Optional[str] = None,
+    target_group_code: Optional[str] = None,
     archived: bool = False,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     require(user, "delete" if archived else "view")
-    return [household_dict(h) for h in scoped_households(
-        user, db, search, commune, model_type, current_stage, household_status, funding_source, archived)]
+    rows = scoped_households(
+        user, db, search, commune, model_type, current_stage, household_status, funding_source, archived)
+    if target_group_code and target_group_code != "ALL":
+        rows = [h for h in rows if (h.target_group_code or "HO") == target_group_code]
+    return [household_dict(h) for h in rows]
 
 
 def round_dict(r: MonitoringRound, monitor_names: dict) -> dict:
@@ -725,6 +736,7 @@ def _insert_household(db: Session, user: User, req: HouseholdCreate, village: Vi
     smart_id = _next_smart_id(db, village)
     hh = Household(
         smart_id=smart_id,
+        target_group_code=(req.target_group_code or "HO").upper(),
         model_type=req.model_type,
         village_id=village.id,
         head_name=req.head_name.strip(),
