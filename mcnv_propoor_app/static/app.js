@@ -104,7 +104,10 @@ async function once(form, task) {
 
 // ---------------------------------------------------------------- navigation
 const NAV = [
-  { g: "nav_g_overview", ico: "📊", items: [{ id: "dashboard", k: "nav_dashboard", ico: "📊", need: ["view", "view_summary"] }] },
+  { g: "nav_g_overview", ico: "📊", items: [
+    { id: "portal", k: "blk_all", ico: "🏠", need: ["view", "view_summary"] },
+    { id: "dashboard", k: "nav_dashboard", ico: "📊", need: ["view", "view_summary"] }
+  ] },
   {
     g: "nav_g_field", ico: "🗺️", items: [
       { id: "map", k: "nav_map", ico: "🗺️", need: ["view"] },
@@ -193,7 +196,14 @@ function renderMobileNav() {
   }).join("");
 }
 
-function toggleNav() { closeRibbonDropdown(); $("mobile-nav").classList.toggle("on"); }
+function toggleNav() {
+  closeRibbonDropdown();
+  if (document.body.classList.contains("in-workspace")) {
+    document.body.classList.toggle("sb-open");
+  } else {
+    $("mobile-nav").classList.toggle("on");
+  }
+}
 
 // ---------------------------------------------------------------- universal search
 function closeSearch() { $("search-results").classList.remove("on"); }
@@ -228,8 +238,12 @@ async function go(id) {
   history.replaceState(null, "", "#" + id);
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.id === "v-" + id));
   document.body.classList.toggle("map-full", id === "map");
+  document.body.classList.toggle("in-portal", id === "portal");
+  document.body.classList.toggle("in-workspace", id !== "portal");
+  document.body.classList.remove("sb-open");
   $("mobile-nav").classList.remove("on");
   renderNav();
+  if (typeof renderSidebar === "function") renderSidebar();
   try { await renderView(id); } catch (e) { if (e.message !== "401") toast(e.message, true); }
   // colleagues edit the same records: refresh stale lists after showing what we already have
   if (["households", "me", "map"].includes(id) && Date.now() - S.loadedAt > STALE_MS) {
@@ -238,7 +252,8 @@ async function go(id) {
 }
 
 async function renderView(id) {
-  if (id === "dashboard") await loadDash();
+  if (id === "portal") { if (typeof renderPortal === "function") renderPortal(); }
+  else if (id === "dashboard") await loadDash();
   else if (id === "map") { initMap(); renderMap(); setTimeout(() => M.map.invalidateSize(), 120); }
   else if (id === "households") renderHouseholds();
   else if (id === "me") await renderMe();
@@ -1575,9 +1590,9 @@ async function boot() {
   applyI18n();
   buildSelects();
   renderNav();
-  if (typeof loadBlocksBar === "function") loadBlocksBar();
+  if (typeof loadBlocksBar === "function") await loadBlocksBar();
   const want = location.hash.replace("#", "");
-  await go(allowedViews().includes(want) ? want : "dashboard");
+  await go(allowedViews().includes(want) ? want : "portal");
   if (Offline.ready()) Offline.sync();
 }
 // after every script on the page has loaded

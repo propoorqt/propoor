@@ -24,44 +24,106 @@ async function loadBlocksBar() {
   } catch (e) {
     PP.blocks = [];
   }
-  renderBlocksBar();
+  renderPortal();
+  renderSidebar();
 }
 
 function renderBlocksBar() {
-  const host = $("propoor-blocks-bar");
+  renderPortal();
+  renderSidebar();
+}
+
+function renderPortal() {
+  const host = $("v-portal");
   if (!host) return;
   const vi = ppIsVi();
   const cards = PP.blocks.map(b => {
-    const active = PP.activeBlock === b.code ? " active" : "";
     const title = vi ? b.name_vi : b.name_en;
+    const desc = vi ? b.description_vi : b.description_en;
+    const unit = vi ? b.unit_vi : b.unit_en;
     return `
-      <button class="pp-block-card${active}" onclick="selectPropoorBlock('${esc(b.code)}')" title="${esc(vi ? b.description_vi : b.description_en)}">
-        <img src="${esc(b.image_url)}" alt="${esc(b.code)}" class="pp-block-img" loading="lazy">
-        <div class="pp-block-meta">
-          <div class="pp-block-name" style="white-space:normal;line-height:1.25;">${esc(title)}</div>
+      <div class="pp-portal-card">
+        <div class="pp-portal-cover">
+          <img src="${esc(b.image_url)}" alt="${esc(b.code)}" loading="lazy">
+          <span class="pp-portal-badge">${esc(b.code)}</span>
         </div>
-      </button>`;
+        <div class="pp-portal-body">
+          <div class="pp-portal-title">${esc(title)}</div>
+          <div class="pp-portal-desc">${esc(desc)}</div>
+          <div class="pp-portal-stats">
+            <div><b>${ppFmt(b.entity_count)}</b><span>${esc(unit)}</span></div>
+            <div><b>${ppFmt(Math.round((b.budget_vnd || 0) / 1000000))}M</b><span>${vi ? "VNĐ" : "VND"}</span></div>
+          </div>
+          <button class="pp-portal-btn" onclick="selectPropoorBlock('${esc(b.code)}')">${vi ? "Truy cập" : "Open"} &rsaquo;</button>
+        </div>
+      </div>`;
   }).join("");
 
   const settingsCard = `
-    <button class="pp-block-card pp-block-settings" onclick="openMobileSettings()">
-      <div class="pp-settings-ico">⚙️</div>
-      <div class="pp-block-meta">
-        <div class="pp-block-name">${esc(t("blk_settings"))}</div>
+    <div class="pp-portal-card pp-portal-settings">
+      <div class="pp-portal-cover" style="display:flex;align-items:center;justify-content:center;background:#E2E8F0;font-size:42px;">⚙️</div>
+      <div class="pp-portal-body">
+        <div class="pp-portal-title">${esc(t("blk_settings"))}</div>
+        <div class="pp-portal-desc">${vi ? "Tài khoản, mật khẩu & phân quyền" : "Account, password & permissions"}</div>
+        <button class="pp-portal-btn" style="background:#334155;" onclick="openMobileSettings()">${esc(t("blk_settings"))} &rsaquo;</button>
       </div>
-    </button>`;
+    </div>`;
 
   host.innerHTML = `
-    <div class="pp-blocks-head" style="justify-content:center;">
-      <div class="pp-quick-links">
-        <button class="btn ghost sm" onclick="go('propoor_indicators')">📊 ${esc(t("blk_consolidated_btn"))}</button>
-        <button class="btn ghost sm" onclick="go('propoor_plan')">🗓️ ${esc(t("nav_propoor_plan"))}</button>
-        <button class="btn ghost sm" onclick="go('propoor_budget')">💰 ${esc(t("nav_propoor_budget"))}</button>
-        <button class="btn ghost sm" onclick="go('propoor_coord')">👥 ${esc(t("nav_propoor_coord"))}</button>
-        <button class="btn ghost sm" onclick="go('propoor_leaders')">🏡 ${esc(t("nav_propoor_leaders"))}</button>
+    <div class="pp-portal-bg">
+      <div class="pp-portal-hero">
+        <h1>${esc(t("brand_title"))}</h1>
+        <div class="pp-full-name">${esc(t("project_full_name"))}</div>
+      </div>
+      <div class="pp-portal-grid">${cards}${settingsCard}</div>
+      <div class="pp-portal-actions">
+        <button class="btn" onclick="openProjectWide('propoor_indicators')">📊 ${esc(t("blk_consolidated_btn"))}</button>
+        <button class="btn" onclick="openProjectWide('propoor_plan')">🗓️ ${esc(t("nav_propoor_plan"))}</button>
+        <button class="btn" onclick="openProjectWide('propoor_budget')">💰 ${esc(t("nav_propoor_budget"))}</button>
+        <button class="btn" onclick="openProjectWide('propoor_coord')">👥 ${esc(t("nav_propoor_coord"))}</button>
+        <button class="btn" onclick="openProjectWide('propoor_leaders')">🏡 ${esc(t("nav_propoor_leaders"))}</button>
       </div>
     </div>
-    <div class="pp-blocks-grid">${cards}${settingsCard}</div>
+  `;
+}
+
+function renderSidebar() {
+  const sb = $("pp-sidebar");
+  if (!sb) return;
+  const vi = ppIsVi();
+  const blk = PP.blocks.find(b => b.code === PP.activeBlock);
+  const blkLabel = blk ? `${blk.code} — ${vi ? blk.name_vi : blk.name_en}` : t("blk_all");
+  const item = (id, ico, label) =>
+    `<button class="pp-sb-item${S.view === id ? " active" : ""}" onclick="go('${id}')"><span>${ico}</span><span>${esc(label)}</span></button>`;
+
+  sb.innerHTML = `
+    <div class="pp-sb-head">
+      <div class="sb-title">${esc(t("brand_title"))}</div>
+      <div class="sb-sub">${esc(blkLabel)}</div>
+    </div>
+    <div class="pp-sb-nav">
+      <div class="pp-sb-sec">${vi ? "CHÍNH" : "MAIN"}</div>
+      ${item("dashboard", "📊", t("nav_dashboard"))}
+      ${item("propoor_leaders", "🏡", t("nav_propoor_leaders"))}
+      ${can("view") ? item("map", "🗺️", t("nav_map")) : ""}
+
+      <div class="pp-sb-sec">${vi ? "QUẢN LÝ KHỐI" : "BLOCK MANAGEMENT"}</div>
+      ${can("view") ? item("households", "👨‍👩‍👧", vi ? "Nhân sự / Đối tượng khối" : "Block Members / Farmers") : ""}
+      ${can("view") ? item("forms", "📝", t("nav_forms")) : ""}
+      ${item("propoor_indicators", "📈", t("nav_propoor_indicators"))}
+      ${can("view") ? item("me", "📋", t("nav_me")) : ""}
+      ${can("view") ? item("quality", "🔎", t("nav_quality")) : ""}
+
+      <div class="pp-sb-sec">${vi ? "DỰ ÁN CHUNG" : "PROJECT-WIDE"}</div>
+      ${item("propoor_plan", "🗓️", t("nav_propoor_plan"))}
+      ${item("propoor_budget", "💰", t("nav_propoor_budget"))}
+      ${item("propoor_coord", "👥", t("nav_propoor_coord"))}
+      ${item("reports", "📥", t("nav_reports"))}
+      ${can("manage_users") ? item("users", "🔐", t("nav_users")) : ""}
+    </div>
+    <div class="pp-sb-foot">
+      <button class="pp-sb-switch" onclick="openPortal()">← ${vi ? "Đổi khối (5 Khối)" : "Switch Block (5 Blocks)"}</button>
+    </div>
   `;
 }
 
@@ -69,17 +131,21 @@ function openMobileSettings() {
   if (typeof toggleRibbonDropdown === "function") toggleRibbonDropdown("settings");
 }
 
+async function openPortal() {
+  PP.activeBlock = "ALL";
+  await go("portal");
+}
+
+async function openProjectWide(viewId) {
+  PP.activeBlock = "ALL";
+  await go(viewId);
+}
+
 async function selectPropoorBlock(code) {
   PP.activeBlock = code || "ALL";
-  renderBlocksBar();
   const sel = $("f-block");
   if (sel) sel.value = PP.activeBlock === "ALL" ? "" : PP.activeBlock;
-  if (PP.activeBlock !== "ALL") {
-    await go("households");
-  } else {
-    if (S.view === "households") renderHouseholds();
-    else if (S.view === "dashboard") await loadDash();
-  }
+  await go(PP.activeBlock !== "ALL" ? "households" : "dashboard");
 }
 
 // ------------------------------------------------------------------------------
