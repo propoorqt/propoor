@@ -91,6 +91,7 @@ function renderPortal() {
       <div class="pp-portal-grid">${cards}${settingsCard}</div>
       <div class="pp-portal-actions">
         <button class="btn" onclick="openProjectWide('dashboard')">${esc(t("nav_dashboard"))}</button>
+        ${can("view") ? `<button class="btn" onclick="openMapForBlock('ALL')">${esc(t("nav_map"))}</button>` : ""}
         <button class="btn" onclick="openProjectWide('propoor_indicators')">${esc(t("blk_consolidated_btn"))}</button>
         <button class="btn" onclick="openProjectWide('propoor_plan')">${esc(t("nav_propoor_plan"))}</button>
         <button class="btn" onclick="openProjectWide('propoor_budget')">${esc(t("nav_propoor_budget"))}</button>
@@ -182,6 +183,47 @@ async function selectPropoorBlock(code) {
   }
 }
 
+async function openBlockView(code, viewId) {
+  PP.activeBlock = code || "ALL";
+  const sel = $("f-block");
+  if (sel) sel.value = PP.activeBlock === "ALL" ? "" : PP.activeBlock;
+  await go(viewId);
+}
+
+async function openMapForBlock(code) {
+  await openBlockView(code, "map");
+}
+
+async function openBlockCommune(code, communeCode) {
+  PP.activeBlock = code || "ALL";
+  await go("households");
+  if ($("f-block")) $("f-block").value = PP.activeBlock === "ALL" ? "" : PP.activeBlock;
+  if ($("hl-commune")) {
+    $("hl-commune").value = communeCode;
+    if (typeof hlCommuneChanged === "function") hlCommuneChanged();
+  }
+  renderHouseholds();
+}
+
+function openProfileByChaId(chaId) {
+  const h = S.hh.find(x => x.cha_id === chaId || x.smart_id === chaId);
+  if (h && typeof openProfile === "function") openProfile(h.id);
+}
+
+async function openVillageOnMap(communeCode) {
+  if (!can("view")) return;
+  await go("map");
+  if ($("mf-commune")) {
+    $("mf-commune").value = communeCode;
+    if (typeof mapFilterChanged === "function") mapFilterChanged("commune");
+  }
+}
+
+async function openVillageHouseholds(communeCode) {
+  if (!can("view")) return;
+  await goHouseholds({ "hl-commune": communeCode });
+}
+
 // ------------------------------------------------------------------------------
 // CONSOLIDATED 5-BLOCK REPORT & STANDARDIZED M&E INDICATORS
 // ------------------------------------------------------------------------------
@@ -214,11 +256,11 @@ async function renderPropoorIndicators() {
     </div>
 
     <div class="kpi-grid" style="margin-bottom:14px;">
-      <div class="kpi"><div class="lbl">${vi ? "Tổng đối tượng (Bảng Cha)" : "Total Entities"}</div><div class="val">${ppFmt(tot.entities)}</div></div>
-      <div class="kpi"><div class="lbl">${vi ? "Thôn chuẩn sau sáp nhập" : "Merged Villages"}</div><div class="val">${ppFmt(tot.villages)}</div></div>
-      <div class="kpi"><div class="lbl">${vi ? `Ngân sách MCNV (${cur})` : `MCNV Budget (${cur})`}</div><div class="val">${ppMoney(tot.budget_mcnv_vnd)}</div></div>
-      <div class="kpi"><div class="lbl">${vi ? `Vốn đối ứng (${cur})` : `Counterpart (${cur})`}</div><div class="val">${ppMoney(tot.budget_counterpart_vnd)}</div></div>
-      <div class="kpi"><div class="lbl">${vi ? "Hoạt động / Chỉ số" : "Activities / Indicators"}</div><div class="val">${tot.activities || 0} / ${tot.indicators || 0}</div></div>
+      <div class="kpi clickable" onclick="openProjectWide('${can("view") ? "households" : "propoor_indicators"}')"><div class="lbl">${vi ? "Tổng đối tượng (Bảng Cha)" : "Total Entities"}</div><div class="val">${ppFmt(tot.entities)}</div></div>
+      <div class="kpi clickable" onclick="go('propoor_leaders')"><div class="lbl">${vi ? "Thôn chuẩn sau sáp nhập" : "Merged Villages"}</div><div class="val">${ppFmt(tot.villages)}</div></div>
+      <div class="kpi clickable" onclick="go('propoor_budget')"><div class="lbl">${vi ? `Ngân sách MCNV (${cur})` : `MCNV Budget (${cur})`}</div><div class="val">${ppMoney(tot.budget_mcnv_vnd)}</div></div>
+      <div class="kpi clickable" onclick="go('propoor_budget')"><div class="lbl">${vi ? `Vốn đối ứng (${cur})` : `Counterpart (${cur})`}</div><div class="val">${ppMoney(tot.budget_counterpart_vnd)}</div></div>
+      <div class="kpi clickable" onclick="go('propoor_plan')"><div class="lbl">${vi ? "Hoạt động / Chỉ số" : "Activities / Indicators"}</div><div class="val">${tot.activities || 0} / ${tot.indicators || 0}</div></div>
     </div>
 
     <div class="card" style="margin-bottom:14px;">
@@ -235,13 +277,16 @@ async function renderPropoorIndicators() {
         </tr></thead>
         <tbody>
           ${(rep.blocks || []).map(b => `<tr${blkFilter === b.code ? ' style="background:#F0FDF4;font-weight:700;"' : ""}>
-            <td><b>${esc(b.code)}</b></td>
+            <td><b class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="selectPropoorBlock('${esc(b.code)}')">${esc(b.code)}</b></td>
             <td>${esc(vi ? b.name_vi : b.name_en)}</td>
-            <td style="text-align:right"><b>${ppFmt(b.total_entities)}</b></td>
-            <td style="text-align:right">${ppFmt(b.hp_count)}</td>
-            <td style="text-align:right">${ppFmt(b.hl_count)}</td>
-            <td style="text-align:right">${ppMoney(b.mcnv_vnd)}</td>
-            <td><button class="btn ghost sm" onclick="selectPropoorBlock('${esc(b.code)}')">${vi ? "Mở khối" : "Open Block"}</button></td>
+            <td style="text-align:right" class="clickable" onclick="selectPropoorBlock('${esc(b.code)}')"><b>${ppFmt(b.total_entities)}</b></td>
+            <td style="text-align:right" class="clickable" onclick="openBlockCommune('${esc(b.code)}','HP')">${ppFmt(b.hp_count)}</td>
+            <td style="text-align:right" class="clickable" onclick="openBlockCommune('${esc(b.code)}','HL')">${ppFmt(b.hl_count)}</td>
+            <td style="text-align:right" class="clickable" onclick="openBlockView('${esc(b.code)}','propoor_budget')">${ppMoney(b.mcnv_vnd)}</td>
+            <td style="white-space:nowrap;">
+              <button class="btn ghost sm" onclick="selectPropoorBlock('${esc(b.code)}')">${vi ? "Danh sách" : "List"}</button>
+              ${can("view") ? `<button class="btn ghost sm" onclick="openMapForBlock('${esc(b.code)}')">${vi ? "Bản đồ" : "Map"}</button>` : ""}
+            </td>
           </tr>`).join("")}
         </tbody>
       </table></div>
@@ -278,8 +323,8 @@ async function renderPropoorIndicators() {
         <tbody>
           ${visPeriodic.map(p => `<tr>
             <td><b>${esc(p.chat_id)}</b></td>
-            <td>${esc(p.cha_id)}</td>
-            <td><b>${esc(p.indicator_code)}</b></td>
+            <td>${p.cha_id && can("view") ? `<b class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="openProfileByChaId('${esc(p.cha_id)}')">${esc(p.cha_id)}</b>` : esc(p.cha_id)}</td>
+            <td><b class="clickable" style="color:#1B5E20;" onclick="go('propoor_plan')">${esc(p.indicator_code)}</b></td>
             <td>${esc(p.period_code)}</td>
             <td>${esc(p.collected_date)}</td>
             <td>${p.value_num !== null && p.value_num !== undefined ? ppFmt(p.value_num) : ""} ${esc(p.unit)} ${p.value_text ? `(${esc(p.value_text)})` : ""}</td>
@@ -425,12 +470,12 @@ async function renderPropoorPlan() {
           ${visActs.map(a => `<tr>
             <td><b>${esc(a.code)}</b></td>
             <td><b>${esc(vi ? a.title_vi : (a.title_en || a.title_vi))}</b><div class="muted" style="font-size:12px">${esc(a.notes)}</div></td>
-            <td><span class="badge">${esc(a.target_group_code)}</span></td>
+            <td><span class="badge clickable" onclick="selectPropoorBlock('${esc(a.target_group_code)}')">${esc(a.target_group_code)}</span></td>
             <td>${esc(a.start_date)} → ${esc(a.end_date)}</td>
             <td>${esc(a.commune_code)} ${a.village_code ? `(${esc(a.village_code)})` : ""}<div class="muted" style="font-size:12px">${esc(a.location_detail)}</div></td>
             <td>${esc(a.participants)}</td>
-            <td><code>${esc(a.indicator_codes)}</code></td>
-            <td style="text-align:right"><b>${ppMoney(a.budget_planned)}</b><div class="muted" style="font-size:11px">${esc(a.budget_source)}</div></td>
+            <td><code class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="openBlockView('${esc(a.target_group_code)}','propoor_indicators')">${esc(a.indicator_codes)}</code></td>
+            <td style="text-align:right" class="clickable" onclick="openBlockView('${esc(a.target_group_code)}','propoor_budget')"><b>${ppMoney(a.budget_planned)}</b><div class="muted" style="font-size:11px">${esc(a.budget_source)}</div></td>
             <td><span class="badge ${a.status === "completed" ? "ok" : a.status === "in_progress" ? "warn" : ""}">${esc(a.status)}</span></td>
             ${can("edit") ? `<td>
               <button class="btn ghost sm" onclick="openActivityForm(${a.id})">✏️</button>
@@ -550,8 +595,8 @@ async function renderPropoorBudget() {
       </tr></thead>
       <tbody>
         ${items.map(b => `<tr>
-          <td><b>${esc(b.dot_ho_tro)}</b></td>
-          <td><span class="badge">${esc(b.target_group_code)}</span></td>
+          <td><b class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="openBlockView('${esc(b.target_group_code)}','propoor_plan')">${esc(b.dot_ho_tro)}</b></td>
+          <td><span class="badge clickable" onclick="selectPropoorBlock('${esc(b.target_group_code)}')">${esc(b.target_group_code)}</span></td>
           <td>${esc(b.category)}</td>
           <td>${esc(b.source)}</td>
           <td style="text-align:right">${ppMoney(b.planned_vnd)}</td>
@@ -749,14 +794,15 @@ async function renderPropoorLeaders() {
             <b>${vi ? "Địa chỉ" : "Address"}:</b> ${esc(v.leader_address)}<br>
             <b>${vi ? "Quy mô" : "Households"}:</b> ${ppFmt(v.total_households)} ${vi ? "hộ" : "HH"} (${ppFmt(v.poor_households)} ${vi ? "hộ nghèo" : "poor"})
           </div>
-          ${can("edit") ? `
-            <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;">
-              <button class="btn ghost sm" onclick="openLeaderForm(${v.id})">✏️ ${vi ? "Sửa thông tin" : "Edit"}</button>
+          <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;">
+            ${can("view") ? `<button class="btn ghost sm" onclick="openVillageHouseholds('${esc(v.commune_code)}')">${vi ? "Đối tượng" : "Entities"}</button>` : ""}
+            ${can("view") ? `<button class="btn ghost sm" onclick="openVillageOnMap('${esc(v.commune_code)}')">${vi ? "Bản đồ" : "Map"}</button>` : ""}
+            ${can("edit") ? `<button class="btn ghost sm" onclick="openLeaderForm(${v.id})">${vi ? "Sửa" : "Edit"}</button>
               <label class="btn ghost sm" style="cursor:pointer;">
-                📷 ${vi ? "Cập nhật ảnh" : "Upload Photo"}
+                ${vi ? "Cập nhật ảnh" : "Upload Photo"}
                 <input type="file" accept="image/*" style="display:none" onchange="uploadLeaderPhoto(${v.id}, this)">
-              </label>
-            </div>` : ""}
+              </label>` : ""}
+          </div>
         </div>
       `).join("")}
     </div>

@@ -489,7 +489,11 @@ async function loadDash() {
   drawChart("model", "ch-model", {
     type: "doughnut",
     data: { labels: mdGroups.map(tv), datasets: [{ data: mdGroups.map(g => md[g]), backgroundColor: mdGroups.map(groupColor) }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } } }
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      onClick: (_, els) => { if (els.length && can("view")) goHouseholds({ "hl-model": mdGroups[els[0].index] }); },
+      plugins: { legend: { position: "bottom" } }
+    }
   });
   drawChart("village", "ch-village", {
     type: "bar",
@@ -500,13 +504,23 @@ async function loadDash() {
         { label: t("chart_monitored"), data: c.village_stats.map(v => v.monitored), backgroundColor: "#86EFAC" }
       ]
     },
-    options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }, plugins: { legend: { position: "bottom" } } }
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      onClick: (_, els) => { if (els.length && can("view")) goHouseholds({ "hl-village": c.village_stats[els[0].index].code }); },
+      scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+      plugins: { legend: { position: "bottom" } }
+    }
   });
   const sd = c.status_distribution;
+  const sdKeys = Object.keys(sd);
   drawChart("status", "ch-status", {
     type: "doughnut",
-    data: { labels: Object.keys(sd).map(tv), datasets: [{ data: Object.values(sd), backgroundColor: ["#1B5E20", "#86EFAC", "#F59E0B", "#94A3B8"] }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } } }
+    data: { labels: sdKeys.map(tv), datasets: [{ data: Object.values(sd), backgroundColor: ["#1B5E20", "#86EFAC", "#F59E0B", "#94A3B8"] }] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      onClick: (_, els) => { if (els.length && can("view")) goHouseholds({ "hl-status": sdKeys[els[0].index] }); },
+      plugins: { legend: { position: "bottom" } }
+    }
   });
 
   $("attention-card").style.display = can("view") ? "" : "none";
@@ -642,6 +656,9 @@ function popupHtml(h) {
 
 function renderMap() {
   if (!M.map) return;
+  if ($("mf-block") && typeof PP !== "undefined") {
+    $("mf-block").value = PP.activeBlock === "ALL" ? "" : PP.activeBlock;
+  }
   distinctGroupsInData().forEach(g => { if (!(g in S.layerVisible)) S.layerVisible[g] = true; });
   const f = mapFilters();
   const base = S.hh.filter(h => matchHH(h, { ...f, models: null }) && radiusOk(h));
