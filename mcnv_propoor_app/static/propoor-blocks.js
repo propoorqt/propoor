@@ -42,7 +42,7 @@ function renderPortal() {
     const desc = vi ? b.description_vi : b.description_en;
     const unit = vi ? b.unit_vi : b.unit_en;
     return `
-      <div class="pp-portal-card">
+      <div class="pp-portal-card" role="button" tabindex="0" onclick="selectPropoorBlock('${esc(b.code)}')" onkeydown="if(event.key==='Enter')selectPropoorBlock('${esc(b.code)}')">
         <div class="pp-portal-cover">
           <img src="${esc(b.image_url)}" alt="${esc(b.code)}" loading="lazy">
           <span class="pp-portal-badge">${esc(b.code)}</span>
@@ -54,18 +54,16 @@ function renderPortal() {
             <div><b>${ppFmt(b.entity_count)}</b><span>${esc(unit)}</span></div>
             <div><b>${ppFmt(Math.round((b.budget_vnd || 0) / 1000000))}M</b><span>${vi ? "VNĐ" : "VND"}</span></div>
           </div>
-          <button class="pp-portal-btn" onclick="selectPropoorBlock('${esc(b.code)}')">${vi ? "Truy cập" : "Open"} &rsaquo;</button>
         </div>
       </div>`;
   }).join("");
 
   const settingsCard = `
-    <div class="pp-portal-card pp-portal-settings">
+    <div class="pp-portal-card pp-portal-settings" role="button" tabindex="0" onclick="openMobileSettings()">
       <div class="pp-portal-cover" style="display:flex;align-items:center;justify-content:center;background:#E2E8F0;font-size:42px;">⚙️</div>
       <div class="pp-portal-body">
         <div class="pp-portal-title">${esc(t("blk_settings"))}</div>
         <div class="pp-portal-desc">${vi ? "Tài khoản, mật khẩu & phân quyền" : "Account, password & permissions"}</div>
-        <button class="pp-portal-btn" style="background:#334155;" onclick="openMobileSettings()">${esc(t("blk_settings"))} &rsaquo;</button>
       </div>
     </div>`;
 

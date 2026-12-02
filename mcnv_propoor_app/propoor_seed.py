@@ -44,7 +44,7 @@ TARGET_GROUPS_DATA = [
     ("MN", 4, "Trường Mầm non", "Kindergartens",
      "Trường/điểm trường mầm non bán trú (bữa ăn dinh dưỡng 3-5 tuổi & vườn rau trường học)",
      "Boarding kindergartens (nutritious meals for 3-5 yr children & school gardens)",
-     "Trường / Điểm trường", "School", "/static/images/groups/mn.svg"),
+     "Trường / Điểm trường", "School", "/static/images/groups/mn.jpg"),
     ("TYT", 5, "Trạm Y tế", "Health Stations",
      "Trạm y tế xã (khám, bổ sung vi chất bà mẹ/trẻ em & tư vấn truyền thông dinh dưỡng)",
      "Commune health stations (maternal/child checkups, micronutrients & nutrition counseling)",
