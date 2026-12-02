@@ -1963,30 +1963,71 @@
       .pp-portal-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
     @media (max-width: 768px) {
-      .topbar { min-height: 52px !important; padding: 6px 10px !important; gap: 6px; }
-      .brand { min-width: 0 !important; gap: 6px !important; }
-      .brand img { height: 28px !important; padding: 2px 6px !important; }
-      .pp-dofa-badge { min-height: 28px !important; padding: 2px 7px !important; }
-      .pp-dofa-badge span { font-size: 10px !important; line-height: 1.15 !important; }
-      .brand-center { padding: 0 4px !important; }
-      .brand-title { font-size: 15px !important; }
+      .topbar { min-height: 48px !important; padding: 5px 10px !important; gap: 6px; }
+      .brand { min-width: 0 !important; gap: 5px !important; flex-shrink: 0; }
+      .brand img { height: 26px !important; padding: 2px 5px !important; }
+      .pp-dofa-badge { min-height: 26px !important; padding: 2px 6px !important; }
+      .pp-dofa-badge span { font-size: 9.5px !important; line-height: 1.1 !important; }
+      .brand-center { padding: 0 2px !important; text-align: right !important; }
+      .brand-title { font-size: 13.5px !important; white-space: nowrap; }
       .pp-full-title-top, .brand-center small, .brand-spacer { display: none !important; }
-      .subbar { padding: 6px 10px !important; gap: 6px !important; }
+      .subbar { padding: 5px 10px !important; gap: 6px !important; }
       .user-badge { display: none !important; }
 
-      .pp-portal-bg { padding: 12px 10px 18px; justify-content: flex-start; }
-      .pp-portal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-      .pp-portal-card { border-radius: 12px; transform: none; box-shadow: 0 6px 16px rgba(15,23,42,0.16); }
-      .pp-portal-cover { height: 84px; }
-      .pp-portal-body { padding: 8px 6px; gap: 0; justify-content: center; }
-      .pp-portal-title { font-size: 12.5px; text-align: center; }
+      body.in-portal .pp-portal-bg {
+        min-height: calc(100vh - 138px);
+        padding: 12px 12px 16px;
+        justify-content: flex-start;
+        background: #DDF0E3;
+      }
+      body.in-portal .pp-portal-bg::before { opacity: 0.22; }
+      .pp-portal-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-auto-rows: 1fr;
+        gap: 10px;
+        align-items: stretch;
+      }
+      .pp-portal-card {
+        border-radius: 16px;
+        transform: none !important;
+        background: #F4FAF6;
+        border: 1px solid #CBE4D4;
+        border-top: 4px solid #1B5E20;
+        box-shadow: 0 5px 14px rgba(15, 23, 42, 0.10);
+        height: 100%;
+      }
+      .pp-portal-card:nth-child(2) { border-top-color: #0F766E; }
+      .pp-portal-card:nth-child(3) { border-top-color: #B45309; }
+      .pp-portal-card:nth-child(4) { border-top-color: #1D4ED8; }
+      .pp-portal-card:nth-child(5) { border-top-color: #BE123C; }
+      .pp-portal-card:nth-child(6) { border-top-color: #1B5E20; }
+      .pp-portal-cover {
+        height: 76px !important;
+        margin: 8px 8px 0;
+        border-radius: 10px;
+      }
+      .pp-portal-body {
+        padding: 8px 8px 10px;
+        gap: 0;
+        min-height: 44px;
+        justify-content: center;
+        align-items: center;
+      }
+      .pp-portal-title {
+        font-size: 12px;
+        font-weight: 800;
+        text-align: center;
+        line-height: 1.25;
+        color: #0F172A;
+      }
       .pp-portal-desc,
       .pp-portal-stats { display: none !important; }
       .pp-portal-settings { display: flex; }
       .pp-portal-actions { display: none; margin-top: 12px; gap: 8px; flex-direction: column; }
       .pp-portal-actions.mob-open { display: flex; }
       .pp-portal-actions .btn { width: 100%; justify-content: center; font-size: 13px; padding: 9px 12px; }
-      .pp-sidebar { position: fixed; left: 0; top: 52px; bottom: 0; z-index: 1300; display: none !important; }
+      body.in-portal .pp-footer { font-size: 11px; padding: 8px 10px 56px; }
+      .pp-sidebar { position: fixed; left: 0; top: 48px; bottom: 0; z-index: 1300; display: none !important; }
       body.in-workspace.sb-open .pp-sidebar { display: flex !important; }
     }
   </style>
