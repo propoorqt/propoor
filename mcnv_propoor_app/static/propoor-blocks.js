@@ -34,14 +34,11 @@ function renderBlocksBar() {
   const cards = PP.blocks.map(b => {
     const active = PP.activeBlock === b.code ? " active" : "";
     const title = vi ? b.name_vi : b.name_en;
-    const unit = vi ? b.unit_vi : b.unit_en;
     return `
       <button class="pp-block-card${active}" onclick="selectPropoorBlock('${esc(b.code)}')" title="${esc(vi ? b.description_vi : b.description_en)}">
         <img src="${esc(b.image_url)}" alt="${esc(b.code)}" class="pp-block-img" loading="lazy">
         <div class="pp-block-meta">
-          <div class="pp-block-code">${esc(b.code)} <span class="pp-block-cnt">${b.entity_count}</span></div>
-          <div class="pp-block-name">${esc(title)}</div>
-          <div class="pp-block-sub">${esc(ppFmt(b.budget_vnd))} ₫ • ${esc(unit)}</div>
+          <div class="pp-block-name" style="white-space:normal;line-height:1.25;">${esc(title)}</div>
         </div>
       </button>`;
   }).join("");
@@ -50,17 +47,12 @@ function renderBlocksBar() {
     <button class="pp-block-card pp-block-settings" onclick="openMobileSettings()">
       <div class="pp-settings-ico">⚙️</div>
       <div class="pp-block-meta">
-        <div class="pp-block-code">SET</div>
         <div class="pp-block-name">${esc(t("blk_settings"))}</div>
-        <div class="pp-block-sub">${vi ? "Tài khoản & Phân quyền" : "Account & Roles"}</div>
       </div>
     </button>`;
 
   host.innerHTML = `
-    <div class="pp-blocks-head">
-      <button class="pp-all-pill${PP.activeBlock === "ALL" ? " active" : ""}" onclick="selectPropoorBlock('ALL')">
-        🌐 ${esc(t("blk_all"))} (${PP.blocks.reduce((a, b) => a + (b.entity_count || 0), 0)})
-      </button>
+    <div class="pp-blocks-head" style="justify-content:center;">
       <div class="pp-quick-links">
         <button class="btn ghost sm" onclick="go('propoor_indicators')">📊 ${esc(t("blk_consolidated_btn"))}</button>
         <button class="btn ghost sm" onclick="go('propoor_plan')">🗓️ ${esc(t("nav_propoor_plan"))}</button>

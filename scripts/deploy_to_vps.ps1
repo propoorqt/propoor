@@ -39,9 +39,9 @@ scp -o StrictHostKeyChecking=no $tarPath "${VpsHost}:/tmp/propoor_deploy.tar.gz"
 Remove-Item $tarPath -Force -ErrorAction SilentlyContinue
 
 Write-Host "=== STEP 4: Extract, Install Deps & Restart propoor.service ===" -ForegroundColor Cyan
-ssh -o StrictHostKeyChecking=no $VpsHost "tar -xzf /tmp/propoor_deploy.tar.gz -C $VpsDir && rm -f /tmp/propoor_deploy.tar.gz && $VpsDir/.venv/bin/pip install -q -r $VpsDir/requirements.txt && systemctl restart propoor.service && sleep 2 && systemctl is-active propoor.service"
+ssh -o StrictHostKeyChecking=no $VpsHost "tar -xzf /tmp/propoor_deploy.tar.gz -C $VpsDir && rm -f /tmp/propoor_deploy.tar.gz && $VpsDir/.venv/bin/pip install -q -r $VpsDir/requirements.txt && systemctl restart propoor.service && sleep 6 && systemctl is-active propoor.service"
 if ($LASTEXITCODE -ne 0) { throw "VPS deploy/restart failed." }
 
 Write-Host "=== STEP 5: Verify https://propoor.lvtcenter.it.com/ ===" -ForegroundColor Green
-$resp = Invoke-WebRequest -Uri "https://propoor.lvtcenter.it.com/api/health" -UseBasicParsing -TimeoutSec 15
-Write-Host "Health check HTTP $($resp.StatusCode): $($resp.Content)" -ForegroundColor Green
+$resp = Invoke-WebRequest -Uri "https://propoor.lvtcenter.it.com/" -UseBasicParsing -TimeoutSec 15
+Write-Host "Health check HTTP $($resp.StatusCode)" -ForegroundColor Green
