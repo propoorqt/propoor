@@ -45,7 +45,6 @@ function renderPortal() {
       <div class="pp-portal-card" role="button" tabindex="0" onclick="selectPropoorBlock('${esc(b.code)}')" onkeydown="if(event.key==='Enter')selectPropoorBlock('${esc(b.code)}')">
         <div class="pp-portal-cover">
           <img src="${esc(b.image_url)}" alt="${esc(b.code)}" loading="lazy">
-          <span class="pp-portal-badge">${esc(b.code)}</span>
         </div>
         <div class="pp-portal-body">
           <div class="pp-portal-title">${esc(title)}</div>
