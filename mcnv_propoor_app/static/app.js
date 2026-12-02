@@ -8,8 +8,8 @@ let me = JSON.parse(localStorage.getItem("mcnv_user") || "{}");
 let PERMS = new Set(me.permissions || []);
 const can = (...p) => p.some(x => PERMS.has(x));
 
-const S = { meta: null, modelGroups: [], layerVisible: {}, hh: [], hhById: {}, gis: [], dash: null, view: null, profileId: null, profileDetail: null, editId: null, roles: [] };
-let coordDirty = false;
+const S = { meta: null, modelGroups: [], layerVisible: {}, hh: [], hhById: {}, gis: [], dash: null, view: null, profileId: null, profileDetail: null, editId: null, roles: [], users: [], editUserId: null, loadedAt: 0, dueTouched: false };
+const STALE_MS = 2 * 60 * 1000;  // lists older than this are refreshed in the background on navigation
 
 // ---------------------------------------------------------------- helpers
 const $ = id => document.getElementById(id);
@@ -18,6 +18,8 @@ const chk = id => $(id) ? $(id).checked : false;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const nm = (o, base) => (getLang() === "vi" ? o[base + "_vi"] : o[base + "_en"]) ?? "";
 const num = n => Number(n || 0).toLocaleString(getLang() === "vi" ? "vi-VN" : "en-US");
+// the device's calendar date; toISOString() alone is UTC and gives "yesterday" before 07:00 in Vietnam
+const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 const fold = s => String(s ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d");
 
 // Livelihood model groups are free text from the field intake sheet (e.g. "Nuôi lợn"), not a
@@ -41,24 +43,48 @@ function toast(msg, isErr) {
   setTimeout(() => el.remove(), isErr ? 5000 : 2600);
 }
 
-async function api(path, opts = {}) {
-  const res = await fetch(path, {
-    method: opts.method || "GET",
-    headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
-  });
-  if (res.status === 401) { logout(); throw new Error("401"); }
-  if (!res.ok) {
-    let d = "";
-    try { d = (await res.json()).detail; } catch (e) { /* ignore */ }
-    if (Array.isArray(d)) d = d.map(x => (x.loc || []).slice(1).join(".") + ": " + x.msg).join("; ");
-    throw new Error(res.status === 403 ? t("err_denied") : (d || t("err_generic")));
-  }
-  return res.json();
+// every write carries an operation id: resending it after a lost connection cannot save twice
+const newOpId = () => (crypto.randomUUID ? crypto.randomUUID() : `op-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 14)}`);
+
+async function send(path, opts = {}) {
+  const headers = { "Authorization": "Bearer " + token };
+  if (opts.opId) headers["X-Operation-Id"] = opts.opId;
+  let body = opts.form;
+  if (opts.body !== undefined) { headers["Content-Type"] = "application/json"; body = JSON.stringify(opts.body); }
+  let res;
+  try { res = await fetch(path, { method: opts.method || "GET", headers, body }); }
+  catch (e) { throw Object.assign(new Error(t("login_network")), { network: true }); }
+  if (res.ok) return res.json();
+  let d = "";
+  try { d = (await res.json()).detail; } catch (e) { /* not JSON */ }
+  const message = res.status === 401 ? "401"
+    : d === "password_change_required" ? t("acc_must_change")
+      : res.status === 403 ? t("err_denied")
+        : Array.isArray(d) ? d.map(x => (x.loc || []).slice(1).join(".") + ": " + x.msg).join("; ")
+          : d && typeof d === "object" ? d.message : (d || t("err_generic"));
+  throw Object.assign(new Error(message), { status: res.status, detail: d });
 }
 
-function logout() {
-  fetch("/api/auth/logout", { method: "POST", headers: { "Authorization": "Bearer " + token } }).catch(() => {});
+async function api(path, opts = {}) {
+  const request = opts.method && opts.method !== "GET" ? { ...opts, opId: opts.opId || newOpId() } : opts;
+  if (Offline.active()) return Offline.handle(path, request);
+  try { return await send(path, request); }
+  catch (e) {
+    if (e.network && Offline.enabled() && !path.startsWith("/api/auth/") && await Offline.promptUnlock()) {
+      Offline.setOffline(true);
+      return Offline.handle(path, request);  // same operation id: safe even if the server did receive it
+    }
+    if (e.status === 401) logout(true);
+    if (e.detail === "password_change_required") openForcedPasswordForm();
+    throw e;
+  }
+}
+
+// signing out removes the readable device copy; unsent entries stay, encrypted, for the next sign-in
+async function logout(expired) {
+  if (!expired && await Offline.pendingCount() && !confirm(t("off_logout_pending"))) return;
+  fetch("/api/auth/logout", { method: "POST", headers: { "Authorization": "Bearer " + token } }).catch(() => { });
+  try { await Offline.clearReadCache(); } catch (e) { /* storage unavailable */ }
   localStorage.removeItem("mcnv_token");
   localStorage.removeItem("mcnv_user");
   location.href = "/login";
@@ -66,20 +92,37 @@ function logout() {
 
 function closeModal(id) { $(id).classList.remove("on"); }
 
+// one request per form at a time: a second tap on a slow connection must not save the record twice
+async function once(form, task) {
+  if (form.dataset.busy) return;
+  const btn = form.querySelector("[type=submit]");
+  form.dataset.busy = "1"; btn.disabled = true;
+  try { await task(); }
+  catch (err) { if (err.message !== "401") toast(err.message, true); }
+  finally { delete form.dataset.busy; btn.disabled = false; }
+}
+
 // ---------------------------------------------------------------- navigation
 const NAV = [
   { g: "nav_g_overview", ico: "📊", items: [{ id: "dashboard", k: "nav_dashboard", ico: "📊", need: ["view", "view_summary"] }] },
-  { g: "nav_g_field", ico: "🗺️", items: [
-    { id: "map", k: "nav_map", ico: "🗺️", need: ["view"] },
-    { id: "households", k: "nav_households", ico: "👨‍👩‍👧", need: ["view"] },
-    { id: "me", k: "nav_me", ico: "📈", need: ["view"] },
-    { id: "offline", k: "nav_offline", ico: "🔄", soon: true, need: ["view"] }
-  ] },
+  {
+    g: "nav_g_field", ico: "🗺️", items: [
+      { id: "map", k: "nav_map", ico: "🗺️", need: ["view"] },
+      { id: "households", k: "nav_households", ico: "👨‍👩‍👧", need: ["view"] },
+      { id: "forms", k: "nav_forms", ico: "📝", need: ["view"] },
+      { id: "me", k: "nav_me", ico: "📈", need: ["view"] },
+      { id: "quality", k: "nav_quality", ico: "🔎", need: ["view"] },
+      { id: "offline", k: "nav_offline", ico: "🔄", need: ["view"] }
+    ]
+  },
   { g: "nav_g_reports", ico: "📥", items: [{ id: "reports", k: "nav_reports", ico: "📥", need: ["view", "view_summary"] }] },
-  { g: "nav_g_admin", ico: "🔐", items: [
-    { id: "users", k: "nav_users", ico: "🔐", need: ["manage_users"] },
-    { id: "audit", k: "nav_audit", ico: "🧾", need: ["manage_users"] }
-  ] }
+  {
+    g: "nav_g_admin", ico: "🔐", items: [
+      { id: "users", k: "nav_users", ico: "🔐", need: ["manage_users"] },
+      { id: "audit", k: "nav_audit", ico: "🧾", need: ["manage_users"] },
+      { id: "safety", k: "nav_safety", ico: "🛡️", need: ["backup"] }
+    ]
+  }
 ];
 const allowedViews = () => NAV.flatMap(g => g.items).filter(i => !i.soon && can(...i.need)).map(i => i.id);
 
@@ -101,8 +144,8 @@ document.addEventListener("click", e => {
 });
 
 function renderNav() {
-  openDropdownKey = null;
-  $("ribbon").innerHTML = NAV.map(g => {
+  closeRibbonDropdown();
+  $("ribbon").innerHTML = NAV.filter(g => g.g !== "nav_g_admin").map(g => {
     const items = g.items.filter(i => can(...i.need));
     if (!items.length) return "";
     const active = items.some(i => i.id === S.view);
@@ -113,12 +156,21 @@ function renderNav() {
     return `<div class="ribbon-tile-wrap">
       <button class="ribbon-tile${active ? " active" : ""}" onclick="toggleRibbonDropdown('${g.g}')"><span class="ico">${g.ico}</span><span class="lbl">${esc(t(g.g))}</span><span class="chev">▾</span></button>
       <div class="ribbon-dropdown" id="rd-${g.g}">${items.map(i => i.soon
-        ? `<button class="ribbon-dropdown-item soon" disabled><span class="ico">${i.ico}</span>${esc(t(i.k))}<span class="soon-tag">${esc(t("nav_soon"))}</span></button>`
-        : `<button class="ribbon-dropdown-item${S.view === i.id ? " active" : ""}" onclick="go('${i.id}')"><span class="ico">${i.ico}</span>${esc(t(i.k))}</button>`
-      ).join("")}</div>
+      ? `<button class="ribbon-dropdown-item soon" disabled><span class="ico">${i.ico}</span>${esc(t(i.k))}<span class="soon-tag">${esc(t("nav_soon"))}</span></button>`
+      : `<button class="ribbon-dropdown-item${S.view === i.id ? " active" : ""}" onclick="go('${i.id}')"><span class="ico">${i.ico}</span>${esc(t(i.k))}</button>`
+    ).join("")}</div>
     </div>`;
   }).join("");
   renderMobileNav();
+  renderSettingsMenu();
+}
+
+function renderSettingsMenu() {
+  const item = (ico, key, onclick, active) => `<button class="ribbon-dropdown-item${active ? " active" : ""}" onclick="${onclick}"><span class="ico">${ico}</span>${esc(t(key))}</button>`;
+  const admin = NAV.find(g => g.g === "nav_g_admin").items.filter(i => can(...i.need));
+  $("rd-settings").innerHTML = item("🔑", "acc_change_pw", "openPasswordForm()") +
+    admin.map(i => item(i.ico, i.k, `go('${i.id}')`, S.view === i.id)).join("") +
+    (can("backup") ? item("💾", "acc_backup", "downloadBackup()") : "");
 }
 
 function renderMobileNav() {
@@ -134,14 +186,46 @@ function renderMobileNav() {
 
 function toggleNav() { closeRibbonDropdown(); $("mobile-nav").classList.toggle("on"); }
 
+// ---------------------------------------------------------------- universal search
+function closeSearch() { $("search-results").classList.remove("on"); }
+
+function onSearchInput() {
+  const q = val("search-box").trim();
+  if (!q) { closeSearch(); return; }
+  const fq = fold(q);
+  const hhResults = S.hh.filter(h =>
+    [h.smart_id, h.head_name, h.beneficiary_woman_name, h.key_person_name, h.key_person_phone]
+      .some(v => v && fold(v).includes(fq))
+  ).slice(0, 6);
+  const navResults = NAV.flatMap(g => g.items)
+    .filter(i => !i.soon && can(...i.need) && fold(t(i.k)).includes(fq))
+    .slice(0, 4);
+  if (!hhResults.length && !navResults.length) { closeSearch(); return; }
+  $("search-results").innerHTML =
+    hhResults.map(h => `<button class="search-result-item" onclick="openProfile(${h.id});closeSearch()">
+      <b>${esc(h.smart_id)}</b> — ${esc(h.head_name)}</button>`).join("") +
+    navResults.map(i => `<button class="search-result-item" onclick="go('${i.id}');closeSearch()">
+      ${esc(t(i.k))}</button>`).join("");
+  $("search-results").classList.add("on");
+}
+
+document.addEventListener("click", e => {
+  if (!e.target.closest(".topbar-search")) closeSearch();
+});
+
 async function go(id) {
   if (!allowedViews().includes(id)) id = allowedViews()[0];
   S.view = id;
   history.replaceState(null, "", "#" + id);
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.id === "v-" + id));
+  document.body.classList.toggle("map-full", id === "map");
   $("mobile-nav").classList.remove("on");
   renderNav();
   try { await renderView(id); } catch (e) { if (e.message !== "401") toast(e.message, true); }
+  // colleagues edit the same records: refresh stale lists after showing what we already have
+  if (["households", "me", "map"].includes(id) && Date.now() - S.loadedAt > STALE_MS) {
+    reloadData().then(() => { if (S.view === id) return renderView(id); }).catch(() => { });
+  }
 }
 
 async function renderView(id) {
@@ -152,6 +236,10 @@ async function renderView(id) {
   else if (id === "reports") await renderReports();
   else if (id === "users") await renderUsers();
   else if (id === "audit") await renderAudit();
+  else if (id === "forms") await Forms.render();
+  else if (id === "quality") await renderQuality();
+  else if (id === "offline") await Offline.render();
+  else if (id === "safety") await renderSafety();
 }
 
 // ---------------------------------------------------------------- i18n + selects
@@ -160,23 +248,36 @@ function applyI18n() {
   document.documentElement.lang = lang;
   document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll("[data-i18n-ph]").forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
-  $("btn-vi").classList.toggle("active", lang === "vi");
-  $("btn-en").classList.toggle("active", lang === "en");
+  const svgVi = `<svg width="26" height="18" viewBox="0 0 30 20" style="display:block;border-radius:2px;"><rect width="30" height="20" fill="#DA251D"/><polygon points="15,4 16.8,9.5 22.5,9.5 17.9,12.8 19.6,18.3 15,15 10.4,18.3 12.1,12.8 7.5,9.5 13.2,9.5" fill="#FFCD00"/></svg>`;
+  const svgEn = `<svg width="26" height="18" viewBox="0 0 60 30" style="display:block;border-radius:2px;"><clipPath id="s"><path d="M0,0 v30 h60 v-30 z"/></clipPath><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></svg>`;
+  if ($("btn-lang-toggle")) $("btn-lang-toggle").innerHTML = lang === "vi" ? svgEn : svgVi;
   $("user-badge").textContent = `${me.full_name || me.username} • ${nm(me, "role_name")}`;
   $("btn-add-hh").style.display = can("create") ? "" : "none";
+  $("btn-export-filtered").style.display = can("export") ? "" : "none";
+  $("btn-archived").style.display = can("delete") ? "" : "none";
+  $("btn-settings").title = t("acc_menu");
   ["tool-point", "tool-line", "tool-poly"].forEach(id => { $(id).style.display = can("edit") ? "" : "none"; });
   $("btn-export-csv").style.display = $("btn-export-xlsx").style.display = $("btn-export-xlsx-me").style.display = can("export") ? "" : "none";
   $("rep-export-desc").textContent = can("export") ? t("rep_export_desc") : t("rep_no_export");
-  $("btn-geojson").title = t("act_geojson");
   document.querySelectorAll(".map-tools .tool-btn").forEach(b => { const sp = b.querySelector("span"); if (sp) b.title = sp.textContent; });
+  $("btn-geojson").title = t("act_geojson");
 }
 
 function fillSelect(id, opts) {
   const el = $(id);
   if (!el) return;
   const prev = el.value;
-  el.innerHTML = opts.map(o => `<option value="${esc(o.v)}">${esc(o.l)}</option>`).join("");
+  // filter rows sit side by side, so their "All" entry has to say what it filters
+  const label = o => o.v === "ALL" && el.dataset.all ? `${t(el.dataset.all)}: ${o.l}` : o.l;
+  el.innerHTML = opts.map(o => `<option value="${esc(o.v)}">${esc(label(o))}</option>`).join("");
+  if (el.dataset.all) el.title = t(el.dataset.all);
   if (opts.some(o => o.v === prev)) el.value = prev;
+}
+
+// keep a stored value selectable even when it is not in the preset list, so saving cannot blank it
+function ensureOption(id, v) {
+  const el = $(id);
+  if (v && ![...el.options].some(o => o.value === v)) el.add(new Option(tv(v), v));
 }
 
 const communeOpts = () => {
@@ -195,13 +296,23 @@ const modelFormOpts = () => [...S.modelGroups.map(g => ({ v: g, l: tv(g) })), { 
 const statusOpts = withAll => [...(withAll ? [{ v: "ALL", l: t("common_all") }] : []), ...S.meta.statuses.map(s => ({ v: s, l: tv(s) }))];
 const ETHNICITIES = ["Vân Kiều", "Pa Cô", "Khác"];
 const POVERTY = ["Hộ nghèo", "Hộ cận nghèo"];
+const LM_DISBURSEMENT = ["Chưa giải ngân", "Đã giải ngân một phần", "Đã giải ngân"];
+const PKG_STATUSES = ["chua_giai_ngan", "da_giai_ngan_1", "hoan_thanh"];
+const yesNoOpts = (yes, no) => [{ v: "ALL", l: t("common_all") }, { v: "yes", l: t(yes) }, { v: "no", l: t(no) }];
+const monOpts = () => [{ v: "ALL", l: t("common_all") }, ...["monitored", "not", "risk", "delayed", "overdue"].map(v => ({ v, l: t("f_mon_" + v) }))];
 
 function buildSelects() {
   fillSelect("mf-commune", communeOpts());
   fillSelect("mf-village", villageOpts(val("mf-commune")));
   fillSelect("mf-status", statusOpts(true));
-  fillSelect("mf-mon", [{ v: "ALL", l: t("common_all") }, { v: "monitored", l: t("f_mon_monitored") }, { v: "not", l: t("f_mon_not") }, { v: "risk", l: t("f_mon_risk") }, { v: "delayed", l: t("f_mon_delayed") }]);
-  fillSelect("mf-ver", [{ v: "ALL", l: t("common_all") }, { v: "yes", l: t("f_ver_yes") }, { v: "no", l: t("f_ver_no") }]);
+  fillSelect("mf-mon", monOpts());
+  fillSelect("mf-ver", yesNoOpts("f_ver_yes", "f_ver_no"));
+  fillSelect("hl-ver", yesNoOpts("f_ver_yes", "f_ver_no"));
+  fillSelect("hl-gps", yesNoOpts("f_gps_yes", "f_gps_no"));
+  fillSelect("me-commune", communeOpts());
+  fillSelect("f-disb", LM_DISBURSEMENT.map(v => ({ v, l: tv(v) })));
+  fillSelect("sup-status", PKG_STATUSES.map(v => ({ v, l: tv(v) })));
+  fillSelect("rnd-frequency", ["monthly", "quarterly"].map(v => ({ v, l: t("rnd_" + v) })));
   fillSelect("mf-radius", [{ v: "0", l: t("map_radius_none") }, ...[1, 2, 5, 10].map(k => ({ v: String(k), l: `${k} km` }))]);
   fillSelect("hl-commune", communeOpts());
   fillSelect("hl-village", villageOpts(val("hl-commune")));
@@ -211,7 +322,7 @@ function buildSelects() {
   fillSelect("hl-hhstatus", hhStatusOpts(true));
   fillSelect("f-stage", stageOpts(false));
   fillSelect("f-hhstatus", hhStatusOpts(false));
-  fillSelect("me-filter", [{ v: "ALL", l: t("common_all") }, { v: "not", l: t("f_mon_not") }, { v: "risk", l: t("f_mon_risk") }, { v: "delayed", l: t("f_mon_delayed") }, { v: "monitored", l: t("f_mon_monitored") }]);
+  fillSelect("me-filter", monOpts());
   fillSelect("f-model", modelFormOpts());
   fillSelect("f-village", villageOpts(null, false).map(o => { const v = S.meta.villages.find(x => x.code === o.v); return { v: o.v, l: `${o.l} (${v.commune_code})` }; }));
   fillSelect("f-eth", ETHNICITIES.map(v => ({ v, l: tv(v) })));
@@ -226,7 +337,7 @@ function changeLang(lang) {
   applyI18n();
   buildSelects();
   renderNav();
-  if (S.view) renderView(S.view).catch(() => {});
+  if (S.view) renderView(S.view).catch(() => { });
   if (S.profileId && $("prof-panel").classList.contains("on")) openProfile(S.profileId);
 }
 
@@ -235,6 +346,7 @@ async function reloadData() {
   if (!can("view")) return;
   [S.hh, S.gis] = await Promise.all([api("/api/households"), api("/api/gis-features")]);
   S.hhById = Object.fromEntries(S.hh.map(h => [h.id, h]));
+  S.loadedAt = Date.now();
 }
 
 // Merge a single updated/created household into local state without refetching the whole list.
@@ -264,6 +376,9 @@ function matchHH(h, f) {
   if (f.mon === "not" && h.monitored) return false;
   if (f.mon === "risk" && !h.risk_flag) return false;
   if (f.mon === "delayed" && !h.delayed) return false;
+  if (f.mon === "overdue" && !h.overdue) return false;
+  if (f.gps === "yes" && h.lat == null) return false;
+  if (f.gps === "no" && h.lat != null) return false;
   if (f.ver === "yes" && !h.verified) return false;
   if (f.ver === "no" && h.verified) return false;
   if (f.q) {
@@ -282,8 +397,19 @@ const issueBadges = h => (h.risk_flag ? `<span class="badge b-bad">${esc(t("att_
 // ---------------------------------------------------------------- dashboard
 async function goMeFiltered(f) {
   await go("me");
+  $("me-commune").selectedIndex = 0;
   $("me-filter").value = f;
-  await renderMe();
+  renderMe();
+}
+
+// open the household list showing exactly what a KPI tile counted
+async function goHouseholds(filters = {}) {
+  await go("households");
+  $("hl-q").value = "";
+  document.querySelectorAll("#v-households .filters select").forEach(s => { s.selectedIndex = 0; });
+  fillSelect("hl-village", villageOpts(val("hl-commune")));
+  Object.entries(filters).forEach(([id, v]) => { $(id).value = v; });
+  renderHouseholds();
 }
 
 const charts = {};
@@ -299,16 +425,17 @@ async function loadDash() {
   const pct = k.target_households ? Math.min(100, Math.round(k.total_households / k.target_households * 100)) : 0;
   const card = (cls, v, l, extra = "", onclick = "") => `<div class="kpi ${cls}${onclick ? " clickable" : ""}"${onclick ? ` onclick="${onclick}"` : ""}><div class="kpi-val">${v}</div><div class="kpi-lbl">${esc(l)}</div>${extra}</div>`;
   const cards = [
-    card("", `${num(k.total_households)} / ${num(k.target_households)}`, t("kpi_hh_target"), progBar(pct), can("view") ? "go('households')" : ""),
-    card("", `${num(k.verified_households)} / ${num(k.total_households)}`, t("kpi_verified")),
+    card("", `${num(k.total_households)} / ${num(k.target_households)}`, t("kpi_hh_target"), progBar(pct), can("view") ? "goHouseholds()" : ""),
+    card("", `${num(k.verified_households)} / ${num(k.total_households)}`, t("kpi_verified"), "", can("view") ? "goHouseholds({'hl-ver':'yes'})" : ""),
     card("", num(k.total_budget_m), t("kpi_budget_m"), "", "go('reports')"),
+    card("", num(k.total_delivered_m), t("kpi_delivered_m"), "", "go('reports')"),
     card("", `${k.woman_headed_pct}%`, t("kpi_woman_pct")),
     card("", num(k.monitored_households), t("kpi_monitored_hh"), "", can("view") ? "goMeFiltered('monitored')" : ""),
     card(k.not_monitored_households ? "warn" : "", num(k.not_monitored_households), t("kpi_not_monitored"), "", can("view") ? "goMeFiltered('not')" : ""),
     card(k.delayed_households ? "warn" : "", num(k.delayed_households), `${t("kpi_delayed")} (${t("kpi_delayed_hint")} ${k.delay_threshold}%)`, "", can("view") ? "goMeFiltered('delayed')" : ""),
     card(k.risk_alerts ? "bad" : "", num(k.risk_alerts), t("kpi_risk_alerts"), "", can("view") ? "goMeFiltered('risk')" : "")
   ];
-  if (can("view")) cards.push(card(k.unlocated_households ? "mute" : "", num(k.unlocated_households), t("kpi_unlocated")));
+  if (can("view")) cards.push(card(k.unlocated_households ? "mute" : "", num(k.unlocated_households), t("kpi_unlocated"), "", "goHouseholds({'hl-gps':'no'})"));
   $("kpi-grid").innerHTML = cards.join("");
 
   const md = c.model_distribution;
@@ -360,8 +487,10 @@ const BASEMAPS = {
   osm: { url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", attr: "&copy; OpenStreetMap" }
 };
 const COMMUNE_CENTER = { HP: [16.742, 106.612], HL: [16.818, 106.568] };
-const M = { map: null, tile: null, cluster: null, gisGroup: null, drawGroup: null, centerGroup: null, locGroup: null,
-            markers: {}, tool: "select", pts: [], pick: null, pickCancel: null, center: null, pending: null, shownIds: new Set() };
+const M = {
+  map: null, tile: null, cluster: null, gisGroup: null, drawGroup: null, centerGroup: null, locGroup: null,
+  markers: {}, tool: "select", pts: [], pick: null, pickCancel: null, center: null, pending: null, shownIds: new Set()
+};
 
 function initMap() {
   if (M.map) return;
@@ -435,8 +564,7 @@ function renderLayerGroups(base) {
   $("layer-groups").innerHTML = groups.map(g => {
     if (!(g in S.layerVisible)) S.layerVisible[g] = true;
     const cnt = base.filter(h => h.model_type === g).length;
-    const safe = g.replace(/'/g, "\\'");
-    return `<label class="lyr"><input type="checkbox" ${S.layerVisible[g] ? "checked" : ""} onchange="layerToggled('${safe}', this.checked)">
+    return `<label class="lyr"><input type="checkbox" ${S.layerVisible[g] ? "checked" : ""} data-group="${esc(g)}" onchange="layerToggled(this.dataset.group, this.checked)">
       <span class="dot" style="background:${groupColor(g)}"></span><span>${esc(tv(g))}</span><span class="cnt">${cnt}</span></label>`;
   }).join("");
 }
@@ -743,7 +871,7 @@ async function submitFeature(e) {
   const c = p.pts.map(l => [+l.lng.toFixed(7), +l.lat.toFixed(7)]);
   const geometry = p.type === "Point" ? { type: "Point", coordinates: c[0] }
     : p.type === "Line" ? { type: "LineString", coordinates: c } : { type: "Polygon", coordinates: [[...c, c[0]]] };
-  try {
+  await once(e.target, async () => {
     const saved = await api("/api/gis-features", { method: "POST", body: { household_id: +val("feat-hh"), feature_type: p.type, geometry, label: val("feat-label") } });
     putGisFeature(saved);
     closeModal("modal-feat");
@@ -751,7 +879,7 @@ async function submitFeature(e) {
     resetInteraction();
     if (M.tool !== "select") updateBar();
     renderMap();
-  } catch (err) { if (err.message !== "401") toast(err.message, true); }
+  });
 }
 
 // ---- locate / export
@@ -777,14 +905,16 @@ function exportGeoJSON() {
   // Privacy: no names or phone numbers in this export
   const feats = S.hh.filter(h => M.shownIds.has(h.id) && h.lat != null).map(h => ({
     type: "Feature", geometry: { type: "Point", coordinates: [h.lng, h.lat] },
-    properties: { smart_id: h.smart_id, model: h.model_type, commune: h.commune_code, village: h.village_vi, activity: h.activity_vi,
-                  support_vnd: h.support_amount_vnd, status: h.status, verified: h.verified, progress: h.progress, risk: h.risk_flag }
+    properties: {
+      smart_id: h.smart_id, model: h.model_type, commune: h.commune_code, village: h.village_vi, activity: h.activity_vi,
+      support_vnd: h.support_amount_vnd, status: h.status, verified: h.verified, progress: h.progress, risk: h.risk_flag
+    }
   }));
   S.gis.filter(g => M.shownIds.has(g.household_id) && !isMirrorPoint(g)).forEach(g => feats.push({
     type: "Feature", geometry: g.geometry,
     properties: { smart_id: g.smart_id, feature_type: g.feature_type, label: g.label, area_ha: g.area_ha, length_m: g.length_m }
   }));
-  download(`MCNV_PROPOOR_map_${new Date().toISOString().slice(0, 10)}.geojson`,
+  download(`MCNV_PROPOOR_map_${today()}.geojson`,
     new Blob([JSON.stringify({ type: "FeatureCollection", features: feats }, null, 1)], { type: "application/geo+json" }));
 }
 
@@ -792,10 +922,12 @@ function exportGeoJSON() {
 function hlFilters() {
   return {
     commune: val("hl-commune"), village: val("hl-village"), model: val("hl-model"), status: val("hl-status"),
-    stage: val("hl-stage"), hhstatus: val("hl-hhstatus"), q: val("hl-q")
+    stage: val("hl-stage"), hhstatus: val("hl-hhstatus"), ver: val("hl-ver"), gps: val("hl-gps"), q: val("hl-q")
   };
 }
 function hlCommuneChanged() { fillSelect("hl-village", villageOpts(val("hl-commune"))); renderHouseholds(); }
+
+function exportFiltered() { downloadXlsx(S.hh.filter(h => matchHH(h, hlFilters())).map(h => h.id)); }
 
 function renderHouseholds() {
   const rows = S.hh.filter(h => matchHH(h, hlFilters()));
@@ -803,12 +935,12 @@ function renderHouseholds() {
   $("hl-body").innerHTML = rows.length ? rows.map(h => `<tr class="clickable" onclick="openProfile(${h.id})">
     <td><b>${esc(h.smart_id)}</b></td><td class="ctr">${modelChip(h.model_type)}</td><td>${esc(nm(h, "village"))}</td>
     <td>${esc(h.head_name)}</td><td>${esc(h.beneficiary_woman_name)}</td><td>${esc(nm(h, "activity"))}</td>
-    <td class="num">${num(h.support_amount_vnd)}</td><td>${esc(tv(h.status))}</td><td class="ctr">${yesNo(h.verified)}</td>
+    <td class="num">${num(h.support_amount_vnd)}</td><td class="num">${num(h.delivered_vnd)}</td><td>${esc(tv(h.status))}</td><td class="ctr">${yesNo(h.verified)}</td>
     <td class="ctr">${h.lat != null ? "📍" : `<span class="badge b-warn">${esc(t("prof_no_gps"))}</span>`}</td>
     <td style="white-space:nowrap" onclick="event.stopPropagation()">
       ${can("edit") ? `<button class="btn ghost sm" onclick="openHhForm(${h.id})">${esc(t("btn_edit"))}</button>` : ""}
       <button class="btn ghost sm" onclick="focusHH(${h.id})">${esc(t("btn_on_map"))}</button></td></tr>`).join("")
-    : `<tr><td colspan="11" class="empty">${esc(t("common_none"))}</td></tr>`;
+    : `<tr><td colspan="12" class="empty">${esc(t("common_none"))}</td></tr>`;
 }
 
 // ---------------------------------------------------------------- profile panel
@@ -821,15 +953,21 @@ async function openProfile(id) {
     if (S.profileId !== id) return;
     S.profileDetail = d;
     const kv = (k, v) => `<dt>${esc(t(k))}</dt><dd>${v}</dd>`;
+    const editable = can("edit") && !d.archived_at;
     $("prof-body").innerHTML = `
+      ${d.archived_at ? `<div class="notice bad">${esc(t("ar_banner"))}: ${esc(d.archive_reason)} (${esc(d.archived_at)})
+        <button class="btn ghost sm" onclick="unarchiveHousehold(${d.id})">${esc(t("ar_undo"))}</button></div>` : ""}
+      ${d.pending ? `<div class="notice">${esc(t("fr_pending"))}</div>` : ""}
       <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
         <h3 style="color:var(--g);font-size:18px">${esc(d.smart_id)}</h3> ${modelChip(d.model_type)}
         ${d.verified ? `<span class="badge b-ok">${esc(t("f_ver_yes"))}</span>` : `<span class="badge b-mute">${esc(t("f_ver_no"))}</span>`} ${issueBadges(d)}
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
-        ${can("edit") ? `<button class="btn sm" onclick="openHhForm(${d.id})">${esc(t("btn_edit"))}</button>
+        ${editable ? `<button class="btn sm" onclick="openHhForm(${d.id})">${esc(t("btn_edit"))}</button>
         <button class="btn ghost sm" onclick="relocate(${d.id})">${esc(t("prof_relocate"))}</button>` : ""}
         <button class="btn ghost sm" onclick="closeProfile();focusHH(${d.id})">${esc(t("btn_on_map"))}</button>
+        <button class="btn ghost sm" onclick="openHistory(${d.id})">${esc(t("hs_button"))}</button>
+        ${can("delete") && !d.archived_at ? `<button class="btn danger sm" onclick="archiveHousehold(${d.id})">${esc(t("ar_button"))}</button>` : ""}
       </div>
       <div class="psec"><h4>${esc(t("prof_sec_id"))}</h4><dl class="kv">
         ${kv("th_commune", esc(nm(d, "commune")))}${kv("th_village", esc(nm(d, "village")))}
@@ -842,40 +980,49 @@ async function openProfile(id) {
         ${kv("prof_poverty", esc(tv(d.poverty_status)))}${kv("prof_phone", esc(d.phone))}
       </dl></div>
       <div class="psec green"><h4>${esc(t("prof_sec_support"))}</h4><dl class="kv">
-        ${kv("th_activity", esc(nm(d, "activity")))}${kv("th_budget", `<span style="color:var(--g)">${num(d.support_amount_vnd)} VND</span>`)}
+        ${kv("th_activity", esc(nm(d, "activity")))}${kv("money_budget", `<span style="color:var(--g)">${num(d.support_amount_vnd)} VND</span>`)}${kv("money_delivered", `<span style="color:var(--g)">${num(d.delivered_vnd)} VND</span>`)}
         ${kv("prof_disb", esc(tv(d.livelihood.disbursement_status)))}${kv("prof_counterpart", esc(d.livelihood.counterpart_description))}
         ${kv("th_status", esc(tv(d.status)))}
       </dl></div>
       ${d.key_person_name || d.key_person_phone ? `<div class="psec"><h4>${esc(t("prof_sec_keyperson"))}</h4><dl class="kv">
         ${kv("fm_key_name", esc(d.key_person_name))}${kv("fm_key_phone", esc(d.key_person_phone))}
       </dl></div>` : ""}
-      <div class="psec"><h4>${esc(t("prof_sec_financials"))}</h4>${d.support_packages.length ? d.support_packages.map(p => `
+      <div class="psec"><h4>${esc(t("prof_sec_financials"))}
+        ${editable ? `<button class="btn ghost sm" style="float:right" onclick="openSupportForm(${d.id})">${esc(t("btn_add_support"))}</button>` : ""}
+      </h4>${d.support_packages.length ? d.support_packages.map(p => `
+        <div class="rcard"><div class="rhead"><b>${esc(p.funding_source)}</b> <span class="badge b-mute">${esc(tv(p.disbursement_status))}</span>
+          ${editable ? `<button class="btn ghost sm" onclick="openSupportForm(${d.id},${p.id})">${esc(t("btn_edit"))}</button>` : ""}</div>
         <dl class="kv">
-          ${kv("prof_fund_source", esc(p.funding_source))}${kv("prof_cash", num(p.support_cash_vnd) + " VND")}
-          ${kv("prof_inkind", p.support_inkind_desc ? `${esc(p.support_inkind_desc)} (${num(p.support_inkind_value_vnd)} VND)` : "–")}
-          ${kv("prof_counterpart", num(p.counterpart_vnd) + " VND")}${kv("prof_disb_status", esc(tv(p.disbursement_status)))}
-        </dl>`).join("<hr>") : `<div class="muted">${esc(t("common_none"))}</div>`}</div>
+          ${kv("prof_cash", num(p.support_cash_vnd) + " VND")}
+          ${kv("prof_inkind", p.support_inkind_desc || p.support_inkind_value_vnd ? `${esc(p.support_inkind_desc)} (${num(p.support_inkind_value_vnd)} VND)` : "–")}
+          ${kv("prof_counterpart", num(p.counterpart_vnd) + " VND")}${kv("sup_date", esc(p.disbursed_at || "–"))}
+        </dl></div>`).join("") : `<div class="muted">${esc(t("common_none"))}</div>`}</div>
       <div class="psec"><h4>${esc(t("prof_sec_stage"))}</h4><dl class="kv">
         ${kv("prof_cycle", d.current_cycle)}${kv("th_stage", esc(tv(d.current_stage)))}
         ${kv("th_hhstatus", `<span class="badge ${d.household_status === "rui_ro" ? "b-bad" : d.household_status === "can_ho_tro" ? "b-warn" : "b-ok"}">${esc(tv(d.household_status))}</span>`)}
         ${kv("prof_last_updated", esc(d.last_updated_at || "–"))}
       </dl></div>
       <div class="psec"><h4>${esc(t("prof_sec_me"))}
-        ${can("edit") ? `<button class="btn ghost sm" style="float:right" onclick="openRoundForm(${d.id})">${esc(t("btn_add_round"))}</button>` : ""}
-      </h4>${d.rounds.length ? `<div class="tbl-wrap"><table>
-        <thead><tr><th>${esc(t("th_round"))}</th><th>${esc(t("th_date"))}</th><th>${esc(t("th_progress"))}</th><th>${esc(t("th_health"))}</th>
-          <th>${esc(t("th_officer"))}</th><th>${esc(t("th_due"))}</th><th>${esc(t("th_notes"))}</th></tr></thead>
-        <tbody>${d.rounds.map(r => `<tr><td class="ctr">${r.round_number}</td><td>${esc(r.monitoring_date)}</td><td>${r.progress_percent}%</td>
-          <td>${esc(tv(r.health_status))} ${r.risk_flag ? `<span class="badge b-bad">${esc(t("att_risk"))}</span>` : ""}</td>
-          <td>${esc(r.field_officer_name)}</td>
-          <td>${esc(r.next_due_date || "–")} ${r.overdue ? `<span class="badge b-bad">${esc(t("badge_overdue"))}</span>` : ""}</td>
-          <td>${esc(r.notes)}${r.needs_support && r.needs_support !== "Không" ? `<br><i>${esc(t("th_needs"))}: ${esc(r.needs_support)}</i>` : ""}</td></tr>`).join("")}</tbody></table></div>`
+        ${editable ? `<button class="btn ghost sm" style="float:right" onclick="openRoundForm(${d.id})">${esc(t("btn_add_round"))}</button>` : ""}
+      </h4>${d.rounds.length ? d.rounds.map(r => `
+        <div class="rcard"><div class="rhead"><b>${esc(t("th_round"))} ${r.round_number}</b> <span>${esc(r.monitoring_date)} • ${r.progress_percent}%</span>
+          ${r.risk_flag ? `<span class="badge b-bad">${esc(t("att_risk"))}</span>` : ""}
+          ${editable ? `<button class="btn ghost sm" onclick="openRoundForm(${d.id},${r.round_number})">${esc(t("btn_edit"))}</button>` : ""}</div>
+        ${progBar(r.progress_percent)}
+        <dl class="kv" style="margin-top:6px">
+          ${[["th_health", tv(r.health_status)], ["th_officer", r.field_officer_name || r.monitor_name], ["th_notes", r.notes],
+             ["rnd_difficulties", r.difficulties], ["th_needs", r.needs_support === "Không" ? "" : r.needs_support]]
+            .filter(([, v]) => v).map(([k, v]) => kv(k, esc(v))).join("")}
+          ${r.next_due_date ? kv("th_due", `${esc(r.next_due_date)} ${r.overdue ? `<span class="badge b-bad">${esc(t("badge_overdue"))}</span>` : ""}`) : ""}
+        </dl></div>`).join("")
         : `<div class="muted">${esc(t("prof_no_rounds"))}</div>`}</div>
+      <div class="psec"><h4>${esc(t("fr_section_in_profile"))}</h4><div id="prof-forms"><div class="muted">${esc(t("common_loading"))}</div></div></div>
       <div class="psec"><h4>${esc(t("prof_gis"))}</h4>${d.gis_features.length ? d.gis_features.map(g => `<div>• ${esc(t("ft_" + g.feature_type))}: ${esc(g.label)}${g.area_ha ? ` — ${g.area_ha.toFixed(3)} ha` : ""}${g.length_m && g.feature_type === "Line" ? ` — ${fmtLen(g.length_m)}` : ""}</div>`).join("") : `<div class="muted">${esc(t("common_none"))}</div>`}</div>
       <div class="psec"><h4>${esc(t("prof_media"))}
-        ${can("edit") ? `<button class="btn ghost sm" style="float:right" onclick="openMediaForm(${d.id})">${esc(t("btn_add_media"))}</button>` : ""}
+        ${editable ? `<button class="btn ghost sm" style="float:right" onclick="openMediaForm(${d.id})">${esc(t("btn_add_media"))}</button>` : ""}
       </h4><div id="prof-media-list" class="media-grid"><div class="muted">${esc(t("common_loading"))}</div></div></div>`;
     loadProfileMedia(id);
+    Forms.profileSection(id);
   } catch (e) {
     if (e.message !== "401") { $("prof-body").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   }
@@ -891,20 +1038,35 @@ function roundForDisplay() {
 function roundNumberChanged() {
   const n = +val("rnd-number");
   const r = roundForDisplay().find(x => x.round_number === n);
-  $("rnd-date").value = r ? r.monitoring_date : new Date().toISOString().slice(0, 10);
+  $("rnd-date").value = r ? r.monitoring_date : today();
   $("rnd-progress").value = r ? r.progress_percent : 0;
   $("rnd-health").value = r ? r.health_status : "";
   $("rnd-risk").checked = r ? r.risk_flag : false;
   $("rnd-notes").value = r ? r.notes : "";
   $("rnd-needs").value = r ? r.needs_support : "";
+  $("rnd-difficulties").value = r ? r.difficulties : "";
+  $("rnd-officer").value = r ? r.field_officer_name : (me.full_name || me.username);
+  $("rnd-frequency").value = r ? r.update_frequency : "monthly";
+  $("rnd-due").value = r ? (r.next_due_date || "") : "";
+  $("rnd-overwrite").style.display = r ? "" : "none";
+  S.dueTouched = !!r;
+  suggestDue();
 }
 
-function openRoundForm(hhId) {
+// a new visit proposes the next due date from the chosen frequency; typing a date overrides it
+function suggestDue() {
+  if (S.dueTouched || !val("rnd-date")) return;
+  const d = new Date(val("rnd-date") + "T00:00:00Z");
+  d.setUTCMonth(d.getUTCMonth() + (val("rnd-frequency") === "quarterly" ? 3 : 1));
+  $("rnd-due").value = d.toISOString().slice(0, 10);
+}
+
+function openRoundForm(hhId, roundNumber) {
   S.roundHhId = hhId;
   const rounds = roundForDisplay();
   const nextN = Math.min(4, (rounds.length ? Math.max(...rounds.map(r => r.round_number)) : 0) + 1);
-  fillSelect("rnd-number", [1, 2, 3, 4].map(n => ({ v: String(n), l: rounds.some(r => r.round_number === n) ? `${n} (${t("common_actions")}: ${t("btn_edit")})` : String(n) })));
-  $("rnd-number").value = String(nextN);
+  fillSelect("rnd-number", [1, 2, 3, 4].map(n => ({ v: String(n), l: rounds.some(r => r.round_number === n) ? `${n} ${t("rnd_existing")}` : String(n) })));
+  $("rnd-number").value = String(roundNumber || nextN);
   $("rnd-number").onchange = roundNumberChanged;
   roundNumberChanged();
   $("modal-round").classList.add("on");
@@ -914,16 +1076,49 @@ async function submitRoundForm(e) {
   e.preventDefault();
   const body = {
     round_number: +val("rnd-number"), monitoring_date: val("rnd-date"), progress_percent: +val("rnd-progress"),
-    health_status: val("rnd-health").trim(), risk_flag: chk("rnd-risk"), notes: val("rnd-notes").trim(), needs_support: val("rnd-needs").trim()
+    health_status: val("rnd-health").trim(), risk_flag: chk("rnd-risk"), notes: val("rnd-notes").trim(), needs_support: val("rnd-needs").trim(),
+    difficulties: val("rnd-difficulties").trim(), field_officer_name: val("rnd-officer").trim(),
+    update_frequency: val("rnd-frequency"), next_due_date: val("rnd-due") || null
   };
-  try {
-    const saved = await api(`/api/households/${S.roundHhId}/rounds`, { method: "POST", body });
-    putHousehold(saved);
+  await once(e.target, async () => {
+    const existing = roundForDisplay().find(r => r.round_number === body.round_number);
+    const saved = await saveRecord(`/api/households/${S.roundHhId}/rounds`, "POST", { ...body, base_version: existing ? existing.version : 0 });
     closeModal("modal-round");
-    toast(t("rnd_saved"));
+    if (saved) { putHousehold(saved); toast(t("rnd_saved")); }
     if (S.view) await renderView(S.view);
     if (S.profileId === S.roundHhId) openProfile(S.roundHhId);
-  } catch (err) { if (err.message !== "401") toast(err.message, true); }
+  });
+}
+
+function openSupportForm(hhId, packageId) {
+  const d = S.profileDetail;
+  const p = packageId && d ? d.support_packages.find(x => x.id === packageId) : null;
+  S.supportHhId = hhId; S.supportId = p ? p.id : null; S.supportVersion = p ? p.version : null;
+  $("sup-source").value = p ? p.funding_source : "";
+  $("sup-cash").value = p ? p.support_cash_vnd : "";
+  $("sup-inkind-desc").value = p ? p.support_inkind_desc : "";
+  $("sup-inkind-value").value = p ? p.support_inkind_value_vnd : "";
+  $("sup-counterpart").value = p ? p.counterpart_vnd : "";
+  $("sup-status").value = p ? p.disbursement_status : "chua_giai_ngan";
+  $("sup-date").value = p ? (p.disbursed_at || "") : "";
+  $("modal-support").classList.add("on");
+}
+
+async function submitSupportForm(e) {
+  e.preventDefault();
+  const body = {
+    funding_source: val("sup-source").trim(), support_cash_vnd: +val("sup-cash") || 0,
+    support_inkind_desc: val("sup-inkind-desc").trim(), support_inkind_value_vnd: +val("sup-inkind-value") || 0,
+    counterpart_vnd: +val("sup-counterpart") || 0, disbursement_status: val("sup-status"), disbursed_at: val("sup-date") || null
+  };
+  await once(e.target, async () => {
+    const base = `/api/households/${S.supportHhId}/support`;
+    const saved = S.supportId ? await saveRecord(`${base}/${S.supportId}`, "PUT", { ...body, base_version: S.supportVersion })
+      : await api(base, { method: "POST", body });
+    closeModal("modal-support");
+    if (saved) { putHousehold(saved); toast(t("saved_ok")); }
+    if (S.profileId === S.supportHhId) openProfile(S.supportHhId);
+  });
 }
 
 // ---------------------------------------------------------------- evidence media: photos & audio (ToR §4.2)
@@ -936,7 +1131,7 @@ function revokeMediaBlobs() {
 
 async function authFetchBlobUrl(url) {
   const res = await fetch(url, { headers: { "Authorization": "Bearer " + token } });
-  if (res.status === 401) { logout(); throw new Error("401"); }
+  if (res.status === 401) { logout(true); throw new Error("401"); }
   if (!res.ok) throw new Error(t("err_generic"));
   return URL.createObjectURL(await res.blob());
 }
@@ -1003,6 +1198,20 @@ function mediaUseGps() {
   }, () => toast(t("gps_unavailable"), true), { enableHighAccuracy: true, timeout: 15000 });
 }
 
+// Phone cameras produce large files (weak field connections, 8 MB server limit): shrink before upload
+async function shrinkPhoto(file) {
+  if (file.size < 1.5e6) return file;
+  try {
+    const img = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const k = Math.min(1, 2000 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise(done => c.toBlob(done, "image/jpeg", 0.85));
+    return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
+  } catch (e) { return file; }  // unreadable here: let the server decide
+}
+
 async function submitMediaForm(e) {
   e.preventDefault();
   const f = $("media-file").files[0];
@@ -1011,21 +1220,19 @@ async function submitMediaForm(e) {
   const wantWatermark = isPhoto && chk("media-watermark");
   if (wantWatermark && (val("media-lat") === "" || val("media-lng") === "")) { toast(t("media_need_gps"), true); return; }
 
-  const fd = new FormData();
-  fd.append("file", f);
-  fd.append("media_type", val("media-type"));
-  fd.append("description", val("media-desc").trim());
-  if (val("media-round")) fd.append("round_number", val("media-round"));
-  if (wantWatermark) { fd.append("lat", val("media-lat")); fd.append("lng", val("media-lng")); fd.append("watermark", "true"); }
+  await once(e.target, async () => {
+    const fd = new FormData();
+    fd.append("file", isPhoto ? await shrinkPhoto(f) : f);
+    fd.append("media_type", isPhoto ? "photo" : "audio");
+    fd.append("description", val("media-desc").trim());
+    if (val("media-round")) fd.append("round_number", val("media-round"));
+    if (wantWatermark) { fd.append("lat", val("media-lat")); fd.append("lng", val("media-lng")); fd.append("watermark", "true"); }
 
-  try {
-    const res = await fetch(`/api/households/${S.mediaHhId}/media`, { method: "POST", headers: { "Authorization": "Bearer " + token }, body: fd });
-    if (res.status === 401) return logout();
-    if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(Array.isArray(d.detail) ? t("err_generic") : (d.detail || t("err_generic"))); }
+    await api(`/api/households/${S.mediaHhId}/media`, { method: "POST", form: fd });
     closeModal("modal-media");
     toast(t("media_saved"));
     loadProfileMedia(S.mediaHhId);
-  } catch (err) { toast(err.message, true); }
+  });
 }
 
 async function relocate(id) {
@@ -1034,7 +1241,8 @@ async function relocate(id) {
   await go("map");
   startPick(`${t("pick_banner_relocate")} ${h.smart_id}`, async ll => {
     try {
-      const updated = await api("/api/households/" + id, { method: "PUT", body: { lat: +ll.lat.toFixed(7), lng: +ll.lng.toFixed(7) } });
+      const updated = await saveRecord("/api/households/" + id, "PUT", { lat: +ll.lat.toFixed(7), lng: +ll.lng.toFixed(7), base_version: h.version });
+      if (!updated) return;
       putHousehold(updated);
       S.gis = await api("/api/gis-features");  // the household's own Point feature moved with it server-side
       toast(t("reloc_done"));
@@ -1051,12 +1259,6 @@ function villageCentroid(code) {
   return COMMUNE_CENTER[v ? v.commune_code : "HP"];
 }
 
-function villageChangedInForm() {
-  if (S.editId || coordDirty) return;
-  const c = villageCentroid(val("f-village"));
-  $("f-lat").value = c[0].toFixed(6); $("f-lng").value = c[1].toFixed(6);
-}
-
 function modelSelectChanged() {
   const other = val("f-model") === "__other__";
   $("f-model-other-wrap").style.display = other ? "" : "none";
@@ -1069,15 +1271,20 @@ function selectedModelGroup() {
 
 function openHhForm(id) {
   S.editId = id || null;
-  coordDirty = !!id;
   const h = id ? S.hhById[id] : null;
+  S.editVersion = h ? h.version : null;  // what the user saw when they started typing
   $("hh-form-title").textContent = h ? `${t("fm_edit_title")} • ${h.smart_id}` : t("fm_add_title");
   $("f-model").disabled = $("f-village").disabled = !!h;
   $("f-status-wrap").style.display = h ? "" : "none";
   $("f-immutable").style.display = h ? "" : "none";
+  fillSelect("f-model", modelFormOpts());
+  fillSelect("f-eth", ETHNICITIES.map(v => ({ v, l: tv(v) })));
+  fillSelect("f-pov", POVERTY.map(v => ({ v, l: tv(v) })));
+  fillSelect("f-disb", LM_DISBURSEMENT.map(v => ({ v, l: tv(v) })));
+  if (h) { ensureOption("f-model", h.model_type); ensureOption("f-eth", h.ethnicity); ensureOption("f-pov", h.poverty_status); ensureOption("f-disb", h.disbursement_status); }
   $("f-model").value = h ? h.model_type : S.modelGroups[0];
   $("f-model-other").value = "";
-  $("f-model-other-wrap").style.display = "none";
+  modelSelectChanged();  // also clears "required" left over from an earlier "Other" choice
   if (h) $("f-village").value = h.village_code;
   $("f-head").value = h ? h.head_name : "";
   $("f-woman").value = h ? h.beneficiary_woman_name : "";
@@ -1088,7 +1295,9 @@ function openHhForm(id) {
   $("f-womanhead").checked = h ? h.is_woman_headed : false;
   $("f-act").value = h ? h.activity_vi : "";
   $("f-act-en").value = h ? h.activity_en : "";
-  $("f-amount").value = h ? h.support_amount_vnd : 7000000;
+  $("f-amount").value = h ? h.support_amount_vnd : 0;
+  $("f-disb").value = (h && h.disbursement_status) || "Chưa giải ngân";
+  $("f-counterpart-desc").value = h ? h.counterpart_description : "";
   $("f-status").value = h ? h.status : S.meta.statuses[0];
   $("f-verified").checked = h ? h.verified : false;
   $("f-key-name").value = h ? h.key_person_name : "";
@@ -1097,19 +1306,23 @@ function openHhForm(id) {
   $("f-hhstatus").value = h ? h.household_status : "tot";
   $("f-support-wrap").style.display = h ? "none" : "";
   $("f-fund-source").value = ""; $("f-cash").value = ""; $("f-counterpart").value = "";
-  if (h) { $("f-lat").value = h.lat ?? ""; $("f-lng").value = h.lng ?? ""; } else villageChangedInForm();
+  // never pre-fill a guessed position: it would be saved as the household's real GPS fix
+  $("f-lat").value = h?.lat ?? ""; $("f-lng").value = h?.lng ?? "";
   $("modal-hh").classList.add("on");
 }
 
 function setFormCoords(lat, lng) {
-  $("f-lat").value = (+lat).toFixed(6); $("f-lng").value = (+lng).toFixed(6); coordDirty = true;
+  $("f-lat").value = (+lat).toFixed(6); $("f-lng").value = (+lng).toFixed(6);
 }
 
 async function formPickOnMap() {
-  const prev = S.view;
+  const prev = S.view, profile = S.profileId;
+  const start = val("f-lat") !== "" && val("f-lng") !== "" ? [+val("f-lat"), +val("f-lng")] : villageCentroid(val("f-village"));
   closeModal("modal-hh");
+  closeProfile();  // on a phone the profile panel covers the whole map
   await go("map");
-  const back = () => { go(prev); $("modal-hh").classList.add("on"); };
+  M.map.setView(start, 16);
+  const back = async () => { await go(prev); $("modal-hh").classList.add("on"); if (profile) openProfile(profile); };
   startPick(t("pick_banner_form"), ll => { setFormCoords(ll.lat, ll.lng); back(); }, back);
 }
 
@@ -1129,61 +1342,67 @@ async function submitHhForm(e) {
     ethnicity: val("f-eth"), poverty_status: val("f-pov"), member_count: +val("f-members"), phone: val("f-phone").trim(),
     activity_name_vi: val("f-act").trim(), activity_name_en: val("f-act-en").trim() || val("f-act").trim(),
     support_amount_vnd: +val("f-amount"), verified: chk("f-verified"),
+    counterpart_description: val("f-counterpart-desc").trim(), disbursement_status: val("f-disb"),
     key_person_name: val("f-key-name").trim(), key_person_phone: val("f-key-phone").trim(),
     current_stage: val("f-stage"), household_status: val("f-hhstatus")
   };
-  try {
+  let initialSupport = null;
+  if (!S.editId) {
+    const source = val("f-fund-source").trim(), cash = +val("f-cash") || 0, counterpart = +val("f-counterpart") || 0;
+    if (!source && (cash || counterpart)) { toast(t("fm_need_source"), true); return; }
+    if (source) initialSupport = { funding_source: source, support_cash_vnd: cash, counterpart_vnd: counterpart };
+    const village = val("f-village"), name = fold(common.head_name);
+    const same = S.hh.filter(h => h.village_code === village && fold(h.head_name) === name);
+    if (same.length && !confirm(`${t("fm_dup_confirm")} ${same.map(h => h.smart_id).join(", ")}`)) return;
+  }
+  await once(e.target, async () => {
     let id = S.editId, saved, coordsChanged;
     if (id) {
       const prev = S.hhById[id];
       const body = { ...common, status: val("f-status") };
       coordsChanged = hasCoord && (+lat !== prev.lat || +lng !== prev.lng);
       if (hasCoord) { body.lat = +lat; body.lng = +lng; }
-      saved = await api("/api/households/" + id, { method: "PUT", body });
+      saved = await saveRecord("/api/households/" + id, "PUT", { ...body, base_version: S.editVersion });
+      if (!saved) { closeModal("modal-hh"); openProfile(id); return; }
     } else {
-      saved = await api("/api/households", { method: "POST", body: { ...common, model_type: selectedModelGroup(), village_code: val("f-village"), lat: hasCoord ? +lat : null, lng: hasCoord ? +lng : null } });
+      saved = await api("/api/households", { method: "POST", body: { ...common, model_type: selectedModelGroup(), village_code: val("f-village"), lat: hasCoord ? +lat : null, lng: hasCoord ? +lng : null, initial_support: initialSupport } });
       id = saved.id;
       coordsChanged = hasCoord;  // the server auto-creates a Point feature for the new household
-      if (val("f-fund-source").trim()) {
-        saved = await api("/api/households/" + id + "/support", { method: "POST", body: {
-          funding_source: val("f-fund-source").trim(), support_cash_vnd: +val("f-cash") || 0, counterpart_vnd: +val("f-counterpart") || 0
-        } });
-      }
     }
     putHousehold(saved);
-    if (coordsChanged) S.gis = await api("/api/gis-features");  // skip this fetch when only non-spatial fields changed
+    if (!S.modelGroups.includes(saved.model_type)) S.modelGroups.push(saved.model_type);
     closeModal("modal-hh");
     toast(t("saved_ok"));
+    if (coordsChanged) S.gis = await api("/api/gis-features");  // skip this fetch when only non-spatial fields changed
+    buildSelects();
     renderNav();
     if (S.view) await renderView(S.view);
     if (S.profileId === id) openProfile(id);
-  } catch (err) { if (err.message !== "401") toast(err.message, true); }
+  });
 }
 
 // ---------------------------------------------------------------- M&E tracking
-async function renderMe() {
-  const k = {
-    monitored: S.hh.filter(h => h.monitored).length, not: S.hh.filter(h => !h.monitored).length,
-    delayed: S.hh.filter(h => h.delayed).length, risk: S.hh.filter(h => h.risk_flag).length
-  };
+function renderMe() {
+  const base = S.hh.filter(h => matchHH(h, { commune: val("me-commune") }));
+  const count = test => base.filter(test).length;
   const card = (cls, v, l) => `<div class="kpi ${cls}"><div class="kpi-val">${v}</div><div class="kpi-lbl">${esc(l)}</div></div>`;
-  $("me-kpis").innerHTML = card("", `${k.monitored} / ${S.hh.length}`, t("kpi_monitored_hh")) + card(k.not ? "warn" : "", k.not, t("kpi_not_monitored")) +
-    card(k.delayed ? "warn" : "", k.delayed, t("kpi_delayed")) + card(k.risk ? "bad" : "", k.risk, t("kpi_risk_alerts"));
+  const not = count(h => !h.monitored), delayed = count(h => h.delayed), risk = count(h => h.risk_flag);
+  $("me-kpis").innerHTML = card("", `${base.length - not} / ${base.length}`, t("kpi_monitored_hh")) + card(not ? "warn" : "", not, t("kpi_not_monitored")) +
+    card(delayed ? "warn" : "", delayed, t("kpi_delayed")) + card(risk ? "bad" : "", risk, t("kpi_risk_alerts"));
 
-  if (can("view", "view_summary")) {
-    const ov = await api("/api/analytics/overview");
-    const p = ov.me_progress;
-    $("me-officer-kpis").innerHTML = card("", p.on_time, t("kpi_me_on_time")) + card(p.overdue ? "bad" : "", p.overdue, t("kpi_me_overdue")) +
-      card(p.no_schedule ? "warn" : "", p.no_schedule, t("kpi_me_no_schedule")) + card(p.risk_flagged ? "bad" : "", p.risk_flagged, t("kpi_me_risk_flagged"));
-  }
+  // computed from the same rows as the table, so the numbers always reconcile with what is listed
+  const overdue = count(h => h.overdue), onTime = count(h => h.monitored && h.next_due_date && !h.overdue);
+  const noDue = count(h => h.monitored && !h.next_due_date);
+  $("me-officer-kpis").innerHTML = card("", onTime, t("kpi_me_on_time")) + card(overdue ? "bad" : "", overdue, t("kpi_me_overdue")) +
+    card(noDue ? "warn" : "", noDue, t("kpi_me_no_schedule")) + card(risk ? "bad" : "", risk, t("kpi_me_risk_flagged"));
 
   const f = val("me-filter");
-  const rows = S.hh.filter(h => matchHH(h, { mon: f }));
+  const rows = base.filter(h => matchHH(h, { mon: f }));
   $("me-body").innerHTML = rows.length ? rows.map(h => `<tr class="clickable" onclick="openProfile(${h.id})">
     <td><b>${esc(h.smart_id)}</b></td><td>${esc(nm(h, "village"))}</td><td>${esc(h.head_name)}</td>
     <td class="ctr">${h.rounds_done} ${esc(t("me_of4"))}</td><td>${esc(h.last_round_date || "–")}</td>
     <td style="min-width:110px">${h.monitored ? h.progress + "%" + progBar(h.progress) : "–"}</td>
-    <td>${esc(tv(h.health_status))}</td><td>${issueBadges(h) || (h.monitored ? "" : `<span class="badge b-mute">${esc(t("f_mon_not"))}</span>`)}</td>
+    <td>${esc(tv(h.health_status))}</td><td>${issueBadges(h) || (h.monitored ? "" : `<span class="badge b-mute">${esc(t("f_mon_not"))}</span>`)}${h.overdue ? ` <span class="badge b-bad">${esc(t("badge_overdue"))}</span>` : ""}</td>
     <td>${esc(tv(h.needs_support))}</td></tr>`).join("") : `<tr><td colspan="9" class="empty">${esc(t("common_none"))}</td></tr>`;
 }
 
@@ -1192,53 +1411,105 @@ async function renderReports() {
   S.dash = await api("/api/dashboard/summary");
   const vs = S.dash.charts.village_stats;
   const commune = code => nm(S.meta.communes.find(c => c.code === code) || { name_vi: code, name_en: code }, "name");
-  const tot = vs.reduce((a, v) => ({ c: a.c + v.count, m: a.m + v.monitored, b: a.b + v.budget_m }), { c: 0, m: 0, b: 0 });
-  $("rep-body").innerHTML = vs.map(v => `<tr><td>${esc(commune(v.commune_code))}</td><td>${esc(nm(v, "name"))}</td><td class="num">${v.count}</td><td class="num">${v.monitored}</td><td class="num">${num(v.budget_m)}</td></tr>`).join("") +
-    `<tr style="font-weight:800;background:var(--g-soft)"><td colspan="2">${esc(t("common_total"))}</td><td class="num">${tot.c}</td><td class="num">${tot.m}</td><td class="num">${num(tot.b)}</td></tr>`;
+  const tot = vs.reduce((a, v) => ({ c: a.c + v.count, m: a.m + v.monitored, b: a.b + v.budget_m, d: a.d + v.delivered_m }), { c: 0, m: 0, b: 0, d: 0 });
+  $("rep-body").innerHTML = vs.map(v => `<tr><td>${esc(commune(v.commune_code))}</td><td>${esc(nm(v, "name"))}</td><td class="num">${v.count}</td><td class="num">${v.monitored}</td><td class="num">${num(v.budget_m)}</td><td class="num">${num(v.delivered_m)}</td></tr>`).join("") +
+    `<tr style="font-weight:800;background:var(--g-soft)"><td colspan="2">${esc(t("common_total"))}</td><td class="num">${tot.c}</td><td class="num">${tot.m}</td><td class="num">${num(Math.round(tot.b * 100) / 100)}</td><td class="num">${num(Math.round(tot.d * 100) / 100)}</td></tr>`;
 }
 
-async function downloadCsv() {
+async function downloadFile(path, name) {
   try {
-    const res = await fetch("/api/export/households.csv", { headers: { "Authorization": "Bearer " + token } });
-    if (res.status === 401) return logout();
+    const res = await fetch(path, { headers: { "Authorization": "Bearer " + token } });
+    if (res.status === 401) return logout(true);
     if (!res.ok) throw new Error(res.status === 403 ? t("err_denied") : t("err_generic"));
-    download(`MCNV_PROPOOR_households_${new Date().toISOString().slice(0, 10)}.csv`, await res.blob());
-  } catch (e) { toast(e.message, true); }
+    download(name, await res.blob());
+  } catch (e) { toast(e instanceof TypeError ? t("login_network") : e.message, true); }
 }
 
-async function downloadXlsx() {
-  try {
-    const res = await fetch("/api/export/households.xlsx", { headers: { "Authorization": "Bearer " + token } });
-    if (res.status === 401) return logout();
-    if (!res.ok) throw new Error(res.status === 403 ? t("err_denied") : t("err_generic"));
-    download(`MCNV_PROPOOR_households_${new Date().toISOString().slice(0, 10)}.xlsx`, await res.blob());
-  } catch (e) { toast(e.message, true); }
+function downloadCsv() { return downloadFile("/api/export/households.csv", `MCNV_PROPOOR_households_${today()}.csv`); }
+
+// ids = the rows currently filtered on screen; omitted = everything in the user's scope
+function downloadXlsx(ids) {
+  const query = Array.isArray(ids) ? "?ids=" + ids.join(",") : "";
+  return downloadFile("/api/export/households.xlsx" + query, `MCNV_PROPOOR_households_${today()}.xlsx`);
+}
+
+function downloadBackup() {
+  closeRibbonDropdown();
+  toast(t("acc_backup_busy"));
+  return downloadFile("/api/admin/backup", `MCNV_PROPOOR_backup_${today()}.zip`);
+}
+
+function openPasswordForm() {
+  closeRibbonDropdown();
+  $("modal-pw").classList.remove("forced");
+  $("pw-forced").textContent = "";
+  $("modal-pw").querySelector("form").reset();
+  $("modal-pw").classList.add("on");
+}
+
+async function submitPassword(e) {
+  e.preventDefault();
+  if (val("pw-new") !== val("pw-confirm")) { toast(t("acc_pw_mismatch"), true); return; }
+  await once(e.target, async () => {
+    const current = val("pw-current"), next = val("pw-new");
+    await api("/api/auth/change-password", { method: "POST", body: { current_password: current, new_password: next } });
+    await Offline.rewrap(current, next);  // keeps the encrypted device copy openable
+    const forced = $("modal-pw").classList.contains("forced");
+    closeModal("modal-pw");
+    toast(t("acc_pw_changed"));
+    if (forced) location.reload();
+  });
 }
 
 // ---------------------------------------------------------------- admin
 async function renderUsers() {
   const [users, roles] = await Promise.all([api("/api/users"), api("/api/roles")]);
   S.roles = roles;
+  S.users = users;
   fillSelect("u-role", roles.map(r => ({ v: r.code, l: nm(r, "name") })));
   $("users-body").innerHTML = users.map(u => `<tr><td><b>${esc(u.username)}</b></td><td>${esc(u.full_name)}</td><td>${esc(nm(u, "role_name"))}</td>
-    <td>${esc(u.assigned_commune === "ALL" ? t("usr_scope_all") : u.assigned_commune)}</td><td>${yesNo(u.is_active)}</td></tr>`).join("");
+    <td>${esc(u.assigned_commune === "ALL" ? t("usr_scope_all") : u.assigned_commune)}</td><td>${yesNo(u.is_active)}</td>
+    <td><button class="btn ghost sm" onclick="openUserForm(${u.id})">${esc(t("btn_edit"))}</button></td></tr>`).join("");
   $("roles-body").innerHTML = roles.map(r => `<tr><td><b>${esc(nm(r, "name"))}</b><br><span class="muted">${esc(r.code)}</span></td>
     <td>${r.permissions.map(p => `<span class="perm-chip">${esc(p)}</span>`).join("")}</td><td>${esc(nm(r, "description"))}</td></tr>`).join("");
 }
 
-function openUserForm() { $("modal-user").classList.add("on"); }
+function openUserForm(id) {
+  const u = id ? S.users.find(x => x.id === id) : null;
+  S.editUserId = u ? u.id : null;
+  $("modal-user").querySelector("form").reset();
+  $("user-form-title").textContent = u ? `${t("usr_edit_title")} • ${u.username}` : t("modal_user_title");
+  $("u-password-lbl").textContent = t(u ? "usr_new_password" : "usr_password");
+  $("u-username").disabled = !!u;
+  $("u-password").required = !u;
+  $("u-active-wrap").style.display = u ? "" : "none";
+  $("u-active").disabled = $("u-role").disabled = !!u && u.id === me.id;  // no locking yourself out
+  if (u) {
+    $("u-username").value = u.username; $("u-fullname").value = u.full_name;
+    $("u-email").value = u.email || ""; $("u-phone").value = u.phone || "";
+    $("u-role").value = u.role_code; $("u-scope").value = u.assigned_commune; $("u-active").checked = u.is_active;
+  }
+  $("modal-user").classList.add("on");
+}
 
 async function submitUser(e) {
   e.preventDefault();
-  try {
-    await api("/api/users", { method: "POST", body: {
-      username: val("u-username").trim(), password: val("u-password"), full_name: val("u-fullname").trim(),
-      email: val("u-email").trim(), phone: val("u-phone").trim(), role_code: val("u-role"), assigned_commune: val("u-scope")
-    } });
+  await once(e.target, async () => {
+    const id = S.editUserId;
+    const body = {
+      full_name: val("u-fullname").trim(), email: val("u-email").trim(), phone: val("u-phone").trim(),
+      role_code: val("u-role"), assigned_commune: val("u-scope")
+    };
+    if (id) {
+      body.is_active = chk("u-active");
+      if (val("u-password")) body.new_password = val("u-password");
+      await api("/api/users/" + id, { method: "PUT", body });
+    } else {
+      await api("/api/users", { method: "POST", body: { ...body, username: val("u-username").trim(), password: val("u-password") } });
+    }
     closeModal("modal-user"); toast(t("saved_ok"));
-    e.target.reset();
     await renderUsers();
-  } catch (err) { if (err.message !== "401") toast(err.message, true); }
+  });
 }
 
 async function renderAudit() {
@@ -1259,14 +1530,29 @@ document.addEventListener("keydown", e => {
   }
 });
 
-(async function boot() {
+async function boot() {
+  if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/sw.js").catch(() => { });
+  applyI18n();  // labels first: the unlock dialog can appear before any data arrives
+  try { await Offline.init(me.username); } catch (e) { /* private browsing: online only */ }
   try {
-    me = await api("/api/auth/me");
+    try { me = await send("/api/auth/me"); }
+    catch (e) {
+      if (e.status === 401) return logout(true);
+      if (!e.network) throw e;
+      if (!await Offline.promptUnlock()) {
+        $("v-dashboard").classList.add("on");
+        $("v-dashboard").innerHTML = `<div class="empty">${esc(t("off_start_fail"))}</div>`;
+        return;
+      }
+      Offline.setOffline(true);
+      me = await api("/api/auth/me");
+    }
     localStorage.setItem("mcnv_user", JSON.stringify(me));
     PERMS = new Set(me.permissions || []);
+    if (me.must_change_password) { applyI18n(); openForcedPasswordForm(); return; }
     S.meta = await api("/api/meta");
     S.modelGroups = S.meta.model_groups;
-    if (can("manage_users")) S.roles = await api("/api/roles");
+    if (can("manage_users") && !Offline.active()) S.roles = await api("/api/roles");
     await reloadData();
   } catch (e) { if (e.message !== "401") toast(e.message, true); return; }
   applyI18n();
@@ -1274,4 +1560,7 @@ document.addEventListener("keydown", e => {
   renderNav();
   const want = location.hash.replace("#", "");
   await go(allowedViews().includes(want) ? want : "dashboard");
-})();
+  if (Offline.ready()) Offline.sync();
+}
+// after every script on the page has loaded
+document.addEventListener("DOMContentLoaded", boot);

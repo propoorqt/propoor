@@ -1,0 +1,30 @@
+# === Databases & Personal/Sensitive Data ===
+*.db
+*.db.*
+*.sqlite
+*.sqlite3
+media_uploads/
+backups/
+private_data/
+data_location.txt
+Data/
+Hop dong/
+17. Hồ Thị Mưng_Xa Bai_Nuôi lợn.docx
+HKD_3c_Kế hoạch phát triển nông trại.docx
+test_out.xlsx
+
+# === Python Cache & Virtual Environments ===
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# === Logs & Local Temp ===
+logs/
+*.log
+.superpowers/
+.DS_Store
+Thumbs.db

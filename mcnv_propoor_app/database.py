@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
+import logging
 import os
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker, declarative_base
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+from paths import DATA_DIR
+
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
-    f"sqlite:///{os.path.join(BASE_DIR, 'mcnv_propoor.db')}"
+    f"sqlite:///{os.path.join(DATA_DIR, 'mcnv_propoor.db')}"
 )
 
 connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
@@ -15,20 +17,36 @@ engine = create_engine(DATABASE_URL, connect_args=connect_args, echo=False)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
+if DATABASE_URL.startswith("sqlite"):
+    @event.listens_for(engine, "connect")
+    def _durable_sqlite(dbapi_connection, _record):
+        cur = dbapi_connection.cursor()
+        cur.execute("PRAGMA foreign_keys=ON")     # no orphaned household data
+        cur.execute("PRAGMA synchronous=FULL")    # a confirmed save survives a power cut
+        cur.execute("PRAGMA busy_timeout=15000")  # concurrent savers wait instead of failing
+        cur.close()
+
 
 # Columns added after the first release, per table: (column, SQL type). create_all() never
 # alters an existing table, so these are applied by hand via ALTER TABLE on every startup.
+_VERSION = ("version", "INTEGER NOT NULL DEFAULT 1")
+_SOFT_DELETE = [("deleted_at", "DATETIME"), ("deleted_by", "INTEGER")]
 _NEW_COLUMNS = {
     "households": [
         ("verified", "BOOLEAN DEFAULT 0"), ("import_ref", "VARCHAR(40)"),
         ("key_person_name", "VARCHAR(120) DEFAULT ''"), ("key_person_phone", "VARCHAR(30) DEFAULT ''"),
         ("current_cycle", "INTEGER DEFAULT 1"), ("current_stage", "VARCHAR(30) DEFAULT 'cap_phat'"),
         ("household_status", "VARCHAR(30) DEFAULT 'tot'"), ("last_updated_at", "DATETIME"),
+        _VERSION, ("archived_at", "DATETIME"), ("archived_by", "INTEGER"), ("archive_reason", "TEXT"),
     ],
-    "media_attachments": [("mime_type", "VARCHAR(60)"), ("description", "TEXT"), ("uploaded_by", "INTEGER")],
+    "users": [("must_change_password", "BOOLEAN DEFAULT 0")],
+    "media_attachments": [("mime_type", "VARCHAR(60)"), ("description", "TEXT"), ("uploaded_by", "INTEGER"), *_SOFT_DELETE],
+    "gis_features": [*_SOFT_DELETE],
+    "support_packages": [_VERSION],
     "monitoring_rounds": [
         ("update_frequency", "VARCHAR(20) DEFAULT 'monthly'"), ("field_officer_name", "VARCHAR(120) DEFAULT ''"),
         ("form_progress_pct", "INTEGER DEFAULT 0"), ("next_due_date", "VARCHAR(20)"),
+        ("difficulties", "TEXT DEFAULT ''"), _VERSION,
     ],
 }
 
@@ -41,6 +59,21 @@ _NEW_INDEXES = {
     "media_attachments": ["household_id"],
     "support_packages": ["household_id"],
 }
+
+
+def pending_changes(bind=None) -> list:
+    """Schema changes the next startup would make to an existing database (empty for a new one)."""
+    from sqlalchemy import inspect
+    insp = inspect(bind or engine)
+    tables = set(insp.get_table_names())
+    if not tables:
+        return []
+    missing = [f"table {t}" for t in Base.metadata.tables if t not in tables]
+    for table, columns in _NEW_COLUMNS.items():
+        if table in tables:
+            existing = {c["name"] for c in insp.get_columns(table)}
+            missing += [f"{table}.{col}" for col, _ in columns if col not in existing]
+    return missing
 
 
 def ensure_schema():
@@ -60,8 +93,18 @@ def ensure_schema():
         for table, cols in _NEW_INDEXES.items():
             if table not in tables:
                 continue
+            existing = {c["name"] for c in inspect(conn).get_columns(table)}
             for col in cols:
-                conn.execute(text(f"CREATE INDEX IF NOT EXISTS ix_{table}_{col} ON {table} ({col})"))
+                if col in existing:
+                    conn.execute(text(f"CREATE INDEX IF NOT EXISTS ix_{table}_{col} ON {table} ({col})"))
+        # one record per household and visit number, enforced by the database where the data allows it
+        if "monitoring_rounds" in tables and "round_number" in {c["name"] for c in inspect(conn).get_columns("monitoring_rounds")}:
+            duplicated = conn.execute(text("SELECT 1 FROM monitoring_rounds GROUP BY household_id, round_number "
+                                           "HAVING COUNT(*) > 1 LIMIT 1")).first()
+            if duplicated:
+                logging.getLogger("mcnv").warning("Duplicate monitoring rounds exist; unique index not created")
+            else:
+                conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ux_round ON monitoring_rounds (household_id, round_number)"))
 
 
 def get_db():
@@ -71,4 +114,3 @@ def get_db():
         yield db
     finally:
         db.close()
-

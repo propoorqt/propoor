@@ -1,0 +1,162 @@
+/* MCNV PRO-POOR M&E — AI Copilot Configuration & Domain Knowledge */
+(function (global) {
+  "use strict";
+
+  function fmtNum(n) {
+    return Number(n || 0).toLocaleString("vi-VN");
+  }
+
+  function getMcnvContext() {
+    const state = typeof S !== "undefined" ? S : null;
+    if (!state) return null;
+    // only the profile that is open now counts as "the household being viewed"
+    const open = state.profileId && state.profileDetail && state.profileDetail.id === state.profileId;
+    const hh = open ? state.profileDetail : null;
+    return {
+      view: state.view || "dashboard",
+      kpis: state.dash ? state.dash.kpis : null,
+      attention: state.dash ? state.dash.attention : [],
+      households: Array.isArray(state.hh) ? state.hh : [],
+      selectedHousehold: hh || null
+    };
+  }
+
+  // Household names, phones and coordinates are personal data (ToR §4.3): only aggregates may leave the browser.
+  function getProxyContext(ctx) {
+    return ctx ? { view: ctx.view, kpis: ctx.kpis } : null;
+  }
+
+  const MCNV_QUICK_QUESTIONS = [
+    { label: "Phân tích hộ đang xem", q: "Phân tích chi tiết hộ gia đình tôi đang xem" },
+    { label: "Tổng quan KPI dự án", q: "Tổng quan KPI và tiến độ M&E hiện tại thế nào?" },
+    { label: "Hộ cần chú ý / thiếu GPS", q: "Có bao nhiêu hộ cần chú ý, chậm tiến độ hoặc chưa có tọa độ GPS?" },
+    { label: "Cách chấm M&E & minh chứng", q: "Quy trình nhập đợt giám sát M&E và tải ảnh minh chứng?" },
+    { label: "Cách dùng WebGIS bản đồ", q: "Hướng dẫn sử dụng bản đồ WebGIS và định vị hộ?" },
+    { label: "Xuất báo cáo Excel", q: "Cách xuất báo cáo Excel tổng hợp M&E?" }
+  ];
+
+  const MCNV_RULES = [
+    {
+      id: "selected_household",
+      keywords: ["ho dang xem", "ho dang chon", "ho nay", "phan tich ho", "ho so ho", "chi tiet ho"],
+      minScore: 1,
+      answer: function (ctx) {
+        const d = ctx && ctx.selectedHousehold;
+        if (!d) {
+          return "Hiện chưa có hộ nào đang mở chi tiết.\nBạn hãy bấm vào một hộ trên Bảng điều khiển, danh sách Hộ gia đình hoặc điểm trên Bản đồ WebGIS để mở hồ sơ, sau đó hỏi lại tôi nhé.";
+        }
+        const gps = d.lat != null && d.lng != null ? `${Number(d.lat).toFixed(5)}, ${Number(d.lng).toFixed(5)}` : "Chưa có tọa độ GPS";
+        const village = d.village_vi || d.village_name || d.village || "-";
+        const commune = d.commune_vi || d.commune_name || d.commune || "-";
+        const rounds = Array.isArray(d.rounds) ? d.rounds.length : (d.round_count || 0);
+        const lines = [
+          `HỒ SƠ HỘ ${d.smart_id || ""} — ${d.head_name || "Chưa rõ chủ hộ"}:`,
+          `• Phụ nữ thụ hưởng: ${d.beneficiary_woman_name || "-"}`,
+          `• Địa bàn: ${village} / ${commune}`,
+          `• Mô hình sinh kế: ${d.model_type || "-"}`,
+          `• Định mức hỗ trợ: ${fmtNum(d.support_amount_vnd)} VNĐ`,
+          `• Trạng thái xác minh: ${d.verified ? "Đã xác minh" : "Chưa xác minh"}`,
+          `• Tọa độ GPS: ${gps}`,
+          `• Số đợt giám sát M&E đã ghi nhận: ${rounds}`
+        ];
+        if (d.livelihood && d.livelihood.disbursement_status) {
+          lines.push(`• Giải ngân: ${d.livelihood.disbursement_status}`);
+        }
+        return lines.join("\n");
+      }
+    },
+    {
+      id: "project_kpis",
+      keywords: ["tong quan", "kpi", "bao nhieu ho", "tien do", "ngan sach", "thong ke"],
+      minScore: 1,
+      answer: function (ctx) {
+        const k = ctx && ctx.kpis;
+        if (!k) {
+          return "Dữ liệu KPI chưa nạp xong. Bạn vui lòng đợi trang tải xong bảng điều khiển rồi thử lại.";
+        }
+        return (
+          "TỔNG QUAN DỰ ÁN MCNV PRO-POOR M&E:\n" +
+          `• Tổng số hộ: ${fmtNum(k.total_households)} / mục tiêu ${fmtNum(k.target_households)} hộ\n` +
+          `• Đã xác minh: ${fmtNum(k.verified_households)} / ${fmtNum(k.total_households)} hộ\n` +
+          `• Tổng ngân sách hỗ trợ: ${fmtNum(k.total_budget_m)} triệu VNĐ\n` +
+          `• Tỷ lệ hộ do phụ nữ làm chủ: ${k.woman_headed_pct}%\n` +
+          `• Đã giám sát M&E: ${fmtNum(k.monitored_households)} | Chưa giám sát: ${fmtNum(k.not_monitored_households)}\n` +
+          `• Chậm tiến độ: ${fmtNum(k.delayed_households)} | Cảnh báo rủi ro: ${fmtNum(k.risk_alerts)}\n` +
+          `• Chưa có tọa độ GPS: ${fmtNum(k.unlocated_households)} hộ`
+        );
+      }
+    },
+    {
+      id: "attention_and_gps",
+      keywords: ["can chu y", "chua co toa do", "thieu gps", "cham tien do", "rui ro", "canh bao"],
+      minScore: 1,
+      answer: function (ctx) {
+        const k = ctx && ctx.kpis;
+        const att = (ctx && ctx.attention) || [];
+        const lines = ["TÌNH TRẠNG CẦN CHÚ Ý & THIẾU GPS:"];
+        if (k) {
+          lines.push(`• Hộ chưa giám sát M&E: ${fmtNum(k.not_monitored_households)}`);
+          lines.push(`• Hộ chậm tiến độ: ${fmtNum(k.delayed_households)}`);
+          lines.push(`• Cảnh báo rủi ro: ${fmtNum(k.risk_alerts)}`);
+          lines.push(`• Hộ chưa định vị GPS: ${fmtNum(k.unlocated_households)}`);
+        }
+        if (att.length) {
+          lines.push(`\nTop ${Math.min(5, att.length)} hộ trong danh sách cần ưu tiên xử lý:`);
+          att.slice(0, 5).forEach((a) => {
+            lines.push(`- ${a.smart_id} (${a.head_name}): tiến độ ${a.progress}%`);
+          });
+        } else {
+          lines.push("• Hiện chưa có hộ nào nằm trong danh sách cảnh báo ưu tiên.");
+        }
+        return lines.join("\n");
+      }
+    },
+    {
+      id: "me_workflow",
+      keywords: ["m&e", "dot giam sat", "minh chung", "tai anh", "watermark", "am thanh", "cham diem"],
+      minScore: 1,
+      answer:
+        "QUY TRÌNH GIÁM SÁT M&E & TẢI MINH CHỨNG:\n" +
+        "1. Mở hồ sơ một hộ (từ danh sách hộ, bản đồ hoặc mục M&E).\n" +
+        "2. Bấm '+ Ghi nhận đợt giám sát': ngày, cán bộ, tiến độ (%), kết quả, khó khăn, nhu cầu hỗ trợ và hạn cập nhật tiếp theo.\n" +
+        "3. Bấm '+ Tải ảnh/ghi âm' để gắn minh chứng vào đúng đợt; có thể đóng dấu tọa độ + thời gian lên ảnh."
+    },
+    {
+      id: "webgis_guide",
+      keywords: ["ban do", "webgis", "dinh vi", "ve doi tuong", "polygon", "diem", "toa do"],
+      minScore: 1,
+      answer:
+        "HƯỚNG DẪN SỬ DỤNG BẢN ĐỒ WEBGIS:\n" +
+        "• Thanh bên trái cho phép lọc theo xã/thôn, nhóm mô hình sinh kế và bật/tắt lớp bản đồ.\n" +
+        "• Thanh công cụ bên phải hỗ trợ chọn đối tượng, vẽ điểm/đường/vùng công trình sinh kế.\n" +
+        "• Nếu hộ chưa có GPS, mở hồ sơ hộ và bấm 'Cập nhật vị trí' để chọn trực tiếp trên bản đồ hoặc lấy GPS thiết bị."
+    },
+    {
+      id: "excel_export",
+      keywords: ["xuat excel", "bao cao", "tai ve", "tong hop"],
+      minScore: 1,
+      answer:
+        "XUẤT BÁO CÁO EXCEL M&E:\n" +
+        "• Toàn bộ dữ liệu: vào mục 'Báo cáo' và bấm 'Tải báo cáo Excel'.\n" +
+        "• Theo bộ lọc: vào 'Hồ sơ hộ hưởng lợi', chọn bộ lọc rồi bấm 'Xuất Excel danh sách đang lọc'.\n" +
+        "• Chỉ vai trò Quản trị viên và Quản lý dự án được xuất dữ liệu."
+    }
+  ];
+
+  document.addEventListener("DOMContentLoaded", function () {
+    if (!global.AiCopilot) return;
+    global.mcnvAi = global.AiCopilot.init({
+      title: "Trợ lý AI • MCNV PRO-POOR M&E",
+      fabLabel: "Hỏi AI M&E",
+      placeholder: "Hỏi về KPI, hộ đang xem, GPS, M&E, báo cáo...",
+      storageKey: "mcnv_ai_proxy_url",
+      welcomeMessage:
+        "Xin chào! Tôi là Trợ lý AI nội bộ của hệ thống MCNV PRO-POOR M&E.\n" +
+        "Tôi có thể đọc trực tiếp số liệu KPI dự án và hồ sơ hộ bạn đang mở. Hãy bấm câu hỏi gợi ý bên trên hoặc nhập câu hỏi bất kỳ.",
+      quickQuestions: MCNV_QUICK_QUESTIONS,
+      rules: MCNV_RULES,
+      getContext: getMcnvContext,
+      getProxyContext: getProxyContext
+    });
+  });
+})(window);

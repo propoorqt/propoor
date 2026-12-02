@@ -286,7 +286,7 @@ Object.assign(I18N.vi, {
   err_generic: "Có lỗi xảy ra", err_denied: "Bạn không có quyền thực hiện thao tác này", saved_ok: "Đã lưu dữ liệu",
   // dashboard
   dash_title: "Bảng điều khiển Giám sát & Đánh giá",
-  kpi_hh_target: "Hộ đã nhập / mục tiêu", kpi_verified: "Hộ đã xác minh", kpi_budget_m: "Hỗ trợ (triệu VND)",
+  kpi_hh_target: "Hộ đã nhập / mục tiêu", kpi_verified: "Hộ đã xác minh", kpi_budget_m: "Ngân sách được duyệt (triệu VND)",
   kpi_woman_pct: "Phụ nữ làm chủ hộ", kpi_monitored_hh: "Hộ đã giám sát", kpi_not_monitored: "Hộ chưa giám sát",
   kpi_delayed: "Chậm tiến độ", kpi_risk_alerts: "Cảnh báo rủi ro", kpi_unlocated: "Chưa có tọa độ",
   kpi_delayed_hint: "Tiến độ mới nhất dưới",
@@ -328,7 +328,7 @@ Object.assign(I18N.vi, {
   fm_model: "Mô hình sinh kế", fm_model_other: "Khác (nhập mới)...", fm_model_other_lbl: "Tên mô hình mới", fm_village: "Thôn", fm_head: "Chủ hộ", fm_woman: "Phụ nữ hưởng lợi", fm_woman_head: "Phụ nữ là chủ hộ",
   fm_ethnicity: "Dân tộc", fm_poverty: "Phân loại hộ", fm_members: "Số thành viên", fm_phone: "Điện thoại",
   fm_lat: "Vĩ độ (Lat)", fm_lng: "Kinh độ (Lng)", fm_pick_map: "Chọn trên bản đồ", fm_use_gps: "Dùng GPS",
-  fm_activity: "Hoạt động sinh kế (VI)", fm_activity_en: "Hoạt động sinh kế (EN)", fm_amount: "Giá trị hỗ trợ (VND)",
+  fm_activity: "Hoạt động sinh kế (VI)", fm_activity_en: "Hoạt động sinh kế (EN)", fm_amount: "Ngân sách hỗ trợ được duyệt (VND)",
   fm_status: "Tình trạng triển khai", fm_verified: "Đã xác minh hồ sơ và vị trí", fm_counterpart: "Đối ứng của hộ",
   fm_disb: "Giải ngân", fm_immutable: "Mã Smart ID, mô hình và thôn không thể thay đổi sau khi tạo",
   fm_coord_hint: "Tọa độ gợi ý theo thôn, hãy chỉnh lại cho đúng vị trí nhà",
@@ -388,7 +388,7 @@ Object.assign(I18N.en, {
   common_save: "Save", common_cancel: "Cancel", common_close: "Close", common_actions: "Actions", common_total: "Total",
   err_generic: "Something went wrong", err_denied: "You do not have permission for this action", saved_ok: "Data saved",
   dash_title: "Monitoring & Evaluation Dashboard",
-  kpi_hh_target: "Households entered / target", kpi_verified: "Verified households", kpi_budget_m: "Support (million VND)",
+  kpi_hh_target: "Households entered / target", kpi_verified: "Verified households", kpi_budget_m: "Approved budget (million VND)",
   kpi_woman_pct: "Woman-headed households", kpi_monitored_hh: "Households monitored", kpi_not_monitored: "Not yet monitored",
   kpi_delayed: "Behind schedule", kpi_risk_alerts: "Risk alerts", kpi_unlocated: "Without coordinates",
   kpi_delayed_hint: "Latest progress below",
@@ -428,7 +428,7 @@ Object.assign(I18N.en, {
   fm_model: "Livelihood model", fm_model_other: "Other (type new)...", fm_model_other_lbl: "New model name", fm_village: "Village", fm_head: "Household head", fm_woman: "Beneficiary woman", fm_woman_head: "Woman is household head",
   fm_ethnicity: "Ethnicity", fm_poverty: "Poverty class", fm_members: "Household members", fm_phone: "Phone",
   fm_lat: "Latitude", fm_lng: "Longitude", fm_pick_map: "Pick on map", fm_use_gps: "Use GPS",
-  fm_activity: "Livelihood activity (VI)", fm_activity_en: "Livelihood activity (EN)", fm_amount: "Support value (VND)",
+  fm_activity: "Livelihood activity (VI)", fm_activity_en: "Livelihood activity (EN)", fm_amount: "Approved support budget (VND)",
   fm_status: "Implementation status", fm_verified: "Record and location verified", fm_counterpart: "Household counterpart",
   fm_disb: "Disbursement", fm_immutable: "Smart ID, model and village cannot be changed after creation",
   fm_coord_hint: "Coordinates are suggested from the village; adjust to the actual house location",
@@ -470,6 +470,38 @@ Object.assign(I18N.en, {
   th_target: "Target", th_detail: "Detail"
 });
 
+// ---- accounts, backup, support packages, visit form (v1.2) ----
+Object.assign(I18N.vi, {
+  btn_back_map: "← Quay lại", btn_export_filtered: "Xuất Excel danh sách đang lọc",
+  f_mon_overdue: "Quá hạn cập nhật", f_gps_yes: "Có tọa độ", f_gps_no: "Chưa có tọa độ",
+  fm_coord_hint: "Để trống nếu chưa đo. Bấm \"Dùng GPS\" khi đứng tại nhà hộ, hoặc chọn trên bản đồ.",
+  fm_need_source: "Nhập nguồn tiền cho gói hỗ trợ ban đầu", fm_dup_confirm: "Thôn này đã có hộ cùng tên chủ hộ. Vẫn thêm hộ mới? Hộ đã có:",
+  fm_counterpart_vnd: "Giá trị đối ứng (VND)",
+  btn_add_support: "+ Thêm gói hỗ trợ", sup_title: "Gói hỗ trợ", sup_inkind_desc: "Hiện vật (mô tả)",
+  sup_inkind_value: "Giá trị hiện vật (VND)", sup_date: "Ngày hỗ trợ",
+  rnd_officer: "Cán bộ giám sát", rnd_frequency: "Tần suất cập nhật", rnd_monthly: "Hằng tháng", rnd_quarterly: "Hằng quý",
+  rnd_due: "Hạn cập nhật tiếp theo", rnd_difficulties: "Khó khăn", rnd_existing: "(đã ghi)",
+  acc_menu: "Tài khoản & cài đặt", acc_change_pw: "Đổi mật khẩu", acc_pw_current: "Mật khẩu hiện tại",
+  acc_pw_new: "Mật khẩu mới (tối thiểu 6 ký tự)", acc_pw_confirm: "Nhập lại mật khẩu mới", acc_pw_mismatch: "Hai mật khẩu mới không giống nhau",
+  acc_pw_changed: "Đã đổi mật khẩu", acc_backup: "Tải bản sao lưu dữ liệu (.zip)", acc_backup_busy: "Đang tạo bản sao lưu...",
+  usr_edit_title: "Sửa tài khoản", usr_new_password: "Đặt lại mật khẩu (để trống nếu giữ nguyên)", usr_active: "Tài khoản đang hoạt động"
+});
+Object.assign(I18N.en, {
+  btn_back_map: "← Back", btn_export_filtered: "Export filtered list (Excel)",
+  f_mon_overdue: "Update overdue", f_gps_yes: "Has coordinates", f_gps_no: "No coordinates",
+  fm_coord_hint: "Leave empty until measured. Press \"Use GPS\" while at the house, or pick on the map.",
+  fm_need_source: "Enter the funding source of the initial support package", fm_dup_confirm: "This village already has a household with the same head name. Add another one? Existing:",
+  fm_counterpart_vnd: "Counterpart value (VND)",
+  btn_add_support: "+ Add support package", sup_title: "Support package", sup_inkind_desc: "In-kind (description)",
+  sup_inkind_value: "In-kind value (VND)", sup_date: "Support date",
+  rnd_officer: "Visiting officer", rnd_frequency: "Update frequency", rnd_monthly: "Monthly", rnd_quarterly: "Quarterly",
+  rnd_due: "Next update due", rnd_difficulties: "Difficulties", rnd_existing: "(recorded)",
+  acc_menu: "Account & settings", acc_change_pw: "Change password", acc_pw_current: "Current password",
+  acc_pw_new: "New password (min. 6 characters)", acc_pw_confirm: "Repeat new password", acc_pw_mismatch: "The new passwords do not match",
+  acc_pw_changed: "Password changed", acc_backup: "Download data backup (.zip)", acc_backup_busy: "Preparing backup...",
+  usr_edit_title: "Edit account", usr_new_password: "Reset password (leave empty to keep)", usr_active: "Account is active"
+});
+
 // Stored data values are Vietnamese (database); translate known values for the English UI.
 const DATA_EN = {
   "Đang triển khai": "In progress", "Hoàn thành": "Completed", "Tạm dừng": "Paused",
@@ -477,6 +509,7 @@ const DATA_EN = {
   "Vân Kiều": "Van Kieu", "Pa Cô": "Pa Co", "Khác": "Other",
   "Ổn định": "Stable", "Phát triển tốt": "Developing well", "Cảnh báo thiếu nước": "Water shortage warning",
   "Bình thường": "Normal", "Đã giải ngân": "Disbursed", "Chưa giải ngân": "Not yet disbursed", "Không": "None",
+  "Đã giải ngân một phần": "Partially disbursed", "Chậm phát triển": "Growing slowly", "Có dấu hiệu bệnh": "Signs of disease",
   // Livelihood model groups (field intake sheet's "Danh mục nhóm mô hình")
   "Trồng cà phê": "Coffee growing", "Trồng keo/tràm": "Acacia growing", "Trồng lạc": "Peanut growing",
   "Vườn rau": "Vegetable garden", "Nấm": "Mushroom growing", "Nuôi bò": "Cattle raising", "Nuôi lợn": "Pig raising",

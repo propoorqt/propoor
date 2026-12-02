@@ -34,6 +34,39 @@ DATA_COLUMNS = [
     ("Nguồn tiền", "funding_source", 16, "text"),
     ("Tiền mặt hỗ trợ (VND)", "support_cash_vnd", 16, "int"),
     ("Đối ứng (VND)", "counterpart_vnd", 16, "int"),
+    # appended after the original columns so existing cell references stay where they were
+    ("Hoạt động sinh kế", "activity_vi", 34, "text"),
+    ("Dân tộc", "ethnicity", 12, "text"),
+    ("Phân loại hộ", "poverty_status", 14, "text"),
+    ("Số thành viên", "member_count", 10, "int"),
+    ("Điện thoại", "phone", 14, "text"),
+    ("Vĩ độ", "lat", 11, "coord"),
+    ("Kinh độ", "lng", 11, "coord"),
+    ("Đối ứng của hộ", "counterpart_description", 30, "text"),
+    ("Giải ngân", "disbursement_status", 18, "text"),
+    ("Giai đoạn", "current_stage", 18, "code"),
+    ("Tình trạng hộ", "household_status", 14, "code"),
+]
+CODE_LABELS = {
+    "cap_phat": "Cấp phát", "theo_doi_3m": "Theo dõi 3 tháng", "theo_doi_6m": "Theo dõi 6 tháng",
+    "nghiem_thu": "Nghiệm thu", "tot": "Tốt", "can_ho_tro": "Cần hỗ trợ", "rui_ro": "Rủi ro",
+    "chua_giai_ngan": "Chưa giải ngân", "da_giai_ngan_1": "Đã giải ngân đợt 1", "hoan_thanh": "Hoàn thành",
+    "monthly": "Hằng tháng", "quarterly": "Hằng quý",
+}
+PACKAGE_SHEET = "Gói hỗ trợ"
+PACKAGE_COLUMNS = [
+    ("Mã Smart ID", "smart_id", 14, "text"), ("Nguồn tiền", "funding_source", 20, "text"),
+    ("Tiền mặt (VND)", "support_cash_vnd", 16, "int"), ("Hiện vật", "support_inkind_desc", 30, "text"),
+    ("Giá trị hiện vật (VND)", "support_inkind_value_vnd", 18, "int"), ("Đối ứng (VND)", "counterpart_vnd", 16, "int"),
+    ("Trạng thái giải ngân", "disbursement_status", 20, "code"), ("Ngày hỗ trợ", "disbursed_at", 14, "text"),
+]
+ROUND_COLUMNS = [
+    ("Mã Smart ID", "smart_id", 14, "text"), ("Đợt", "round_number", 6, "int"),
+    ("Ngày giám sát", "monitoring_date", 14, "text"), ("Cán bộ hiện trường", "field_officer_name", 22, "text"),
+    ("Tiến độ (%)", "progress_percent", 11, "int"), ("Tình hình", "health_status", 22, "text"),
+    ("Cảnh báo rủi ro", "risk_flag", 12, "bool"), ("Kết quả / ghi chú", "notes", 34, "text"),
+    ("Khó khăn", "difficulties", 30, "text"), ("Nhu cầu hỗ trợ", "needs_support", 30, "text"),
+    ("Hạn cập nhật", "next_due_date", 14, "text"), ("Tần suất", "update_frequency", 12, "code"),
 ]
 COL = {key: i + 1 for i, (_, key, _, _) in enumerate(DATA_COLUMNS)}  # 1-based column index by field name
 
@@ -51,32 +84,43 @@ def _style_header(ws, ncols, row=1):
         cell.border = BORDER
 
 
-def _data_sheet(wb, rows):
-    ws = wb.active
-    ws.title = "Dữ liệu hộ"
-    ws.sheet_view.showGridLines = True
-    ws.freeze_panes = "A2"
+def _text_cell(ws, row, column, value):
+    """Writes user-entered text. openpyxl turns any string starting with "=" into a live formula,
+    so force those back to plain text (spreadsheet formula injection)."""
+    cell = ws.cell(row=row, column=column, value=value)
+    if isinstance(value, str) and value.startswith("="):
+        cell.data_type = "s"
+    return cell
 
-    for c, (label, _key, width, _kind) in enumerate(DATA_COLUMNS, start=1):
+
+def _table(ws, columns, rows):
+    """Raw-data table with a header row; returns the last row usable in a formula range."""
+    ws.sheet_view.showGridLines = True
+    ws.freeze_panes = "B2"
+    for c, (label, _key, width, _kind) in enumerate(columns, start=1):
         ws.column_dimensions[get_column_letter(c)].width = width
         ws.cell(row=1, column=c, value=label)
-    _style_header(ws, len(DATA_COLUMNS))
+    _style_header(ws, len(columns))
 
-    for r, h in enumerate(rows, start=2):
-        for c, (_label, key, _width, kind) in enumerate(DATA_COLUMNS, start=1):
-            v = h[key]
+    for r, item in enumerate(rows, start=2):
+        for c, (_label, key, _width, kind) in enumerate(columns, start=1):
+            v = item.get(key)  # package totals are overwritten with formulas by the caller
             if kind == "bool":
-                v = 1 if v else 0  # numeric 1/0 so SUM()/COUNTIF() on Sheet 2 can total them directly
-            cell = ws.cell(row=r, column=c, value=v)
+                v = 1 if v else 0  # numeric 1/0 so SUM()/COUNTIF() on the summary can total them directly
+            elif kind == "code":
+                v = CODE_LABELS.get(v, v)
+            if isinstance(v, str) and v.startswith("="):
+                cell = _text_cell(ws, r, c, v)
+            else:
+                cell = ws.cell(row=r, column=c, value=v)
             cell.border = BORDER
             if kind == "int":
                 cell.number_format = "#,##0"
-                cell.alignment = Alignment(horizontal="right")
-            elif kind == "bool":
-                cell.alignment = Alignment(horizontal="center")
-            else:
-                cell.alignment = Alignment(horizontal="left")
-    return ws, len(rows) + 1  # last data row (1 if no rows)
+            elif kind == "coord":
+                cell.number_format = "0.000000"
+            align = "right" if kind in ("int", "coord") else "center" if kind == "bool" else "left"
+            cell.alignment = Alignment(horizontal=align, vertical="top")
+    return max(len(rows) + 1, 2)  # never let a range collapse onto the header row
 
 
 def _kpi_block(ws, start_row, last_row, title):
@@ -91,7 +135,8 @@ def _kpi_block(ws, start_row, last_row, title):
         ("Tỷ lệ phụ nữ làm chủ hộ", f"=IFERROR(SUM({rng('is_woman_headed')})/COUNTA({total_ref}),0)", "0.0%"),
         ("Hộ đã giám sát", f"=SUM({rng('monitored')})", "#,##0"),
         ("Cảnh báo rủi ro", f"=SUM({rng('risk_flag')})", "#,##0"),
-        ("Tiến độ trung bình (%)", f"=IFERROR(AVERAGE({rng('progress')}),0)", "0.0"),
+        ("Tiến độ trung bình (%, hộ đã giám sát)",
+         f"=IFERROR(AVERAGEIF({rng('monitored')},1,{rng('progress')}),0)", "0.0"),
     ]
     for label, formula, fmt in kpis:
         ws.cell(row=r, column=1, value=label).border = BORDER
@@ -104,25 +149,23 @@ def _kpi_block(ws, start_row, last_row, title):
     return r + 1
 
 
-def _breakdown_table(ws, start_row, last_row, title, key, labels, money_key="support_amount_vnd", money_label="Hỗ trợ (VND)"):
+def _breakdown_table(ws, start_row, title, key_rng, money_rng, labels, count_label="Số hộ", money_label="Hỗ trợ (VND)"):
     """One COUNTIF/SUMIF row per label (e.g. commune, village or model group) plus a formula TOTAL row."""
     ws.cell(row=start_row, column=1, value=title).font = Font(bold=True, color=GREEN, size=13)
     r = start_row + 1
-    headers = ["Nhóm", "Số hộ", money_label]
+    headers = ["Nhóm", count_label, money_label]
     for c, h in enumerate(headers, start=1):
         ws.cell(row=r, column=c, value=h)
     _style_header(ws, len(headers), row=r)
     r += 1
     first_data_row = r
-    key_rng = f"'Dữ liệu hộ'!${_col_letter(key)}$2:${_col_letter(key)}${last_row}"
-    budget_rng = f"'Dữ liệu hộ'!${_col_letter(money_key)}$2:${_col_letter(money_key)}${last_row}"
     for label in labels:
-        ws.cell(row=r, column=1, value=label).border = BORDER
+        _text_cell(ws, r, 1, label).border = BORDER
         cnt = ws.cell(row=r, column=2, value=f'=COUNTIF({key_rng},$A{r})')
         cnt.border = BORDER
         cnt.number_format = "#,##0"
         cnt.alignment = Alignment(horizontal="right")
-        bud = ws.cell(row=r, column=3, value=f'=SUMIF({key_rng},$A{r},{budget_rng})')
+        bud = ws.cell(row=r, column=3, value=f'=SUMIF({key_rng},$A{r},{money_rng})')
         bud.border = BORDER
         bud.number_format = "#,##0"
         bud.alignment = Alignment(horizontal="right")
@@ -142,13 +185,27 @@ def _breakdown_table(ws, start_row, last_row, title, key, labels, money_key="sup
     return r + 1
 
 
-def build_households_workbook(rows: list) -> Workbook:
+def build_households_workbook(rows: list, rounds: list, packages: list) -> Workbook:
     wb = Workbook()
     wb.properties.creator = AUTHOR
     wb.properties.lastModifiedBy = AUTHOR
     wb.properties.title = "MCNV PRO-POOR - Danh sách hộ hưởng lợi"
 
-    data_ws, last_row = _data_sheet(wb, rows)
+    data_ws = wb.active
+    data_ws.title = "Dữ liệu hộ"
+    last_row = _table(data_ws, DATA_COLUMNS, rows)
+    rounds_ws = wb.create_sheet("Giám sát")
+    _table(rounds_ws, ROUND_COLUMNS, rounds)
+    package_ws = wb.create_sheet(PACKAGE_SHEET)
+    pkg_last = _table(package_ws, PACKAGE_COLUMNS, packages)
+    pkg = lambda col: f"'{PACKAGE_SHEET}'!${col}$2:${col}${pkg_last}"  # B source, C cash, F counterpart
+    # a household can hold several packages: total them with formulas rather than showing only the first
+    for r in range(2, len(rows) + 2):
+        for key, col in (("support_cash_vnd", "C"), ("counterpart_vnd", "F")):
+            cell = data_ws.cell(row=r, column=COL[key], value=f"=SUMIF({pkg('A')},$A{r},{pkg(col)})")
+            cell.number_format = "#,##0"
+            cell.border = BORDER
+            cell.alignment = Alignment(horizontal="right", vertical="top")
 
     summary = wb.create_sheet("Tổng hợp")
     summary.sheet_view.showGridLines = True
@@ -162,17 +219,19 @@ def build_households_workbook(rows: list) -> Workbook:
     communes = sorted({h["commune_vi"] for h in rows})
     villages = sorted({h["village_vi"] for h in rows})
     groups = sorted({h["model_type"] for h in rows})
-    row = _breakdown_table(summary, row, last_row, "2. Theo xã", "commune_vi", communes)
-    row = _breakdown_table(summary, row, last_row, "3. Theo thôn", "village_vi", villages)
-    row = _breakdown_table(summary, row, last_row, "4. Theo mô hình sinh kế", "model_type", groups)
-    funding_sources = sorted({h["funding_source"] for h in rows if h["funding_source"]})
-    row = _breakdown_table(summary, row, last_row, "5. Theo nguồn tiền", "funding_source", funding_sources,
-                            money_key="support_cash_vnd", money_label="Tiền mặt hỗ trợ (VND)")
+    data_rng = lambda key: f"'Dữ liệu hộ'!${_col_letter(key)}$2:${_col_letter(key)}${last_row}"
+    for title, key, labels in (("2. Theo xã", "commune_vi", communes), ("3. Theo thôn", "village_vi", villages),
+                               ("4. Theo mô hình sinh kế", "model_type", groups)):
+        row = _breakdown_table(summary, row, title, data_rng(key), data_rng("support_amount_vnd"), labels)
+    funding_sources = sorted({p["funding_source"] for p in packages})
+    row = _breakdown_table(summary, row, "5. Theo nguồn tiền", pkg("B"), pkg("C"), funding_sources,
+                           count_label="Số gói", money_label="Tiền mặt hỗ trợ (VND)")
 
     summary.cell(row=row, column=1,
-                 value=f"Dữ liệu tham chiếu trực tiếp từ {last_row - 1} dòng trong sheet 'Dữ liệu hộ'. "
+                 value=f"Dữ liệu tham chiếu trực tiếp từ {len(rows)} dòng trong sheet 'Dữ liệu hộ'. "
                        "Mọi số liệu trên sheet này là công thức, tự cập nhật khi sửa dữ liệu nguồn.")
     summary.cell(row=row, column=1).font = Font(italic=True, color="64748B", size=10)
-    wb.move_sheet("Tổng hợp", offset=-1)  # summary sheet shown first when the file opens
+    wb.move_sheet("Tổng hợp", offset=-(len(wb.sheetnames) - 1))  # summary sheet shown first when the file opens
+    wb.active = 0
 
     return wb

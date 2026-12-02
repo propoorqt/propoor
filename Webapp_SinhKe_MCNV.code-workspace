@@ -1,0 +1,11 @@
+{
+	"folders": [
+		{
+			"path": "."
+		},
+		{
+			"path": "../../QGIS_Plugin/Map_online/GEOGIS/GEOGIS"
+		}
+	],
+	"settings": {}
+}

@@ -14,15 +14,18 @@ from datetime import datetime
 
 from PIL import Image, ImageDraw, ImageFont
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+from paths import DATA_DIR
+
 # MEDIA_DIR mirrors DATABASE_URL's override pattern so tests (and anyone running a second
 # instance against a scratch DB) don't write uploads into the real app's storage directory.
-UPLOAD_DIR = os.getenv("MEDIA_DIR", os.path.join(BASE_DIR, "media_uploads"))
+UPLOAD_DIR = os.getenv("MEDIA_DIR", os.path.join(DATA_DIR, "media_uploads"))
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 IMAGE_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
 AUDIO_TYPES = {"audio/mpeg": ".mp3", "audio/mp4": ".m4a", "audio/webm": ".webm",
-               "audio/ogg": ".ogg", "audio/wav": ".wav", "audio/x-wav": ".wav"}
+               "audio/ogg": ".ogg", "audio/wav": ".wav", "audio/x-wav": ".wav",
+               # phone voice memos: browsers report .m4a/.aac under these names
+               "audio/x-m4a": ".m4a", "audio/m4a": ".m4a", "audio/aac": ".aac"}
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_AUDIO_BYTES = 20 * 1024 * 1024
 
@@ -67,6 +70,15 @@ def validate_upload(content_type: str, size: int, media_type: str):
     raise MediaError("media_type phải là photo hoặc audio")
 
 
+def is_readable_image(data: bytes) -> bool:
+    """The declared content type comes from the client, so check the bytes really are an image."""
+    try:
+        Image.open(io.BytesIO(data)).verify()
+        return True
+    except Exception:
+        return False
+
+
 def watermark_jpeg(data: bytes, lat: float, lng: float, when: datetime) -> bytes:
     """Burns a GPS + timestamp label onto the bottom-left corner of the image; returns re-encoded JPEG bytes."""
     img = Image.open(io.BytesIO(data))
@@ -101,7 +113,3 @@ def save_file(data: bytes, ext: str) -> str:
     return name
 
 
-def delete_file(filename: str):
-    path = os.path.join(UPLOAD_DIR, filename)
-    if os.path.commonpath([os.path.abspath(path), UPLOAD_DIR]) == UPLOAD_DIR and os.path.exists(path):
-        os.remove(path)

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """API tests against a throw-away SQLite DB. Run:  python -m unittest discover -s tests -v"""
 import io
+import json
 import os
 import sys
 import tempfile
@@ -12,6 +13,25 @@ import openpyxl
 _tmp = tempfile.mkdtemp(prefix="mcnv_test_")
 os.environ["DATABASE_URL"] = f"sqlite:///{os.path.join(_tmp, 'test.db')}"
 os.environ["MEDIA_DIR"] = os.path.join(_tmp, "media")  # keep uploaded test files out of the real app's storage
+os.environ["MCNV_BACKUP_DIR"] = os.path.join(_tmp, "backups")
+os.environ["MCNV_AUTO_BACKUP"] = "0"
+os.environ["MCNV_ALLOW_DEFAULT_PASSWORD"] = "1"  # the seeded demo accounts; test_security switches it off
+
+
+def _field_row(commune, village, n, head, woman, group, activity, woman_headed=False):
+    return {"import_ref": f"XLSX:{commune}:{n:02d}", "commune": commune, "village_code": village, "head_name": head,
+            "woman_name": woman, "is_woman_headed": woman_headed, "activity": activity, "group": group,
+            "counterpart": "", "notes": ""}
+
+
+# synthetic stand-in for the private intake file: 41 Huong Phung + 12 Huong Lap rows
+_rows = [_field_row("HP", "HS", 1, "Chủ Hộ Thử Một", "Phụ Nữ Thử Một", "Trồng cà phê", "San tạo đất trồng cà phê"),
+         _field_row("HP", "DC", 2, "Phụ Nữ Làm Chủ", "Phụ Nữ Làm Chủ", "Kinh doanh nhỏ", "Tạp hóa", True)]
+_rows += [_field_row("HP", "HM", n, f"Chủ Hộ Thử {n}", f"Phụ Nữ Thử {n}", "Nuôi lợn", "Nuôi lợn") for n in range(3, 42)]
+_rows += [_field_row("HL", "KT", n, f"Chủ Hộ Lập {n}", f"Phụ Nữ Lập {n}", "Nuôi bò", "Nuôi bò") for n in range(1, 13)]
+os.environ["MCNV_FIELD_DATA"] = os.path.join(_tmp, "field_households.json")
+with open(os.environ["MCNV_FIELD_DATA"], "w", encoding="utf-8") as _f:
+    json.dump(_rows, _f, ensure_ascii=False)
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -177,16 +197,16 @@ class FieldImportTests(unittest.TestCase):
 
     def test_a_known_field_household_maps_correctly(self):
         rows = client.get("/api/households", headers=auth("locvutrung")).json()
-        la_ham = [r for r in rows if r["head_name"] == "Hồ Văn La Ham" and r["activity_vi"].startswith("San tạo")]
-        self.assertEqual(len(la_ham), 1)
-        self.assertEqual((la_ham[0]["commune_code"], la_ham[0]["village_vi"], la_ham[0]["model_type"]),
+        known = [r for r in rows if r["head_name"] == "Chủ Hộ Thử Một" and r["activity_vi"].startswith("San tạo")]
+        self.assertEqual(len(known), 1)
+        self.assertEqual((known[0]["commune_code"], known[0]["village_vi"], known[0]["model_type"]),
                          ("HP", "Thôn Hướng Sơn", "Trồng cà phê"))
 
     def test_woman_headed_rows_use_woman_as_head(self):
         rows = client.get("/api/households", headers=auth("locvutrung")).json()
-        tam = [r for r in rows if r["head_name"] == "Hồ Thị Tâm" and r["village_vi"] == "Thôn Doa Cũ"][0]
-        self.assertTrue(tam["is_woman_headed"])
-        self.assertEqual(tam["beneficiary_woman_name"], "Hồ Thị Tâm")
+        head = [r for r in rows if r["head_name"] == "Phụ Nữ Làm Chủ" and r["village_vi"] == "Thôn Doa Cũ"][0]
+        self.assertTrue(head["is_woman_headed"])
+        self.assertEqual(head["beneficiary_woman_name"], "Phụ Nữ Làm Chủ")
 
     def test_import_is_idempotent_on_rerun(self):
         before = len(client.get("/api/households", headers=auth("locvutrung")).json())
@@ -393,7 +413,7 @@ class MediaTests(unittest.TestCase):
         self.assertEqual(client.post(f"/api/households/{hl_id}/media", headers=field_hp,
                                      files={"file": ("x.jpg", tiny_jpeg_bytes(), "image/jpeg")}, data={"media_type": "photo"}).status_code, 403)
 
-    def test_delete_removes_db_row_and_file(self):
+    def test_delete_hides_the_attachment_but_keeps_the_file(self):
         h = auth("mcnv_pm")
         hid = new_hh(h).json()["id"]
         r = client.post(f"/api/households/{hid}/media", headers=h,
@@ -404,7 +424,8 @@ class MediaTests(unittest.TestCase):
         disk_path = os.path.join(main.media_store.UPLOAD_DIR, file_path)
         self.assertTrue(os.path.exists(disk_path))
         self.assertEqual(client.delete(f"/api/media/{mid}", headers=h).status_code, 200)
-        self.assertFalse(os.path.exists(disk_path))
+        self.assertTrue(os.path.exists(disk_path))
+        self.assertNotIn(mid, [x["id"] for x in client.get(f"/api/households/{hid}/media", headers=h).json()])
         self.assertEqual(client.get(f"/api/media/{mid}/file", headers=h).status_code, 404)
 
 
@@ -428,7 +449,7 @@ class ExportTests(unittest.TestCase):
         wb = openpyxl.load_workbook(io.BytesIO(r.content))
         self.assertEqual(wb.properties.creator, "Lộc Vũ Trung")
         self.assertEqual(wb.properties.lastModifiedBy, "Lộc Vũ Trung")
-        self.assertEqual(wb.sheetnames, ["Tổng hợp", "Dữ liệu hộ"])
+        self.assertEqual(wb.sheetnames, ["Tổng hợp", "Dữ liệu hộ", "Giám sát", "Gói hỗ trợ"])
         summary = wb["Tổng hợp"]
         data = wb["Dữ liệu hộ"]
         self.assertTrue(data.sheet_view.showGridLines)
@@ -458,7 +479,7 @@ class ExportTests(unittest.TestCase):
 
     def test_xlsx_includes_financial_and_key_person_columns(self):
         h = auth("mcnv_pm")
-        hh_id = new_hh(h, key_person_name="Chị Hồ Thị Lan", key_person_phone="0905123456").json()["id"]
+        hh_id = new_hh(h, key_person_name="Chị Đầu Mối Thử", key_person_phone="0905123456").json()["id"]
         client.post(f"/api/households/{hh_id}/support", headers=h,
                      json={"funding_source": "MCNV", "support_cash_vnd": 4000000, "counterpart_vnd": 500000})
         r = client.get("/api/export/households.xlsx", headers=h)
@@ -481,7 +502,7 @@ class ExportTests(unittest.TestCase):
         rows = list(summary.iter_rows())
         label_row = next(i for i, row in enumerate(rows) if row[0].value == "ZZZ_Unique_Source")
         sumif_formula = rows[label_row][2].value
-        self.assertIn(f"'Dữ liệu hộ'!$Q$2:$Q${wb['Dữ liệu hộ'].max_row}", sumif_formula)  # support_cash_vnd column, not support_amount_vnd
+        self.assertIn(f"'Gói hỗ trợ'!$C$2:$C${wb['Gói hỗ trợ'].max_row}", sumif_formula)  # cash of every package, not support_amount_vnd
 
 
 class SchemaUpgradeTests(unittest.TestCase):
@@ -539,11 +560,11 @@ class MigrationDefaultsTests(unittest.TestCase):
 class ExtendedFieldsTests(unittest.TestCase):
     def test_create_and_update_key_person_and_stage(self):
         h = auth("mcnv_pm")
-        r = new_hh(h, key_person_name="Chị Hồ Thị Lan", key_person_phone="0905123456",
+        r = new_hh(h, key_person_name="Chị Đầu Mối Thử", key_person_phone="0905123456",
                    current_stage="theo_doi_3m", household_status="can_ho_tro")
         self.assertEqual(r.status_code, 200, r.text)
         hh_id = r.json()["id"]
-        self.assertEqual(r.json()["key_person_name"], "Chị Hồ Thị Lan")
+        self.assertEqual(r.json()["key_person_name"], "Chị Đầu Mối Thử")
         self.assertEqual(r.json()["current_stage"], "theo_doi_3m")
         r2 = client.put(f"/api/households/{hh_id}", json={"household_status": "rui_ro"}, headers=h)
         self.assertEqual(r2.status_code, 200, r2.text)

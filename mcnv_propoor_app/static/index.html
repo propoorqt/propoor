@@ -1,589 +1,2544 @@
 <!DOCTYPE html>
 <html lang="vi">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1B5E20">
+  <link rel="manifest" href="/static/manifest.webmanifest">
   <title>MCNV PRO-POOR M&E</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
-  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+  <script src="/static/vendor/chart.umd.js"></script>
+  <link rel="stylesheet" href="/static/vendor/leaflet.css" />
+  <script src="/static/vendor/leaflet.js"></script>
+  <link rel="stylesheet" href="/static/vendor/MarkerCluster.css" />
+  <link rel="stylesheet" href="/static/vendor/MarkerCluster.Default.css" />
+  <script src="/static/vendor/leaflet.markercluster.js"></script>
   <script src="/static/i18n.js"></script>
   <style>
     :root {
-      --g: #1B5E20; --g2: #2E7D32; --g3: #388E3C; --g-soft: #F0FDF4; --g-line: #86EFAC;
-      --bg: #F8FAFC; --card: #FFFFFF; --bd: #CBD5E1; --bd-soft: #E2E8F0;
-      --tx: #1E293B; --tx2: #64748B; --danger: #B91C1C; --warn: #B45309;
+      --g: #1B5E20;
+      --g2: #2E7D32;
+      --g3: #388E3C;
+      --g-soft: #F0FDF4;
+      --g-line: #86EFAC;
+      --bg: #F8FAFC;
+      --card: #FFFFFF;
+      --bd: #CBD5E1;
+      --bd-soft: #E2E8F0;
+      --tx: #1E293B;
+      --tx2: #64748B;
+      --danger: #B91C1C;
+      --warn: #B45309;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Arial, sans-serif; }
-    html, body { height: 100%; background: var(--bg); color: var(--tx); font-size: 14px; }
-    button { font: inherit; cursor: pointer; }
-    h2 { font-size: 20px; color: var(--g); }
-    h3 { font-size: 15px; color: var(--tx); }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Arial, sans-serif;
+    }
+
+    html,
+    body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--tx);
+      font-size: 14px;
+    }
+
+    button {
+      font: inherit;
+      cursor: pointer;
+    }
+
+    h2 {
+      font-size: 20px;
+      color: var(--g);
+    }
+
+    h3 {
+      font-size: 15px;
+      color: var(--tx);
+    }
 
     /* ---------- Shell ---------- */
-    .topbar { height: 52px; background: var(--g); color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; position: relative; z-index: 1200; }
-    .brand { display: flex; align-items: center; gap: 12px; }
-    .brand b { font-size: 17px; letter-spacing: .4px; }
-    .brand small { opacity: .85; font-size: 12px; }
-    .top-right { display: flex; align-items: center; gap: 8px; }
-    .user-badge { font-size: 13px; background: rgba(255,255,255,.16); padding: 4px 10px; border-radius: 4px; max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .btn-top { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.4); padding: 5px 10px; border-radius: 6px; font-weight: 600; font-size: 13px; }
-    .btn-top:hover { background: #fff; color: var(--g); }
-    .btn-top.active { background: #fff; color: var(--g); }
-    #nav-toggle { display: none; }
-    .body { display: block; height: calc(100vh - 52px); }
+    .topbar {
+      height: 52px;
+      background: var(--g);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      position: relative;
+      z-index: 1200;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand b {
+      font-size: 17px;
+      letter-spacing: .4px;
+    }
+
+    .brand small {
+      opacity: .85;
+      font-size: 12px;
+    }
+
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .user-badge {
+      font-size: 13px;
+      background: rgba(255, 255, 255, .16);
+      padding: 4px 10px;
+      border-radius: 4px;
+      max-width: 280px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .btn-top {
+      background: rgba(255, 255, 255, .12);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, .4);
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 13px;
+    }
+
+    .btn-top:hover {
+      background: #fff;
+      color: var(--g);
+    }
+
+    .btn-top.active {
+      background: #fff;
+      color: var(--g);
+    }
+
+    #nav-toggle {
+      display: none;
+    }
+
+    .body {
+      display: block;
+      height: calc(100vh - 52px);
+    }
 
     /* .nav-group/.nav-item* kept for the mobile overlay nav (added in a later task) that reuses this look */
-    .nav-group { padding: 10px 16px 4px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: var(--tx2); }
-    .nav-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 16px; border: none; background: none; text-align: left; font-size: 14px; color: var(--tx); border-left: 3px solid transparent; }
-    .nav-item:hover:not(.soon) { background: var(--g-soft); }
-    .nav-item.active { background: var(--g-soft); border-left-color: var(--g); color: var(--g); font-weight: 700; }
-    .nav-item.soon { color: #94A3B8; cursor: not-allowed; }
-    .nav-item .ico { width: 20px; text-align: center; }
-    .nav-item .soon-tag { margin-left: auto; font-size: 10.5px; background: var(--bd-soft); color: var(--tx2); padding: 1px 6px; border-radius: 8px; }
+    .nav-group {
+      padding: 10px 16px 4px;
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .6px;
+      color: var(--tx2);
+    }
 
-    .ribbon { display: flex; background: var(--card); border-bottom: 1px solid var(--bd); z-index: 1100; }
-    .mobile-nav { display: none; }
-    .ribbon-tile-wrap { position: relative; }
-    .ribbon-tile { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 18px; border: none; border-right: 1px solid var(--bd); background: none; cursor: pointer; font-size: 12.5px; color: var(--tx); }
-    .ribbon-tile .ico { font-size: 18px; }
-    .ribbon-tile .chev { font-size: 10px; margin-left: 2px; }
-    .ribbon-tile.active { background: var(--g-soft); color: var(--g); font-weight: 700; border-bottom: 3px solid var(--g); }
-    .ribbon-dropdown { position: absolute; top: 100%; left: 0; min-width: 220px; background: #fff; border: 1px solid var(--bd); box-shadow: 0 8px 24px rgba(0,0,0,.12); display: none; z-index: 1150; padding: 4px 0; }
-    .ribbon-dropdown.on { display: block; }
-    .ribbon-dropdown-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 16px; border: none; background: none; text-align: left; font-size: 14px; color: var(--tx); }
-    .ribbon-dropdown-item:hover:not(.soon) { background: var(--g-soft); }
-    .ribbon-dropdown-item.active { background: var(--g-soft); color: var(--g); font-weight: 700; }
-    .ribbon-dropdown-item.soon { color: #94A3B8; cursor: not-allowed; }
-    .ribbon-dropdown-item .ico { width: 20px; text-align: center; }
-    .ribbon-dropdown-item .soon-tag { margin-left: auto; font-size: 10.5px; background: var(--bd-soft); color: var(--tx2); padding: 1px 6px; border-radius: 8px; }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 9px 16px;
+      border: none;
+      background: none;
+      text-align: left;
+      font-size: 14px;
+      color: var(--tx);
+      border-left: 3px solid transparent;
+    }
 
-    main { flex: 1; min-width: 0; position: relative; }
-    .view { display: none; height: 100%; overflow-y: auto; padding: 20px 24px 32px; }
-    .view.on { display: block; }
-    #v-map.on { display: flex; padding: 0; overflow: hidden; }
+    .nav-item:hover:not(.soon) {
+      background: var(--g-soft);
+    }
+
+    .nav-item.active {
+      background: var(--g-soft);
+      border-left-color: var(--g);
+      color: var(--g);
+      font-weight: 700;
+    }
+
+    .nav-item.soon {
+      color: #94A3B8;
+      cursor: not-allowed;
+    }
+
+    .nav-item .ico {
+      width: 20px;
+      text-align: center;
+    }
+
+    .nav-item .soon-tag {
+      margin-left: auto;
+      font-size: 10.5px;
+      background: var(--bd-soft);
+      color: var(--tx2);
+      padding: 1px 6px;
+      border-radius: 8px;
+    }
+
+    .topbar-search {
+      position: relative;
+      flex: 1;
+      max-width: 420px;
+      margin: 0 16px;
+    }
+
+    #search-box {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, .4);
+      background: #fff;
+      color: var(--tx);
+      font-size: 13px;
+    }
+
+    .search-results {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      display: none;
+      background: #fff;
+      border: 1px solid var(--bd);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .12);
+      z-index: 1300;
+      max-height: 320px;
+      overflow-y: auto;
+    }
+
+    .search-results.on {
+      display: block;
+    }
+
+    .search-result-item {
+      display: block;
+      width: 100%;
+      padding: 9px 14px;
+      border: none;
+      background: none;
+      text-align: left;
+      font-size: 14px;
+      color: var(--tx);
+      border-bottom: 1px solid var(--bd-soft);
+    }
+
+    .search-result-item:hover {
+      background: var(--g-soft);
+    }
+
+    .search-result-item .sub {
+      font-size: 11px;
+      color: var(--tx2);
+      margin-left: 6px;
+    }
+
+    .ribbon {
+      display: flex;
+      background: var(--card);
+      border-bottom: 1px solid var(--bd);
+      z-index: 1100;
+    }
+
+    .mobile-nav {
+      display: none;
+    }
+
+    .ribbon-tile-wrap {
+      position: relative;
+    }
+
+    .ribbon-tile {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      padding: 10px 18px;
+      border: none;
+      border-right: 1px solid var(--bd);
+      background: none;
+      cursor: pointer;
+      font-size: 12.5px;
+      color: var(--tx);
+    }
+
+    .ribbon-tile .ico {
+      font-size: 18px;
+    }
+
+    .ribbon-tile .chev {
+      font-size: 10px;
+      margin-left: 2px;
+    }
+
+    .ribbon-tile.active {
+      background: var(--g-soft);
+      color: var(--g);
+      font-weight: 700;
+      border-bottom: 3px solid var(--g);
+    }
+
+    .ribbon-dropdown {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      min-width: 220px;
+      background: #fff;
+      border: 1px solid var(--bd);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .12);
+      display: none;
+      z-index: 1150;
+      padding: 4px 0;
+    }
+
+    .ribbon-dropdown.on {
+      display: block;
+    }
+
+    .ribbon-dropdown-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 9px 16px;
+      border: none;
+      background: none;
+      text-align: left;
+      font-size: 14px;
+      color: var(--tx);
+    }
+
+    .ribbon-dropdown-item:hover:not(.soon) {
+      background: var(--g-soft);
+    }
+
+    .ribbon-dropdown-item.active {
+      background: var(--g-soft);
+      color: var(--g);
+      font-weight: 700;
+    }
+
+    .ribbon-dropdown-item.soon {
+      color: #94A3B8;
+      cursor: not-allowed;
+    }
+
+    .ribbon-dropdown-item .ico {
+      width: 20px;
+      text-align: center;
+    }
+
+    .ribbon-dropdown-item .soon-tag {
+      margin-left: auto;
+      font-size: 10.5px;
+      background: var(--bd-soft);
+      color: var(--tx2);
+      padding: 1px 6px;
+      border-radius: 8px;
+    }
+
+    main {
+      flex: 1;
+      min-width: 0;
+      position: relative;
+    }
+
+    .view {
+      display: none;
+      height: 100%;
+      overflow-y: auto;
+      padding: 20px 24px 32px;
+    }
+
+    .view.on {
+      display: block;
+    }
+
+    #v-map.on {
+      display: flex;
+      padding: 0;
+      overflow: hidden;
+    }
 
     /* ---------- Common widgets ---------- */
-    .card { background: var(--card); border: 1px solid var(--bd); border-radius: 8px; padding: 16px; }
-    .page-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
-    .btn { background: var(--g); color: #fff; border: 1px solid var(--g); padding: 7px 14px; border-radius: 6px; font-weight: 700; font-size: 13.5px; }
-    .btn:hover { background: var(--g2); }
-    .btn.ghost { background: #fff; color: var(--g); }
-    .btn.ghost:hover { background: var(--g-soft); }
-    .btn.danger { background: #fff; color: var(--danger); border-color: var(--danger); }
-    .btn.sm { padding: 3px 9px; font-size: 12.5px; }
-    .btn:disabled { opacity: .5; cursor: not-allowed; }
-    input, select, textarea { font: inherit; color: var(--tx); background: #fff; border: 1px solid var(--bd); border-radius: 6px; padding: 7px 10px; width: 100%; }
-    input:focus, select:focus { outline: 2px solid var(--g-line); border-color: var(--g); }
-    input[type=checkbox] { width: auto; }
-    label.fl { display: block; font-size: 12.5px; font-weight: 700; color: var(--tx2); margin-bottom: 3px; }
-    .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
-    .tbl-wrap { overflow: auto; border: 1px solid var(--bd); border-radius: 8px; background: #fff; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th { background: var(--g); color: #fff; padding: 8px 10px; text-align: left; position: sticky; top: 0; white-space: nowrap; z-index: 1; }
-    td { padding: 7px 10px; border-bottom: 1px solid var(--bd-soft); vertical-align: top; }
-    tbody tr.clickable { cursor: pointer; }
-    tbody tr.clickable:hover, tbody tr.sel { background: var(--g-soft); }
-    td.num, th.num { text-align: right; }
-    td.ctr, th.ctr { text-align: center; }
-    .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11.5px; font-weight: 700; border: 1px solid transparent; white-space: nowrap; }
-    .b-ok { background: #DCFCE7; color: #166534; border-color: #86EFAC; }
-    .b-warn { background: #FEF3C7; color: var(--warn); border-color: #FCD34D; }
-    .b-bad { background: #FEE2E2; color: var(--danger); border-color: #FCA5A5; }
-    .b-mute { background: var(--bd-soft); color: var(--tx2); }
-    .m-chip { display: inline-block; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; text-align: center; padding: 1px 8px; border-radius: 10px; color: #fff; font-weight: 700; font-size: 11.5px; }
-    .bar { background: var(--bd-soft); border-radius: 4px; height: 8px; min-width: 70px; overflow: hidden; }
-    .bar > i { display: block; height: 100%; background: var(--g3); }
-    .bar.low > i { background: var(--warn); }
-    .muted { color: var(--tx2); }
-    .empty { padding: 24px; text-align: center; color: var(--tx2); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--bd);
+      border-radius: 8px;
+      padding: 16px;
+    }
 
-    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 16px; }
-    .kpi { background: #fff; border: 1px solid var(--bd); border-left: 4px solid var(--g); border-radius: 8px; padding: 12px 14px; }
-    .kpi.warn { border-left-color: var(--warn); } .kpi.bad { border-left-color: var(--danger); } .kpi.mute { border-left-color: var(--tx2); }
-    .kpi-val { font-size: 28px; font-weight: 800; color: var(--g); line-height: 1.15; }
-    .kpi.warn .kpi-val { color: var(--warn); } .kpi.bad .kpi-val { color: var(--danger); } .kpi.mute .kpi-val { color: var(--tx); }
-    .kpi-lbl { font-size: 12.5px; color: var(--tx2); margin-top: 2px; }
-    .kpi.clickable { cursor: pointer; transition: box-shadow .15s; }
-    .kpi.clickable:hover { box-shadow: 0 2px 10px rgba(0,0,0,.08); }
-    .chart-grid { display: grid; grid-template-columns: 1fr 1.6fr 1fr; gap: 14px; margin-bottom: 16px; }
-    .chart-box { position: relative; height: 250px; }
+    .page-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .btn {
+      background: var(--g);
+      color: #fff;
+      border: 1px solid var(--g);
+      padding: 7px 14px;
+      border-radius: 6px;
+      font-weight: 700;
+      font-size: 13.5px;
+    }
+
+    .btn:hover {
+      background: var(--g2);
+    }
+
+    .btn.ghost {
+      background: #fff;
+      color: var(--g);
+    }
+
+    .btn.ghost:hover {
+      background: var(--g-soft);
+    }
+
+    .btn.danger {
+      background: #fff;
+      color: var(--danger);
+      border-color: var(--danger);
+    }
+
+    .btn.sm {
+      padding: 3px 9px;
+      font-size: 12.5px;
+    }
+
+    .btn:disabled {
+      opacity: .5;
+      cursor: not-allowed;
+    }
+
+    input,
+    select,
+    textarea {
+      font: inherit;
+      color: var(--tx);
+      background: #fff;
+      border: 1px solid var(--bd);
+      border-radius: 6px;
+      padding: 7px 10px;
+      width: 100%;
+    }
+
+    input:focus,
+    select:focus {
+      outline: 2px solid var(--g-line);
+      border-color: var(--g);
+    }
+
+    input[type=checkbox] {
+      width: auto;
+    }
+
+    label.fl {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--tx2);
+      margin-bottom: 3px;
+    }
+
+    .filters {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .tbl-wrap {
+      overflow: auto;
+      border: 1px solid var(--bd);
+      border-radius: 8px;
+      background: #fff;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th {
+      background: var(--g);
+      color: #fff;
+      padding: 8px 10px;
+      text-align: left;
+      position: sticky;
+      top: 0;
+      white-space: nowrap;
+      z-index: 1;
+    }
+
+    td {
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--bd-soft);
+      vertical-align: top;
+    }
+
+    tbody tr.clickable {
+      cursor: pointer;
+    }
+
+    tbody tr.clickable:hover,
+    tbody tr.sel {
+      background: var(--g-soft);
+    }
+
+    td.num,
+    th.num {
+      text-align: right;
+    }
+
+    td.ctr,
+    th.ctr {
+      text-align: center;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 10px;
+      font-size: 11.5px;
+      font-weight: 700;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+
+    .b-ok {
+      background: #DCFCE7;
+      color: #166534;
+      border-color: #86EFAC;
+    }
+
+    .b-warn {
+      background: #FEF3C7;
+      color: var(--warn);
+      border-color: #FCD34D;
+    }
+
+    .b-bad {
+      background: #FEE2E2;
+      color: var(--danger);
+      border-color: #FCA5A5;
+    }
+
+    .b-mute {
+      background: var(--bd-soft);
+      color: var(--tx2);
+    }
+
+    .m-chip {
+      display: inline-block;
+      max-width: 160px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      vertical-align: bottom;
+      text-align: center;
+      padding: 1px 8px;
+      border-radius: 10px;
+      color: #fff;
+      font-weight: 700;
+      font-size: 11.5px;
+    }
+
+    .bar {
+      background: var(--bd-soft);
+      border-radius: 4px;
+      height: 8px;
+      min-width: 70px;
+      overflow: hidden;
+    }
+
+    .bar>i {
+      display: block;
+      height: 100%;
+      background: var(--g3);
+    }
+
+    .bar.low>i {
+      background: var(--warn);
+    }
+
+    .muted {
+      color: var(--tx2);
+    }
+
+    .empty {
+      padding: 24px;
+      text-align: center;
+      color: var(--tx2);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .kpi {
+      background: #fff;
+      border: 1px solid var(--bd);
+      border-left: 4px solid var(--g);
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+
+    .kpi.warn {
+      border-left-color: var(--warn);
+    }
+
+    .kpi.bad {
+      border-left-color: var(--danger);
+    }
+
+    .kpi.mute {
+      border-left-color: var(--tx2);
+    }
+
+    .kpi-val {
+      font-size: 28px;
+      font-weight: 800;
+      color: var(--g);
+      line-height: 1.15;
+    }
+
+    .kpi.warn .kpi-val {
+      color: var(--warn);
+    }
+
+    .kpi.bad .kpi-val {
+      color: var(--danger);
+    }
+
+    .kpi.mute .kpi-val {
+      color: var(--tx);
+    }
+
+    .kpi-lbl {
+      font-size: 12.5px;
+      color: var(--tx2);
+      margin-top: 2px;
+    }
+
+    .kpi.clickable {
+      cursor: pointer;
+      transition: box-shadow .15s;
+    }
+
+    .kpi.clickable:hover {
+      box-shadow: 0 2px 10px rgba(0, 0, 0, .08);
+    }
+
+    .chart-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.6fr 1fr;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .chart-box {
+      position: relative;
+      height: 250px;
+    }
 
     /* ---------- Map view ---------- */
-    .map-panel { width: 292px; background: #fff; border-right: 1px solid var(--bd); overflow-y: auto; padding: 12px; flex-shrink: 0; z-index: 1000; }
-    .map-panel .sec { margin-bottom: 14px; }
-    .map-panel .sec-t { font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--tx2); letter-spacing: .5px; border-bottom: 1px solid var(--bd-soft); padding-bottom: 3px; margin-bottom: 8px; }
-    .map-panel .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
-    .map-panel .fld { margin-bottom: 8px; }
-    .lyr { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid var(--bd-soft); border-radius: 6px; margin-bottom: 5px; background: var(--bg); font-size: 13px; cursor: pointer; }
-    .lyr .cnt { margin-left: auto; font-weight: 700; color: var(--tx2); }
-    .dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
-    .result-line { font-size: 13px; font-weight: 700; color: var(--g); margin: 4px 0; }
-    .map-area { flex: 1; position: relative; min-width: 0; }
-    #map { position: absolute; inset: 0; background: var(--bd-soft); }
-    .map-search { position: absolute; top: 10px; left: 56px; width: min(380px, calc(100% - 200px)); z-index: 900; background: #fff; border: 1px solid var(--bd); border-radius: 8px; padding: 4px 8px; box-shadow: 0 2px 8px rgba(15,23,42,.15); display: flex; gap: 6px; align-items: center; }
-    .map-search input { border: none; padding: 5px 4px; }
-    .map-search input:focus { outline: none; }
-    #btn-panel { display: none; position: absolute; top: 10px; left: 10px; z-index: 950; }
-    .map-tools { position: absolute; top: 10px; right: 10px; z-index: 900; background: #fff; border: 1px solid var(--bd); border-radius: 8px; padding: 6px; width: 168px; box-shadow: 0 2px 8px rgba(15,23,42,.15); display: flex; flex-direction: column; gap: 3px; }
-    .map-tools .tt { font-size: 11.5px; font-weight: 700; text-transform: uppercase; color: var(--tx2); padding: 2px 4px; }
-    .tool-btn { background: #fff; border: 1px solid transparent; border-radius: 6px; padding: 6px 8px; text-align: left; font-size: 13px; font-weight: 600; color: var(--tx); display: flex; gap: 8px; align-items: center; }
-    .tool-btn:hover { background: var(--g-soft); }
-    .tool-btn.active { background: var(--g); color: #fff; }
-    .tool-sep { height: 1px; background: var(--bd-soft); margin: 3px 0; }
-    .map-bottom-left { position: absolute; left: 10px; bottom: 26px; z-index: 900; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
-    .pill { background: #fff; border: 1px solid var(--bd); border-radius: 8px; padding: 5px 9px; box-shadow: 0 2px 8px rgba(15,23,42,.15); font-size: 12.5px; }
-    .pill select { border: none; padding: 2px; width: auto; font-weight: 600; }
-    .legend { font-size: 12px; line-height: 1.7; max-width: 250px; }
-    .legend summary { cursor: pointer; font-weight: 700; color: var(--g); }
-    .legend .pin { display: inline-flex; vertical-align: middle; margin-right: 4px; width: 18px; height: 18px; font-size: 10px; }
-    .coords { position: absolute; right: 10px; bottom: 4px; z-index: 900; background: rgba(255,255,255,.92); border: 1px solid var(--bd); border-radius: 6px; padding: 2px 8px; font: 12px Consolas, monospace; color: var(--tx); }
-    .map-bar { position: absolute; left: 50%; transform: translateX(-50%); bottom: 34px; z-index: 950; background: #fff; border: 2px solid var(--g); border-radius: 8px; padding: 8px 12px; display: none; align-items: center; gap: 10px; box-shadow: 0 4px 14px rgba(15,23,42,.25); max-width: calc(100% - 20px); flex-wrap: wrap; }
-    .map-bar.on { display: flex; }
-    .map-bar .info { font-weight: 700; color: var(--g); }
-    .attr-drawer { position: absolute; left: 0; right: 0; bottom: 0; height: 290px; background: #fff; border-top: 3px solid var(--g); z-index: 960; display: none; flex-direction: column; box-shadow: 0 -4px 16px rgba(15,23,42,.18); }
-    .attr-drawer.on { display: flex; }
-    .attr-head { background: var(--g); color: #fff; padding: 7px 14px; display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
-    .attr-head button { background: none; border: none; color: #fff; font-size: 16px; }
-    .attr-body { flex: 1; overflow: auto; }
+    .map-panel {
+      width: 292px;
+      background: #fff;
+      border-right: 1px solid var(--bd);
+      overflow-y: auto;
+      padding: 12px;
+      flex-shrink: 0;
+      z-index: 1000;
+    }
+
+    .map-panel .sec {
+      margin-bottom: 14px;
+    }
+
+    .map-panel .sec-t {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--tx2);
+      letter-spacing: .5px;
+      border-bottom: 1px solid var(--bd-soft);
+      padding-bottom: 3px;
+      margin-bottom: 8px;
+    }
+
+    .map-panel .row2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .map-panel .fld {
+      margin-bottom: 8px;
+    }
+
+    .lyr {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 8px;
+      border: 1px solid var(--bd-soft);
+      border-radius: 6px;
+      margin-bottom: 5px;
+      background: var(--bg);
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .lyr .cnt {
+      margin-left: auto;
+      font-weight: 700;
+      color: var(--tx2);
+    }
+
+    .dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .result-line {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--g);
+      margin: 4px 0;
+    }
+
+    .map-area {
+      flex: 1;
+      position: relative;
+      min-width: 0;
+    }
+
+    #map {
+      position: absolute;
+      inset: 0;
+      background: var(--bd-soft);
+    }
+
+    .map-search {
+      position: absolute;
+      top: 10px;
+      left: 130px;
+      width: min(380px, calc(100% - 330px));
+      z-index: 900;
+      background: #fff;
+      border: 1px solid var(--bd);
+      border-radius: 8px;
+      padding: 4px 8px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, .15);
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .map-search input {
+      border: none;
+      padding: 5px 4px;
+    }
+
+    .map-search input:focus {
+      outline: none;
+    }
+
+    #btn-panel {
+      display: none;
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      z-index: 950;
+    }
+
+    .map-tools {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 900;
+      background: #fff;
+      border: 1px solid var(--bd);
+      border-radius: 8px;
+      padding: 6px;
+      width: 168px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, .15);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .map-tools .tt {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--tx2);
+      padding: 2px 4px;
+    }
+
+    .tool-btn {
+      background: #fff;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      padding: 6px 8px;
+      text-align: left;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--tx);
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .tool-btn:hover {
+      background: var(--g-soft);
+    }
+
+    .tool-btn.active {
+      background: var(--g);
+      color: #fff;
+    }
+
+    .tool-sep {
+      height: 1px;
+      background: var(--bd-soft);
+      margin: 3px 0;
+    }
+
+    .map-bottom-left {
+      position: absolute;
+      left: 10px;
+      bottom: 26px;
+      z-index: 900;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      align-items: flex-start;
+    }
+
+    .pill {
+      background: #fff;
+      border: 1px solid var(--bd);
+      border-radius: 8px;
+      padding: 5px 9px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, .15);
+      font-size: 12.5px;
+    }
+
+    .pill select {
+      border: none;
+      padding: 2px;
+      width: auto;
+      font-weight: 600;
+    }
+
+    .legend {
+      font-size: 12px;
+      line-height: 1.7;
+      max-width: 250px;
+    }
+
+    .legend summary {
+      cursor: pointer;
+      font-weight: 700;
+      color: var(--g);
+    }
+
+    .legend .pin {
+      display: inline-flex;
+      vertical-align: middle;
+      margin-right: 4px;
+      width: 18px;
+      height: 18px;
+      font-size: 10px;
+    }
+
+    .coords {
+      position: absolute;
+      right: 10px;
+      bottom: 4px;
+      z-index: 900;
+      background: rgba(255, 255, 255, .92);
+      border: 1px solid var(--bd);
+      border-radius: 6px;
+      padding: 2px 8px;
+      font: 12px Consolas, monospace;
+      color: var(--tx);
+    }
+
+    .map-bar {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      bottom: 34px;
+      z-index: 950;
+      background: #fff;
+      border: 2px solid var(--g);
+      border-radius: 8px;
+      padding: 8px 12px;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, .25);
+      max-width: calc(100% - 20px);
+      flex-wrap: wrap;
+    }
+
+    .map-bar.on {
+      display: flex;
+    }
+
+    .map-bar .info {
+      font-weight: 700;
+      color: var(--g);
+    }
+
+    .attr-drawer {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 290px;
+      background: #fff;
+      border-top: 3px solid var(--g);
+      z-index: 960;
+      display: none;
+      flex-direction: column;
+      box-shadow: 0 -4px 16px rgba(15, 23, 42, .18);
+    }
+
+    .attr-drawer.on {
+      display: flex;
+    }
+
+    .attr-head {
+      background: var(--g);
+      color: #fff;
+      padding: 7px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+    }
+
+    .attr-head button {
+      background: none;
+      border: none;
+      color: #fff;
+      font-size: 16px;
+    }
+
+    .attr-body {
+      flex: 1;
+      overflow: auto;
+    }
 
     /* Leaflet household pins */
-    .leaflet-bottom.leaflet-right { margin-bottom: 26px; }
-    .hh-icon { background: none; border: none; }
-    .pin { width: 16px; height: 16px; border-radius: 50%; display: inline-block; border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.55); }
-    .hh-icon .pin { width: 22px; height: 22px; }
-    .pin.risk { border-color: #DC2626; box-shadow: 0 0 0 2px #fff, 0 1px 5px rgba(0,0,0,.6); }
-    .pin.unv { border-style: dashed; }
-    .hh-label { display: none; background: #fff; border: 1px solid var(--g); color: var(--g); font-weight: 700; font-size: 11px; padding: 1px 5px; box-shadow: none; }
-    .show-labels .hh-label { display: block; }
-    .leaflet-tooltip.hh-label:before { display: none; }
-    .pop { font-size: 13px; line-height: 1.5; min-width: 210px; }
-    .pop .pid { font-weight: 800; color: var(--g); font-size: 14px; }
-    .pop .pbtns { display: flex; gap: 6px; margin-top: 8px; }
-    .me-dot { background: #fff; border: 2px solid var(--g); border-radius: 50%; }
+    .leaflet-bottom.leaflet-right {
+      margin-bottom: 26px;
+    }
+
+    .hh-icon {
+      background: none;
+      border: none;
+    }
+
+    .pin {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      display: inline-block;
+      border: 3px solid #fff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, .55);
+    }
+
+    .hh-icon .pin {
+      width: 22px;
+      height: 22px;
+    }
+
+    .pin.risk {
+      border-color: #DC2626;
+      box-shadow: 0 0 0 2px #fff, 0 1px 5px rgba(0, 0, 0, .6);
+    }
+
+    .pin.unv {
+      border-style: dashed;
+    }
+
+    .hh-label {
+      display: none;
+      background: #fff;
+      border: 1px solid var(--g);
+      color: var(--g);
+      font-weight: 700;
+      font-size: 11px;
+      padding: 1px 5px;
+      box-shadow: none;
+    }
+
+    .show-labels .hh-label {
+      display: block;
+    }
+
+    .leaflet-tooltip.hh-label:before {
+      display: none;
+    }
+
+    .pop {
+      font-size: 13px;
+      line-height: 1.5;
+      min-width: 210px;
+    }
+
+    .pop .pid {
+      font-weight: 800;
+      color: var(--g);
+      font-size: 14px;
+    }
+
+    .pop .pbtns {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .me-dot {
+      background: #fff;
+      border: 2px solid var(--g);
+      border-radius: 50%;
+    }
 
     /* ---------- Overlays ---------- */
-    .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(15,23,42,.55); z-index: 3000; align-items: center; justify-content: center; padding: 12px; }
-    .modal-backdrop.on { display: flex; }
-    .modal-box { background: #fff; width: 100%; max-width: 640px; max-height: 92vh; overflow-y: auto; border-radius: 10px; padding: 18px 20px; box-shadow: 0 12px 32px rgba(0,0,0,.35); }
-    .modal-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid var(--g); padding-bottom: 8px; margin-bottom: 12px; }
-    .x-btn { border: none; background: none; font-size: 20px; font-weight: 700; color: var(--tx2); }
-    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .form-grid .full { grid-column: 1 / -1; }
-    .form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-    .prof-panel { position: fixed; top: 52px; right: 0; bottom: 0; width: 470px; max-width: 100vw; background: #fff; border-left: 1px solid var(--bd); box-shadow: -4px 0 18px rgba(15,23,42,.2); z-index: 2500; transform: translateX(105%); transition: transform .2s; overflow-y: auto; }
-    .prof-panel.on { transform: none; }
-    .prof-head { position: sticky; top: 0; background: var(--g); color: #fff; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; z-index: 2; }
-    .prof-head .x-btn { color: #fff; }
-    .prof-body { padding: 12px 14px 24px; }
-    .psec { border: 1px solid var(--bd); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; background: var(--bg); }
-    .psec.green { background: var(--g-soft); border-color: var(--g-line); }
-    .psec h4 { color: var(--g); font-size: 13px; margin-bottom: 6px; }
-    .kv { display: grid; grid-template-columns: 130px 1fr; gap: 3px 8px; font-size: 13px; }
-    .kv dt { color: var(--tx2); } .kv dd { font-weight: 600; word-break: break-word; }
-    .media-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
-    .media-card { display: flex; gap: 8px; align-items: flex-start; border: 1px solid var(--bd); border-radius: 8px; padding: 8px; background: #fff; }
-    .media-thumb { min-width: 72px; height: 72px; flex-shrink: 0; border-radius: 6px; background: var(--bd-soft); display: flex; align-items: center; justify-content: center; font-size: 26px; overflow: hidden; }
-    .media-thumb img { width: 72px; height: 72px; object-fit: cover; cursor: zoom-in; border-radius: 6px; }
-    .media-thumb audio { width: 180px; height: 32px; }
-    .media-meta { flex: 1; font-size: 12.5px; min-width: 0; }
-    .toast-wrap { position: fixed; left: 50%; top: 62px; transform: translateX(-50%); z-index: 5000; display: flex; flex-direction: column; gap: 6px; align-items: center; }
-    .toast { background: var(--g); color: #fff; padding: 8px 16px; border-radius: 6px; font-weight: 600; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
-    .toast.err { background: var(--danger); }
-    .perm-chip { display: inline-block; background: var(--g-soft); border: 1px solid var(--g-line); color: var(--g); border-radius: 10px; padding: 0 8px; margin: 1px 2px 1px 0; font-size: 11.5px; font-weight: 600; }
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, .55);
+      z-index: 3000;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+    }
+
+    .modal-backdrop.on {
+      display: flex;
+    }
+
+    .modal-box {
+      background: #fff;
+      width: 100%;
+      max-width: 640px;
+      max-height: 92vh;
+      overflow-y: auto;
+      border-radius: 10px;
+      padding: 18px 20px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, .35);
+    }
+
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px solid var(--g);
+      padding-bottom: 8px;
+      margin-bottom: 12px;
+    }
+
+    .x-btn {
+      border: none;
+      background: none;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--tx2);
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .form-grid .full {
+      grid-column: 1 / -1;
+    }
+
+    .form-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .prof-panel {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 470px;
+      max-width: 100vw;
+      background: #fff;
+      border-left: 1px solid var(--bd);
+      box-shadow: -4px 0 18px rgba(15, 23, 42, .2);
+      z-index: 2500;
+      transform: translateX(105%);
+      transition: transform .2s;
+      overflow-y: auto;
+    }
+
+    .prof-panel.on {
+      transform: none;
+    }
+
+    .prof-head {
+      position: sticky;
+      top: 0;
+      background: var(--g);
+      color: #fff;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 2;
+    }
+
+    .prof-head .x-btn {
+      color: #fff;
+    }
+
+    .prof-body {
+      padding: 12px 14px 24px;
+    }
+
+    .psec {
+      border: 1px solid var(--bd);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      background: var(--bg);
+    }
+
+    .psec.green {
+      background: var(--g-soft);
+      border-color: var(--g-line);
+    }
+
+    .psec h4 {
+      color: var(--g);
+      font-size: 13px;
+      margin-bottom: 6px;
+    }
+
+    .kv {
+      display: grid;
+      grid-template-columns: 130px 1fr;
+      gap: 3px 8px;
+      font-size: 13px;
+    }
+
+    .kv dt {
+      color: var(--tx2);
+    }
+
+    .kv dd {
+      font-weight: 600;
+      word-break: break-word;
+    }
+
+    .media-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+
+    .media-card {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+      border: 1px solid var(--bd);
+      border-radius: 8px;
+      padding: 8px;
+      background: #fff;
+    }
+
+    .media-thumb {
+      min-width: 72px;
+      height: 72px;
+      flex-shrink: 0;
+      border-radius: 6px;
+      background: var(--bd-soft);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+      overflow: hidden;
+    }
+
+    .media-thumb img {
+      width: 72px;
+      height: 72px;
+      object-fit: cover;
+      cursor: zoom-in;
+      border-radius: 6px;
+    }
+
+    .media-thumb audio {
+      width: 180px;
+      height: 32px;
+    }
+
+    .media-meta {
+      flex: 1;
+      font-size: 12.5px;
+      min-width: 0;
+    }
+
+    .toast-wrap {
+      position: fixed;
+      left: 50%;
+      top: 62px;
+      transform: translateX(-50%);
+      z-index: 5000;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .toast {
+      background: var(--g);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-weight: 600;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, .3);
+    }
+
+    .toast.err {
+      background: var(--danger);
+    }
+
+    .perm-chip {
+      display: inline-block;
+      background: var(--g-soft);
+      border: 1px solid var(--g-line);
+      color: var(--g);
+      border-radius: 10px;
+      padding: 0 8px;
+      margin: 1px 2px 1px 0;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
 
     /* ---------- Responsive (phone / tablet) ---------- */
-    @media (max-width: 1100px) { .chart-grid { grid-template-columns: 1fr; } }
-    @media (max-width: 900px) {
-      #nav-toggle { display: inline-block; }
-      .brand small, .user-badge { display: none; }
-      #ribbon { display: none; }
-      .mobile-nav { display: block; position: fixed; top: 52px; bottom: 0; left: 0; width: 248px; background: var(--card); overflow-y: auto; padding: 8px 0; transform: translateX(-105%); transition: transform .2s; box-shadow: 4px 0 16px rgba(0,0,0,.2); z-index: 1100; }
-      .mobile-nav.on { transform: none; }
-      .view { padding: 14px 12px 28px; }
-      .map-panel { position: absolute; top: 0; bottom: 0; left: 0; transform: translateX(-105%); transition: transform .2s; width: 285px; box-shadow: 4px 0 16px rgba(0,0,0,.2); }
-      .map-panel.on { transform: none; }
-      #btn-panel { display: inline-block; }
-      .map-search { left: 100px; width: calc(100% - 120px); top: 54px; }
-      .map-tools { top: 98px; width: auto; }
-      .map-tools .tool-btn span, .map-tools .tt { display: none; }
-      .map-tools .tool-btn { padding: 8px 10px; font-size: 16px; }
-      .brand { min-width: 0; }
-      .brand b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .btn-top { white-space: nowrap; padding: 5px 8px; }
-      .form-grid { grid-template-columns: 1fr; }
-      .prof-panel { width: 100vw; }
+    @media (max-width: 1100px) {
+      .chart-grid {
+        grid-template-columns: 1fr;
+      }
     }
+
+    @media (max-width: 900px) {
+      #nav-toggle {
+        display: inline-block;
+      }
+
+      .brand small,
+      .user-badge {
+        display: none;
+      }
+
+      #ribbon {
+        display: none;
+      }
+
+      .mobile-nav {
+        display: block;
+        position: fixed;
+        top: 52px;
+        bottom: 0;
+        left: 0;
+        width: 248px;
+        background: var(--card);
+        overflow-y: auto;
+        padding: 8px 0;
+        transform: translateX(-105%);
+        transition: transform .2s;
+        box-shadow: 4px 0 16px rgba(0, 0, 0, .2);
+        z-index: 1100;
+      }
+
+      .mobile-nav.on {
+        transform: none;
+      }
+
+      .view {
+        padding: 14px 12px 28px;
+      }
+
+      .map-panel {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        transform: translateX(-105%);
+        transition: transform .2s;
+        width: 285px;
+        box-shadow: 4px 0 16px rgba(0, 0, 0, .2);
+      }
+
+      .map-panel.on {
+        transform: none;
+      }
+
+      #btn-panel {
+        display: inline-block;
+      }
+
+      .map-search {
+        left: 100px;
+        width: calc(100% - 120px);
+        top: 54px;
+      }
+
+      .map-tools {
+        top: 98px;
+        width: auto;
+      }
+
+      .map-tools .tool-btn span,
+      .map-tools .tt {
+        display: none;
+      }
+
+      .map-tools .tool-btn {
+        padding: 8px 10px;
+        font-size: 16px;
+      }
+
+      .brand {
+        min-width: 0;
+      }
+
+      .brand b {
+        font-size: 13px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .btn-top {
+        white-space: nowrap;
+        padding: 5px 8px;
+      }
+
+      .form-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .prof-panel {
+        width: 100vw;
+      }
+    }
+
+    .ribbon-tile {
+      box-shadow: 0 6px 14px rgba(15, 23, 42, 0.14), inset 0 -3px 0 rgba(0, 0, 0, 0.06);
+      border: 1px solid #CBD5E1 !important;
+      border-radius: 10px !important;
+      padding: 10px 24px !important;
+      transition: transform 0.15s, box-shadow 0.15s;
+      background: #FFFFFF;
+    }
+
+    .ribbon-tile:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 20px rgba(27, 94, 32, 0.18), inset 0 -3px 0 rgba(27, 94, 32, 0.15);
+    }
+
+    .ribbon-tile .ico,
+    .ribbon-tile span:first-child {
+      font-size: 28px !important;
+      line-height: 1.1;
+    }
+
+    html,
+    body {
+      height: 100vh !important;
+      height: 100dvh !important;
+      overflow: hidden !important;
+    }
+
+    /* header rows take what they need and the page gets the rest (no hard-coded header height) */
+    body {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar,
+    .ribbon,
+    .subbar {
+      flex: none;
+    }
+
+    .body {
+      flex: 1;
+      min-height: 0;
+      height: auto !important;
+      overflow: hidden !important;
+    }
+
+    main,
+    #view-dashboard {
+      height: 100% !important;
+      overflow: hidden !important;
+      padding: 8px 20px !important;
+    }
+
+    .kpi-grid {
+      gap: 8px !important;
+      margin-bottom: 8px !important;
+    }
+
+    .kpi {
+      padding: 8px 10px !important;
+    }
+
+    .charts {
+      gap: 10px !important;
+    }
+
+    .chart-card {
+      padding: 10px !important;
+    }
+
+    body.map-full .topbar,
+    body.map-full .ribbon,
+    body.map-full .subbar {
+      display: none !important;
+    }
+
+    body.map-full .body {
+      height: 100vh !important;
+    }
+
+    body.map-full main {
+      padding: 0 !important;
+    }
+
+    body.map-full #v-map {
+      height: 100vh !important;
+      position: relative;
+    }
+
+    .map-back-btn {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      z-index: 950;
+      background: var(--g);
+      color: #fff;
+      border: none;
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 6px;
+      font-weight: 700;
+      white-space: nowrap;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+    }
+
+    /* room to scroll the last rows and buttons above the floating assistant button */
+    .view:not(#v-map) {
+      padding-bottom: 84px !important;
+    }
+
+    .leaflet-bottom.leaflet-right {
+      margin-bottom: 76px;
+    }
+
+    #rd-settings {
+      left: auto;
+      right: 0;
+    }
+
+    .rcard {
+      border: 1px solid var(--bd);
+      border-radius: 8px;
+      background: #fff;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+      font-size: 13px;
+    }
+
+    .rcard .rhead {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 5px;
+    }
+
+    .rcard .rhead .btn {
+      margin-left: auto;
+    }
+
+    #v-households .filters {
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    }
+
+    @media (max-width: 900px) {
+      #v-households .filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .topbar {
+        height: 56px !important;
+        padding: 6px 10px !important;
+        gap: 8px;
+      }
+
+      .brand {
+        min-width: 0 !important;
+        flex: none;
+      }
+
+      .brand img {
+        height: 32px !important;
+        padding: 2px 6px !important;
+      }
+
+      .brand-title {
+        font-size: 15px !important;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .brand-center {
+        min-width: 0;
+      }
+
+      .topbar small,
+      .brand-spacer {
+        display: none;
+      }
+
+      .mobile-nav {
+        top: 56px;
+      }
+
+      #btn-panel {
+        left: 130px;
+      }
+
+      .map-search {
+        left: 10px;
+        width: calc(100% - 20px);
+      }
+    }
+    /* ---------- Data safety, planning forms, offline ---------- */
+    .notice {
+      background: var(--g-soft);
+      border: 1px solid var(--g-line);
+      border-radius: 8px;
+      padding: 8px 12px;
+      margin-bottom: 10px;
+      font-size: 13px;
+    }
+
+    .notice.bad {
+      background: #FEF2F2;
+      border-color: #FCA5A5;
+      color: var(--danger);
+    }
+
+    .notice ul {
+      margin: 4px 0 0 18px;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .offline-banner {
+      display: none;
+      flex: none;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: #FEF3C7;
+      border-bottom: 1px solid #FCD34D;
+      color: #78350F;
+      padding: 5px 12px;
+      font-size: 13px;
+    }
+
+    .offline-banner.on {
+      display: flex;
+    }
+
+    .offline-banner.off {
+      background: #FDE68A;
+    }
+
+    body.map-full .offline-banner {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 2100;
+    }
+
+    .form-editor {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      z-index: 2800;
+      flex-direction: column;
+    }
+
+    .form-editor.on {
+      display: flex;
+    }
+
+    .fe-head {
+      background: var(--g);
+      color: #fff;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .fe-head b {
+      flex: 1;
+      min-width: 200px;
+    }
+
+    .fe-head .btn {
+      background: #fff;
+      color: var(--g);
+      border-color: #fff;
+    }
+
+    .fe-head .btn.ghost {
+      background: transparent;
+      color: #fff;
+    }
+
+    .fe-head .btn.danger {
+      color: var(--danger);
+    }
+
+    .fsec .form-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .fsec .form-grid>* {
+      min-width: 0;
+    }
+
+    @media (max-width: 900px) {
+      .fsec .form-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .fe-body {
+        padding: 10px 8px 96px;
+      }
+    }
+
+    #fe-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .fe-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      padding-bottom: 96px;
+    }
+
+    .fe-body>* {
+      max-width: 1100px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+
+    .fsec {
+      margin-bottom: 12px;
+    }
+
+    .fsec summary {
+      cursor: pointer;
+      font-weight: 800;
+      color: var(--g);
+      margin-bottom: 10px;
+    }
+
+    .ftable td {
+      padding: 4px;
+    }
+
+    .ftable input,
+    .ftable select,
+    .ftable textarea {
+      min-width: 90px;
+    }
+
+    .ftable .col-text input,
+    .ftable .col-textarea textarea {
+      min-width: 170px;
+    }
+
+    .ftable input:disabled {
+      background: var(--bd-soft);
+      font-weight: 700;
+    }
+
+    output.computed {
+      display: block;
+      padding: 7px 10px;
+      border: 1px solid var(--g-line);
+      background: var(--g-soft);
+      border-radius: 6px;
+      font-weight: 800;
+      color: var(--g);
+      text-align: right;
+    }
+
+    .checks {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 16px;
+    }
+
+    .invalid input,
+    .invalid select,
+    .invalid textarea {
+      border-color: var(--danger);
+      outline: 2px solid #FCA5A5;
+    }
+
+    #modal-pw.forced .x-btn,
+    #modal-pw.forced .btn.ghost {
+      display: none;
+    }
+
+    #modal-conflict,
+    #modal-unlock {
+      z-index: 3500;
+    }
+
+    #modal-info {
+      z-index: 3200;
+    }
+
   </style>
 </head>
+
 <body>
+  <header class="topbar" style="justify-content:space-between;height:76px;padding:10px 24px;">
+    <div class="brand" style="min-width:180px;">
+      <button class="btn-top" id="nav-toggle" onclick="toggleNav()">☰</button>
+      <img src="/static/mcnv_logo.png" alt="MCNV"
+        style="height:46px;background:#fff;padding:4px 10px;border-radius:6px;object-fit:contain;">
+    </div>
+    <div class="brand-center" style="text-align:center;flex:1;">
+      <div class="brand-title" style="font-size:24px;font-weight:800;letter-spacing:0.8px;">MCNV PRO-POOR M&amp;E</div>
+      <small data-i18n="brand_sub" style="font-size:13.5px;opacity:0.95;"></small>
+    </div>
+    <div class="brand-spacer" style="min-width:180px;text-align:right;"></div>
+  </header>
 
-<header class="topbar">
-  <div class="brand">
-    <button class="btn-top" id="nav-toggle" onclick="toggleNav()">☰</button>
-    <b>MCNV PRO-POOR M&amp;E</b>
-    <small data-i18n="brand_sub"></small>
-  </div>
-  <div class="top-right">
-    <span class="user-badge" id="user-badge"></span>
-    <button class="btn-top lang-btn" id="btn-vi" onclick="changeLang('vi')">VI</button>
-    <button class="btn-top lang-btn" id="btn-en" onclick="changeLang('en')">EN</button>
-    <button class="btn-top" onclick="logout()" data-i18n="logout"></button>
-  </div>
-</header>
+  <div class="ribbon" id="ribbon" style="justify-content:center;gap:16px;padding:10px 24px;"></div>
+  <div class="mobile-nav" id="mobile-nav"></div>
 
-<div class="ribbon" id="ribbon"></div>
-<div class="mobile-nav" id="mobile-nav"></div>
-
-<div class="body">
-  <main>
-    <!-- DASHBOARD -->
-    <section class="view" id="v-dashboard">
-      <div class="page-head"><h2 data-i18n="dash_title"></h2></div>
-      <div class="kpi-grid" id="kpi-grid"></div>
-      <div class="chart-grid">
-        <div class="card"><h3 data-i18n="chart_model"></h3><div class="chart-box"><canvas id="ch-model"></canvas></div></div>
-        <div class="card"><h3 data-i18n="chart_village"></h3><div class="chart-box"><canvas id="ch-village"></canvas></div></div>
-        <div class="card"><h3 data-i18n="chart_status"></h3><div class="chart-box"><canvas id="ch-status"></canvas></div></div>
+  <div class="subbar"
+    style="background:#FFFFFF;border-bottom:1px solid #CBD5E1;padding:8px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+    <div class="topbar-search" style="margin:0;flex:1;max-width:440px;">
+      <input type="text" id="search-box" data-i18n-ph="search_placeholder" oninput="onSearchInput()"
+        onkeydown="if(event.key==='Escape')closeSearch()"
+        style="border:1px solid #CBD5E1;color:#1E293B;background:#F8FAFC;">
+      <div class="search-results" id="search-results"></div>
+    </div>
+    <div class="top-right" style="display:flex;align-items:center;gap:8px;">
+      <span class="user-badge" id="user-badge"
+        style="background:#F1F5F9;color:#1E293B;border:1px solid #CBD5E1;padding:4px 10px;border-radius:4px;font-size:12.5px;font-weight:600;"></span>
+      <button class="btn-top lang-btn" id="btn-lang-toggle" onclick="changeLang(getLang()==='vi'?'en':'vi')"
+        style="border:1px solid #CBD5E1;background:#FFFFFF;padding:5px 8px;display:flex;align-items:center;"
+        title="VI / EN"></button>
+      <div class="ribbon-tile-wrap">
+      <button class="btn-top" id="btn-settings" onclick="toggleRibbonDropdown('settings')"
+        style="color:#1E293B;border:1px solid #CBD5E1;background:#F8FAFC;padding:5px 8px;display:flex;align-items:center;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1E293B"
+          stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3" />
+          <path
+            d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg></button>
+        <div class="ribbon-dropdown" id="rd-settings"></div>
       </div>
-      <div class="card" id="attention-card"><h3 data-i18n="att_title" style="margin-bottom:8px"></h3><div id="attention-body"></div></div>
-    </section>
+      <button class="btn-top" onclick="logout()" data-i18n="logout"
+        style="background:#DC2626;color:#FFFFFF;border:1px solid #B91C1C;"></button>
+    </div>
+  </div>
 
-    <!-- MAP -->
-    <section class="view" id="v-map">
-      <aside class="map-panel" id="map-panel">
-        <div class="sec">
-          <div class="sec-t" data-i18n="map_filters"></div>
-          <div class="fld"><label class="fl" data-i18n="f_commune"></label><select id="mf-commune" onchange="mapFilterChanged('commune')"></select></div>
-          <div class="fld"><label class="fl" data-i18n="f_village"></label><select id="mf-village" onchange="mapFilterChanged()"></select></div>
-          <div class="fld"><label class="fl" data-i18n="f_status"></label><select id="mf-status" onchange="mapFilterChanged()"></select></div>
-          <div class="fld"><label class="fl" data-i18n="f_monitoring"></label><select id="mf-mon" onchange="mapFilterChanged()"></select></div>
-          <div class="fld"><label class="fl" data-i18n="f_verified"></label><select id="mf-ver" onchange="mapFilterChanged()"></select></div>
-          <button class="btn ghost sm" onclick="resetMapFilters()" data-i18n="f_reset"></button>
+  <div class="offline-banner" id="offline-banner" role="status"></div>
+
+  <div class="body">
+    <main>
+      <!-- DASHBOARD -->
+      <section class="view" id="v-dashboard">
+        <div class="page-head">
+          <h2 data-i18n="dash_title"></h2>
         </div>
-        <div class="sec">
-          <div class="sec-t" data-i18n="map_layers"></div>
-          <div id="layer-groups"></div>
-          <label class="lyr"><input type="checkbox" id="lyr-gis" checked onchange="mapFilterChanged()"><span data-i18n="lyr_gis"></span><span class="cnt" id="cnt-gis">0</span></label>
-          <label class="lyr"><input type="checkbox" id="lyr-labels" checked onchange="updateLabels()"><span data-i18n="lyr_labels"></span></label>
-        </div>
-        <div class="sec">
-          <div class="sec-t" data-i18n="map_spatial"></div>
-          <div class="fld"><label class="fl" data-i18n="map_radius_label"></label><select id="mf-radius" onchange="radiusChanged()"></select></div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <button class="btn ghost sm" onclick="pickCenter()" data-i18n="map_pick_center"></button>
-            <button class="btn ghost sm" onclick="clearCenter()" data-i18n="map_clear_center"></button>
+        <div class="kpi-grid" id="kpi-grid"></div>
+        <div class="chart-grid">
+          <div class="card">
+            <h3 data-i18n="chart_model"></h3>
+            <div class="chart-box"><canvas id="ch-model"></canvas></div>
+          </div>
+          <div class="card">
+            <h3 data-i18n="chart_village"></h3>
+            <div class="chart-box"><canvas id="ch-village"></canvas></div>
+          </div>
+          <div class="card">
+            <h3 data-i18n="chart_status"></h3>
+            <div class="chart-box"><canvas id="ch-status"></canvas></div>
           </div>
         </div>
-        <div class="result-line" id="map-result"></div>
-        <div class="muted" id="map-unlocated" style="font-size:12.5px"></div>
-      </aside>
-
-      <div class="map-area" id="map-area">
-        <div id="map"></div>
-        <button class="btn ghost" id="btn-panel" onclick="document.getElementById('map-panel').classList.toggle('on')">☰ <span data-i18n="map_filters"></span></button>
-        <div class="map-search">
-          <span>🔍</span>
-          <input type="text" id="mf-q" data-i18n-ph="map_search_ph" oninput="mapFilterChanged()" onkeydown="if(event.key==='Enter') searchEnter()">
+        <div class="card" id="attention-card">
+          <h3 data-i18n="att_title" style="margin-bottom:8px"></h3>
+          <div id="attention-body"></div>
         </div>
+      </section>
 
-        <div class="map-tools">
-          <div class="tt" data-i18n="tools_title"></div>
-          <button class="tool-btn active" id="tool-select" onclick="setTool('select')">🖱️ <span data-i18n="gis_tool_select"></span></button>
-          <button class="tool-btn" id="tool-point" onclick="setTool('point')">📍 <span data-i18n="gis_tool_point"></span></button>
-          <button class="tool-btn" id="tool-line" onclick="setTool('line')">〰️ <span data-i18n="gis_tool_line"></span></button>
-          <button class="tool-btn" id="tool-poly" onclick="setTool('poly')">⬠ <span data-i18n="gis_tool_poly"></span></button>
-          <button class="tool-btn" id="tool-dist" onclick="setTool('dist')">📏 <span data-i18n="gis_tool_dist"></span></button>
-          <button class="tool-btn" id="tool-area" onclick="setTool('area')">▱ <span data-i18n="gis_tool_area"></span></button>
-          <div class="tool-sep"></div>
-          <button class="tool-btn" onclick="fitResults()">🎯 <span data-i18n="act_fit"></span></button>
-          <button class="tool-btn" onclick="locateMe()">🧭 <span data-i18n="act_locate"></span></button>
-          <button class="tool-btn" onclick="toggleDrawer()">📋 <span data-i18n="act_table"></span></button>
-          <button class="tool-btn" onclick="exportGeoJSON()" id="btn-geojson">⬇️ GeoJSON</button>
+      <!-- MAP -->
+      <section class="view" id="v-map">
+        <aside class="map-panel" id="map-panel">
+          <div class="sec">
+            <div class="sec-t" data-i18n="map_filters"></div>
+            <div class="fld"><label class="fl" data-i18n="f_commune"></label><select id="mf-commune"
+                onchange="mapFilterChanged('commune')"></select></div>
+            <div class="fld"><label class="fl" data-i18n="f_village"></label><select id="mf-village"
+                onchange="mapFilterChanged()"></select></div>
+            <div class="fld"><label class="fl" data-i18n="f_status"></label><select id="mf-status"
+                onchange="mapFilterChanged()"></select></div>
+            <div class="fld"><label class="fl" data-i18n="f_monitoring"></label><select id="mf-mon"
+                onchange="mapFilterChanged()"></select></div>
+            <div class="fld"><label class="fl" data-i18n="f_verified"></label><select id="mf-ver"
+                onchange="mapFilterChanged()"></select></div>
+            <button class="btn ghost sm" onclick="resetMapFilters()" data-i18n="f_reset"></button>
+          </div>
+          <div class="sec">
+            <div class="sec-t" data-i18n="map_layers"></div>
+            <div id="layer-groups"></div>
+            <label class="lyr"><input type="checkbox" id="lyr-gis" checked onchange="mapFilterChanged()"><span
+                data-i18n="lyr_gis"></span><span class="cnt" id="cnt-gis">0</span></label>
+            <label class="lyr"><input type="checkbox" id="lyr-labels" checked onchange="updateLabels()"><span
+                data-i18n="lyr_labels"></span></label>
+          </div>
+          <div class="sec">
+            <div class="sec-t" data-i18n="map_spatial"></div>
+            <div class="fld"><label class="fl" data-i18n="map_radius_label"></label><select id="mf-radius"
+                onchange="radiusChanged()"></select></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button class="btn ghost sm" onclick="pickCenter()" data-i18n="map_pick_center"></button>
+              <button class="btn ghost sm" onclick="clearCenter()" data-i18n="map_clear_center"></button>
+            </div>
+          </div>
+          <div class="result-line" id="map-result"></div>
+          <div class="muted" id="map-unlocated" style="font-size:12.5px"></div>
+        </aside>
+
+        <div class="map-area" id="map-area">
+          <div id="map"></div>
+          <button class="map-back-btn" onclick="go('dashboard')" data-i18n="btn_back_map"></button>
+          <button class="btn ghost" id="btn-panel"
+            onclick="document.getElementById('map-panel').classList.toggle('on')">☰ <span
+              data-i18n="map_filters"></span></button>
+          <div class="map-search">
+            <span>🔍</span>
+            <input type="text" id="mf-q" data-i18n-ph="map_search_ph" oninput="mapFilterChanged()"
+              onkeydown="if(event.key==='Enter') searchEnter()">
+          </div>
+
+          <div class="map-tools">
+            <div class="tt" data-i18n="tools_title"></div>
+            <button class="tool-btn active" id="tool-select" onclick="setTool('select')">🖱️ <span
+                data-i18n="gis_tool_select"></span></button>
+            <button class="tool-btn" id="tool-point" onclick="setTool('point')">📍 <span
+                data-i18n="gis_tool_point"></span></button>
+            <button class="tool-btn" id="tool-line" onclick="setTool('line')">〰️ <span
+                data-i18n="gis_tool_line"></span></button>
+            <button class="tool-btn" id="tool-poly" onclick="setTool('poly')">⬠ <span
+                data-i18n="gis_tool_poly"></span></button>
+            <button class="tool-btn" id="tool-dist" onclick="setTool('dist')">📏 <span
+                data-i18n="gis_tool_dist"></span></button>
+            <button class="tool-btn" id="tool-area" onclick="setTool('area')">▱ <span
+                data-i18n="gis_tool_area"></span></button>
+            <div class="tool-sep"></div>
+            <button class="tool-btn" onclick="fitResults()">🎯 <span data-i18n="act_fit"></span></button>
+            <button class="tool-btn" onclick="locateMe()">🧭 <span data-i18n="act_locate"></span></button>
+            <button class="tool-btn" onclick="toggleDrawer()">📋 <span data-i18n="act_table"></span></button>
+            <button class="tool-btn" onclick="exportGeoJSON()" id="btn-geojson">⬇️ <span>GeoJSON</span></button>
+          </div>
+
+          <div class="map-bottom-left">
+            <div class="pill"><select id="gis-basemap" onchange="switchBasemap(this.value)">
+                <option value="google_hybrid" data-i18n="bm_google_hybrid"></option>
+                <option value="esri_sat" data-i18n="bm_esri_sat"></option>
+                <option value="google_terrain" data-i18n="bm_google_terrain"></option>
+                <option value="esri_topo" data-i18n="bm_esri_topo"></option>
+                <option value="carto_light" data-i18n="bm_carto_light"></option>
+                <option value="osm" data-i18n="bm_osm"></option>
+              </select></div>
+            <details class="pill legend">
+              <summary data-i18n="legend_title"></summary>
+              <div id="legend-groups"></div>
+              <div><span class="pin risk" style="background:#94A3B8"></span><span data-i18n="legend_risk"></span></div>
+              <div><span class="pin unv" style="background:#94A3B8"></span><span data-i18n="legend_unv"></span></div>
+              <div class="muted" data-i18n="legend_cluster"></div>
+            </details>
+          </div>
+
+          <div class="coords" id="coords">WGS84: 16.76000° N, 106.60000° E</div>
+
+          <div class="map-bar" id="map-bar">
+            <span class="info" id="map-bar-info"></span>
+            <button class="btn sm" id="bar-finish" onclick="finishDraw()" data-i18n="tool_finish"></button>
+            <button class="btn ghost sm" id="bar-gps" onclick="pickGps()" data-i18n="pick_use_gps"></button>
+            <button class="btn danger sm" onclick="cancelAction()" data-i18n="tool_cancel"></button>
+          </div>
+
+          <div class="attr-drawer" id="attr-drawer">
+            <div class="attr-head"><span data-i18n="attr_title"></span><button onclick="toggleDrawer()">✕</button></div>
+            <div class="attr-body">
+              <table>
+                <thead>
+                  <tr>
+                    <th data-i18n="th_smart_id"></th>
+                    <th class="ctr" data-i18n="th_model"></th>
+                    <th data-i18n="th_commune"></th>
+                    <th data-i18n="th_village"></th>
+                    <th data-i18n="th_head"></th>
+                    <th data-i18n="th_woman"></th>
+                    <th data-i18n="th_activity"></th>
+                    <th class="num" data-i18n="th_budget"></th>
+                    <th data-i18n="th_status"></th>
+                    <th data-i18n="th_progress"></th>
+                  </tr>
+                </thead>
+                <tbody id="attr-body"></tbody>
+              </table>
+            </div>
+          </div>
         </div>
+      </section>
 
-        <div class="map-bottom-left">
-          <div class="pill"><select id="gis-basemap" onchange="switchBasemap(this.value)">
-            <option value="google_hybrid" data-i18n="bm_google_hybrid"></option>
-            <option value="esri_sat" data-i18n="bm_esri_sat"></option>
-            <option value="google_terrain" data-i18n="bm_google_terrain"></option>
-            <option value="esri_topo" data-i18n="bm_esri_topo"></option>
-            <option value="carto_light" data-i18n="bm_carto_light"></option>
-            <option value="osm" data-i18n="bm_osm"></option>
-          </select></div>
-          <details class="pill legend">
-            <summary data-i18n="legend_title"></summary>
-            <div id="legend-groups"></div>
-            <div><span class="pin risk" style="background:#94A3B8"></span><span data-i18n="legend_risk"></span></div>
-            <div><span class="pin unv" style="background:#94A3B8"></span><span data-i18n="legend_unv"></span></div>
-            <div class="muted" data-i18n="legend_cluster"></div>
-          </details>
+      <!-- HOUSEHOLDS -->
+      <section class="view" id="v-households">
+        <div class="page-head">
+          <h2 data-i18n="hh_title"></h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn ghost" id="btn-archived" onclick="openArchived()" data-i18n="ar_list"></button>
+            <button class="btn ghost" id="btn-export-filtered" onclick="exportFiltered()" data-i18n="btn_export_filtered"></button>
+            <button class="btn" id="btn-add-hh" onclick="openHhForm()" data-i18n="btn_add_hh2"></button>
+          </div>
         </div>
-
-        <div class="coords" id="coords">WGS84: 16.76000° N, 106.60000° E</div>
-
-        <div class="map-bar" id="map-bar">
-          <span class="info" id="map-bar-info"></span>
-          <button class="btn sm" id="bar-finish" onclick="finishDraw()" data-i18n="tool_finish"></button>
-          <button class="btn ghost sm" id="bar-gps" onclick="pickGps()" data-i18n="pick_use_gps"></button>
-          <button class="btn danger sm" onclick="cancelAction()" data-i18n="tool_cancel"></button>
+        <div class="filters">
+          <input type="text" id="hl-q" data-i18n-ph="hh_search_ph" oninput="renderHouseholds()">
+          <select id="hl-commune" data-all="f_commune" onchange="hlCommuneChanged()"></select>
+          <select id="hl-village" data-all="f_village" onchange="renderHouseholds()"></select>
+          <select id="hl-model" data-all="f_model" onchange="renderHouseholds()"></select>
+          <select id="hl-status" data-all="f_status" onchange="renderHouseholds()"></select>
+          <select id="hl-stage" data-all="th_stage" onchange="renderHouseholds()"></select>
+          <select id="hl-hhstatus" data-all="th_hhstatus" onchange="renderHouseholds()"></select>
+          <select id="hl-ver" data-all="f_verified" onchange="renderHouseholds()"></select>
+          <select id="hl-gps" data-all="th_gps" onchange="renderHouseholds()"></select>
         </div>
+        <div class="muted" id="hl-count" style="margin-bottom:6px"></div>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th data-i18n="th_smart_id"></th>
+                <th class="ctr" data-i18n="th_model"></th>
+                <th data-i18n="th_village"></th>
+                <th data-i18n="th_head"></th>
+                <th data-i18n="th_woman"></th>
+                <th data-i18n="th_activity"></th>
+                <th class="num" data-i18n="th_budget"></th>
+                <th class="num" data-i18n="th_delivered"></th>
+                <th data-i18n="th_status"></th>
+                <th class="ctr" data-i18n="th_verified"></th>
+                <th class="ctr" data-i18n="th_gps"></th>
+                <th data-i18n="common_actions"></th>
+              </tr>
+            </thead>
+            <tbody id="hl-body"></tbody>
+          </table>
+        </div>
+      </section>
 
-        <div class="attr-drawer" id="attr-drawer">
-          <div class="attr-head"><span data-i18n="attr_title"></span><button onclick="toggleDrawer()">✕</button></div>
-          <div class="attr-body">
+      <!-- M&E -->
+      <section class="view" id="v-me">
+        <div class="page-head">
+          <h2 data-i18n="me_title"></h2><button class="btn ghost sm" id="btn-export-xlsx-me" onclick="downloadXlsx()"
+            data-i18n="rep_export_xlsx_btn"></button>
+        </div>
+        <div class="kpi-grid" id="me-kpis"></div>
+        <div class="kpi-grid" id="me-officer-kpis"></div>
+        <div class="filters" style="max-width:560px">
+          <select id="me-commune" data-all="f_commune" onchange="renderMe()"></select>
+          <select id="me-filter" data-all="f_monitoring" onchange="renderMe()"></select>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th data-i18n="th_smart_id"></th>
+                <th data-i18n="th_village"></th>
+                <th data-i18n="th_head"></th>
+                <th class="ctr" data-i18n="me_rounds"></th>
+                <th data-i18n="me_last"></th>
+                <th data-i18n="th_progress"></th>
+                <th data-i18n="th_health"></th>
+                <th data-i18n="th_issue"></th>
+                <th data-i18n="th_needs"></th>
+              </tr>
+            </thead>
+            <tbody id="me-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- REPORTS -->
+      <section class="view" id="v-reports">
+        <div class="page-head">
+          <h2 data-i18n="rep_title"></h2>
+        </div>
+        <div class="card" style="margin-bottom:14px">
+          <h3 data-i18n="rep_summary" style="margin-bottom:8px"></h3>
+          <div class="tbl-wrap">
             <table>
-              <thead><tr>
-                <th data-i18n="th_smart_id"></th><th class="ctr" data-i18n="th_model"></th><th data-i18n="th_commune"></th><th data-i18n="th_village"></th>
-                <th data-i18n="th_head"></th><th data-i18n="th_woman"></th><th data-i18n="th_activity"></th>
-                <th class="num" data-i18n="th_budget"></th><th data-i18n="th_status"></th><th data-i18n="th_progress"></th>
-              </tr></thead>
-              <tbody id="attr-body"></tbody>
+              <thead>
+                <tr>
+                  <th data-i18n="th_commune"></th>
+                  <th data-i18n="th_village"></th>
+                  <th class="num" data-i18n="kpi_hh_target"></th>
+                  <th class="num" data-i18n="chart_monitored"></th>
+                  <th class="num" data-i18n="kpi_budget_m"></th>
+                  <th class="num" data-i18n="kpi_delivered_m"></th>
+                </tr>
+              </thead>
+              <tbody id="rep-body"></tbody>
             </table>
           </div>
         </div>
-      </div>
-    </section>
-
-    <!-- HOUSEHOLDS -->
-    <section class="view" id="v-households">
-      <div class="page-head"><h2 data-i18n="hh_title"></h2><button class="btn" id="btn-add-hh" onclick="openHhForm()" data-i18n="btn_add_hh2"></button></div>
-      <div class="filters">
-        <input type="text" id="hl-q" data-i18n-ph="hh_search_ph" oninput="renderHouseholds()">
-        <select id="hl-commune" onchange="hlCommuneChanged()"></select>
-        <select id="hl-village" onchange="renderHouseholds()"></select>
-        <select id="hl-model" onchange="renderHouseholds()"></select>
-        <select id="hl-status" onchange="renderHouseholds()"></select>
-        <select id="hl-stage" onchange="renderHouseholds()"></select>
-        <select id="hl-hhstatus" onchange="renderHouseholds()"></select>
-      </div>
-      <div class="muted" id="hl-count" style="margin-bottom:6px"></div>
-      <div class="tbl-wrap"><table>
-        <thead><tr>
-          <th data-i18n="th_smart_id"></th><th class="ctr" data-i18n="th_model"></th><th data-i18n="th_village"></th>
-          <th data-i18n="th_head"></th><th data-i18n="th_woman"></th><th data-i18n="th_activity"></th>
-          <th class="num" data-i18n="th_budget"></th><th data-i18n="th_status"></th><th class="ctr" data-i18n="th_verified"></th>
-          <th class="ctr" data-i18n="th_gps"></th><th data-i18n="common_actions"></th>
-        </tr></thead>
-        <tbody id="hl-body"></tbody>
-      </table></div>
-    </section>
-
-    <!-- M&E -->
-    <section class="view" id="v-me">
-      <div class="page-head"><h2 data-i18n="me_title"></h2><button class="btn ghost sm" id="btn-export-xlsx-me" onclick="downloadXlsx()" data-i18n="rep_export_xlsx_btn"></button></div>
-      <div class="kpi-grid" id="me-kpis"></div>
-      <div class="kpi-grid" id="me-officer-kpis"></div>
-      <div class="filters" style="max-width:420px"><select id="me-filter" onchange="renderMe()"></select></div>
-      <div class="tbl-wrap"><table>
-        <thead><tr>
-          <th data-i18n="th_smart_id"></th><th data-i18n="th_village"></th><th data-i18n="th_head"></th>
-          <th class="ctr" data-i18n="me_rounds"></th><th data-i18n="me_last"></th><th data-i18n="th_progress"></th>
-          <th data-i18n="th_health"></th><th data-i18n="th_issue"></th><th data-i18n="th_needs"></th>
-        </tr></thead>
-        <tbody id="me-body"></tbody>
-      </table></div>
-    </section>
-
-    <!-- REPORTS -->
-    <section class="view" id="v-reports">
-      <div class="page-head"><h2 data-i18n="rep_title"></h2></div>
-      <div class="card" style="margin-bottom:14px">
-        <h3 data-i18n="rep_summary" style="margin-bottom:8px"></h3>
-        <div class="tbl-wrap"><table>
-          <thead><tr><th data-i18n="th_commune"></th><th data-i18n="th_village"></th><th class="num" data-i18n="kpi_hh_target"></th><th class="num" data-i18n="chart_monitored"></th><th class="num" data-i18n="kpi_budget_m"></th></tr></thead>
-          <tbody id="rep-body"></tbody>
-        </table></div>
-      </div>
-      <div class="card">
-        <h3 data-i18n="rep_export_title" style="margin-bottom:6px"></h3>
-        <p class="muted" id="rep-export-desc" style="margin-bottom:10px"></p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn" id="btn-export-csv" onclick="downloadCsv()" data-i18n="rep_export_btn"></button>
-          <button class="btn ghost" id="btn-export-xlsx" onclick="downloadXlsx()" data-i18n="rep_export_xlsx_btn"></button>
-        </div>
-        <p class="muted" style="margin-top:10px;font-size:12.5px" data-i18n="rep_excel_note"></p>
-      </div>
-    </section>
-
-    <!-- USERS -->
-    <section class="view" id="v-users">
-      <div class="page-head"><h2 data-i18n="usr_title"></h2><button class="btn" onclick="openUserForm()" data-i18n="usr_add"></button></div>
-      <div class="tbl-wrap" style="margin-bottom:16px"><table>
-        <thead><tr><th data-i18n="th_username"></th><th data-i18n="th_fullname"></th><th data-i18n="th_role"></th><th data-i18n="th_commune_scope"></th><th data-i18n="th_active"></th></tr></thead>
-        <tbody id="users-body"></tbody>
-      </table></div>
-      <h3 data-i18n="usr_roles" style="margin-bottom:8px"></h3>
-      <div class="tbl-wrap"><table>
-        <thead><tr><th data-i18n="th_role"></th><th data-i18n="th_perms"></th><th data-i18n="th_role_desc"></th></tr></thead>
-        <tbody id="roles-body"></tbody>
-      </table></div>
-    </section>
-
-    <!-- AUDIT -->
-    <section class="view" id="v-audit">
-      <div class="page-head"><h2 data-i18n="aud_title"></h2></div>
-      <div class="tbl-wrap"><table>
-        <thead><tr><th data-i18n="th_time"></th><th data-i18n="th_user"></th><th data-i18n="th_action"></th><th data-i18n="th_target"></th><th data-i18n="th_detail"></th></tr></thead>
-        <tbody id="audit-body"></tbody>
-      </table></div>
-    </section>
-  </main>
-</div>
-
-<!-- Household profile slide-over -->
-<aside class="prof-panel" id="prof-panel">
-  <div class="prof-head"><b data-i18n="prof_panel_title"></b><button class="x-btn" onclick="closeProfile()">✕</button></div>
-  <div class="prof-body" id="prof-body"></div>
-</aside>
-
-<!-- Household form -->
-<div class="modal-backdrop" id="modal-hh">
-  <div class="modal-box">
-    <div class="modal-head"><h3 id="hh-form-title"></h3><button class="x-btn" onclick="closeModal('modal-hh')">✕</button></div>
-    <form onsubmit="submitHhForm(event)">
-      <div class="form-grid">
-        <div class="full" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-          <div><label class="fl" data-i18n="fm_model"></label><select id="f-model" onchange="modelSelectChanged()"></select></div>
-          <div id="f-model-other-wrap" style="display:none"><label class="fl" data-i18n="fm_model_other_lbl"></label><input type="text" id="f-model-other" maxlength="80"></div>
-        </div>
-        <div><label class="fl" data-i18n="fm_village"></label><select id="f-village" onchange="villageChangedInForm()"></select></div>
-        <div><label class="fl" data-i18n="fm_head"></label><input type="text" id="f-head" required maxlength="120"></div>
-        <div><label class="fl" data-i18n="fm_woman"></label><input type="text" id="f-woman" required maxlength="120"></div>
-        <div><label class="fl" data-i18n="fm_ethnicity"></label><select id="f-eth"></select></div>
-        <div><label class="fl" data-i18n="fm_poverty"></label><select id="f-pov"></select></div>
-        <div><label class="fl" data-i18n="fm_members"></label><input type="number" id="f-members" min="1" max="30" value="4" required></div>
-        <div><label class="fl" data-i18n="fm_phone"></label><input type="text" id="f-phone" maxlength="30"></div>
-        <div class="full"><label><input type="checkbox" id="f-womanhead"> <span data-i18n="fm_woman_head"></span></label></div>
-        <div><label class="fl" data-i18n="fm_lat"></label><input type="number" step="any" id="f-lat" min="-90" max="90" oninput="coordDirty=true"></div>
-        <div><label class="fl" data-i18n="fm_lng"></label><input type="number" step="any" id="f-lng" min="-180" max="180" oninput="coordDirty=true"></div>
-        <div class="full" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-          <button type="button" class="btn ghost sm" onclick="formPickOnMap()" data-i18n="fm_pick_map"></button>
-          <button type="button" class="btn ghost sm" onclick="formUseGps()" data-i18n="fm_use_gps"></button>
-          <span class="muted" style="font-size:12px" data-i18n="fm_coord_hint"></span>
-        </div>
-        <div class="full"><label class="fl" data-i18n="fm_activity"></label><input type="text" id="f-act" required maxlength="200"></div>
-        <div class="full"><label class="fl" data-i18n="fm_activity_en"></label><input type="text" id="f-act-en" maxlength="200"></div>
-        <div><label class="fl" data-i18n="fm_amount"></label><input type="number" id="f-amount" min="0" step="100000" value="7000000" required></div>
-        <div id="f-status-wrap"><label class="fl" data-i18n="fm_status"></label><select id="f-status"></select></div>
-        <div class="full"><label><input type="checkbox" id="f-verified"> <span data-i18n="fm_verified"></span></label></div>
-        <div class="full muted" id="f-immutable" style="font-size:12px" data-i18n="fm_immutable"></div>
-        <div><label class="fl" data-i18n="fm_key_name"></label><input type="text" id="f-key-name" maxlength="120"></div>
-        <div><label class="fl" data-i18n="fm_key_phone"></label><input type="text" id="f-key-phone" maxlength="30"></div>
-        <div><label class="fl" data-i18n="fm_stage"></label><select id="f-stage"></select></div>
-        <div><label class="fl" data-i18n="fm_hhstatus"></label><select id="f-hhstatus"></select></div>
-        <div class="full" id="f-support-wrap" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
-          <div class="full muted" style="font-size:12px;grid-column:1/-1" data-i18n="fm_initial_support_hint"></div>
-          <div><label class="fl" data-i18n="fm_fund_source"></label><input type="text" id="f-fund-source" maxlength="120"></div>
-          <div><label class="fl" data-i18n="fm_cash"></label><input type="number" id="f-cash" min="0" step="100000"></div>
-          <div><label class="fl" data-i18n="fm_counterpart"></label><input type="number" id="f-counterpart" min="0" step="100000"></div>
-        </div>
-      </div>
-      <div class="form-actions">
-        <button type="button" class="btn ghost" onclick="closeModal('modal-hh')" data-i18n="common_cancel"></button>
-        <button type="submit" class="btn" data-i18n="common_save"></button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<!-- Save drawn feature -->
-<div class="modal-backdrop" id="modal-feat">
-  <div class="modal-box" style="max-width:480px">
-    <div class="modal-head"><h3 data-i18n="feat_title"></h3><button class="x-btn" onclick="cancelFeature()">✕</button></div>
-    <form onsubmit="submitFeature(event)">
-      <p style="margin-bottom:10px;font-weight:700;color:var(--g)" id="feat-metrics"></p>
-      <label class="fl" data-i18n="feat_household"></label>
-      <select id="feat-hh" required style="margin-bottom:10px"></select>
-      <label class="fl" data-i18n="feat_label"></label>
-      <input type="text" id="feat-label" maxlength="150">
-      <div class="form-actions">
-        <button type="button" class="btn ghost" onclick="cancelFeature()" data-i18n="common_cancel"></button>
-        <button type="submit" class="btn" data-i18n="common_save"></button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<!-- Record / correct a monitoring round -->
-<div class="modal-backdrop" id="modal-round">
-  <div class="modal-box" style="max-width:520px">
-    <div class="modal-head"><h3 id="round-form-title" data-i18n="rnd_title"></h3><button class="x-btn" onclick="closeModal('modal-round')">✕</button></div>
-    <form onsubmit="submitRoundForm(event)">
-      <div class="form-grid">
-        <div><label class="fl" data-i18n="rnd_number"></label><select id="rnd-number"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></div>
-        <div><label class="fl" data-i18n="rnd_date"></label><input type="date" id="rnd-date" required></div>
-        <div><label class="fl" data-i18n="rnd_progress"></label><input type="number" id="rnd-progress" min="0" max="100" value="0" required></div>
-        <div><label class="fl" data-i18n="rnd_health"></label><input type="text" id="rnd-health" maxlength="80" required></div>
-        <div class="full"><label><input type="checkbox" id="rnd-risk"> <span data-i18n="rnd_risk"></span></label></div>
-        <div class="full"><label class="fl" data-i18n="rnd_notes"></label><textarea id="rnd-notes" rows="2" maxlength="2000"></textarea></div>
-        <div class="full"><label class="fl" data-i18n="rnd_needs"></label><textarea id="rnd-needs" rows="2" maxlength="2000"></textarea></div>
-      </div>
-      <div class="form-actions">
-        <button type="button" class="btn ghost" onclick="closeModal('modal-round')" data-i18n="common_cancel"></button>
-        <button type="submit" class="btn" data-i18n="common_save"></button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<!-- Upload evidence photo / audio -->
-<div class="modal-backdrop" id="modal-media">
-  <div class="modal-box" style="max-width:520px">
-    <div class="modal-head"><h3 data-i18n="media_title"></h3><button class="x-btn" onclick="closeModal('modal-media')">✕</button></div>
-    <form onsubmit="submitMediaForm(event)">
-      <div class="form-grid">
-        <div><label class="fl" data-i18n="media_type"></label><select id="media-type" onchange="mediaTypeChanged()">
-          <option value="photo" data-i18n="media_type_photo"></option>
-          <option value="audio" data-i18n="media_type_audio"></option>
-        </select></div>
-        <div><label class="fl" data-i18n="media_round"></label><select id="media-round"></select></div>
-        <div class="full"><label class="fl" data-i18n="media_file"></label><input type="file" id="media-file" required></div>
-        <div class="full"><label class="fl" data-i18n="media_desc"></label><input type="text" id="media-desc" maxlength="300"></div>
-        <div class="full" id="media-watermark-wrap">
-          <label><input type="checkbox" id="media-watermark"> <span data-i18n="media_watermark"></span></label>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px">
-            <input type="number" step="any" id="media-lat" placeholder="Lat">
-            <input type="number" step="any" id="media-lng" placeholder="Lng">
+        <div class="card">
+          <h3 data-i18n="rep_export_title" style="margin-bottom:6px"></h3>
+          <p class="muted" id="rep-export-desc" style="margin-bottom:10px"></p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn" id="btn-export-csv" onclick="downloadCsv()" data-i18n="rep_export_btn"></button>
+            <button class="btn ghost" id="btn-export-xlsx" onclick="downloadXlsx()"
+              data-i18n="rep_export_xlsx_btn"></button>
           </div>
-          <button type="button" class="btn ghost sm" style="margin-top:6px" onclick="mediaUseGps()" data-i18n="pick_use_gps"></button>
-          <p class="muted" style="font-size:12px;margin-top:4px" data-i18n="media_watermark_hint"></p>
+          <p class="muted" style="margin-top:10px;font-size:12.5px" data-i18n="rep_excel_note"></p>
         </div>
-      </div>
-      <div class="form-actions">
-        <button type="button" class="btn ghost" onclick="closeModal('modal-media')" data-i18n="common_cancel"></button>
-        <button type="submit" class="btn" data-i18n="common_save"></button>
-      </div>
-    </form>
-  </div>
-</div>
+      </section>
 
-<!-- Add user -->
-<div class="modal-backdrop" id="modal-user">
-  <div class="modal-box" style="max-width:520px">
-    <div class="modal-head"><h3 data-i18n="modal_user_title"></h3><button class="x-btn" onclick="closeModal('modal-user')">✕</button></div>
-    <form onsubmit="submitUser(event)">
-      <div class="form-grid">
-        <div><label class="fl" data-i18n="th_username"></label><input type="text" id="u-username" required minlength="3" maxlength="64"></div>
-        <div><label class="fl" data-i18n="usr_password"></label><input type="password" id="u-password" required minlength="6"></div>
-        <div class="full"><label class="fl" data-i18n="th_fullname"></label><input type="text" id="u-fullname" required></div>
-        <div><label class="fl" data-i18n="usr_email"></label><input type="email" id="u-email"></div>
-        <div><label class="fl" data-i18n="fm_phone"></label><input type="text" id="u-phone"></div>
-        <div><label class="fl" data-i18n="th_role"></label><select id="u-role"></select></div>
-        <div><label class="fl" data-i18n="usr_scope"></label><select id="u-scope"></select></div>
-      </div>
-      <div class="form-actions">
-        <button type="button" class="btn ghost" onclick="closeModal('modal-user')" data-i18n="common_cancel"></button>
-        <button type="submit" class="btn" data-i18n="common_save"></button>
-      </div>
-    </form>
-  </div>
-</div>
+      <!-- PLANNING FORMS -->
+      <section class="view" id="v-forms">
+        <div class="page-head">
+          <h2 data-i18n="fr_title"></h2><button class="btn ghost" id="fr-export" onclick="Forms.exportAll()" data-i18n="fr_export"></button>
+        </div>
+        <div class="btn-row" id="fr-new" style="margin:0 0 12px"></div>
+        <div class="filters" style="max-width:720px">
+          <select id="fr-template" data-all="fr_template" onchange="Forms.render()"></select>
+          <select id="fr-status" data-all="fr_status" onchange="Forms.render()"></select>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th data-i18n="fr_template"></th>
+                <th data-i18n="fr_name"></th>
+                <th data-i18n="fr_household"></th>
+                <th data-i18n="th_village"></th>
+                <th data-i18n="fr_status"></th>
+                <th data-i18n="fr_updated"></th>
+              </tr>
+            </thead>
+            <tbody id="fr-body"></tbody>
+          </table>
+        </div>
+      </section>
 
-<div class="toast-wrap" id="toasts"></div>
-<script src="/static/app.js"></script>
+      <!-- DATA CHECKS -->
+      <section class="view" id="v-quality">
+        <div class="page-head">
+          <h2 data-i18n="q_title"></h2>
+        </div>
+        <p class="muted" style="margin-bottom:10px" data-i18n="q_hint"></p>
+        <div class="btn-row" id="q-filters" style="margin:0 0 12px"></div>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th data-i18n="th_smart_id"></th>
+                <th data-i18n="th_village"></th>
+                <th data-i18n="th_head"></th>
+                <th data-i18n="q_issues"></th>
+              </tr>
+            </thead>
+            <tbody id="q-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- OFFLINE -->
+      <section class="view" id="v-offline">
+        <div class="page-head">
+          <h2 data-i18n="nav_offline"></h2>
+        </div>
+        <div id="offline-body"></div>
+      </section>
+
+      <!-- DATA SAFETY -->
+      <section class="view" id="v-safety">
+        <div class="page-head">
+          <h2 data-i18n="sf_title"></h2>
+        </div>
+        <div id="safety-body"></div>
+      </section>
+
+      <!-- USERS -->
+      <section class="view" id="v-users">
+        <div class="page-head">
+          <h2 data-i18n="usr_title"></h2><button class="btn" onclick="openUserForm()" data-i18n="usr_add"></button>
+        </div>
+        <div class="tbl-wrap" style="margin-bottom:16px">
+          <table>
+            <thead>
+              <tr>
+                <th data-i18n="th_username"></th>
+                <th data-i18n="th_fullname"></th>
+                <th data-i18n="th_role"></th>
+                <th data-i18n="th_commune_scope"></th>
+                <th data-i18n="th_active"></th>
+                <th data-i18n="common_actions"></th>
+              </tr>
+            </thead>
+            <tbody id="users-body"></tbody>
+          </table>
+        </div>
+        <h3 data-i18n="usr_roles" style="margin-bottom:8px"></h3>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th data-i18n="th_role"></th>
+                <th data-i18n="th_perms"></th>
+                <th data-i18n="th_role_desc"></th>
+              </tr>
+            </thead>
+            <tbody id="roles-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- AUDIT -->
+      <section class="view" id="v-audit">
+        <div class="page-head">
+          <h2 data-i18n="aud_title"></h2>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th data-i18n="th_time"></th>
+                <th data-i18n="th_user"></th>
+                <th data-i18n="th_action"></th>
+                <th data-i18n="th_target"></th>
+                <th data-i18n="th_detail"></th>
+              </tr>
+            </thead>
+            <tbody id="audit-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Household profile slide-over -->
+  <aside class="prof-panel" id="prof-panel">
+    <div class="prof-head"><b data-i18n="prof_panel_title"></b><button class="x-btn" onclick="closeProfile()">✕</button>
+    </div>
+    <div class="prof-body" id="prof-body"></div>
+  </aside>
+
+  <!-- Planning form editor -->
+  <div class="form-editor" id="form-editor">
+    <div class="fe-head"><b id="fe-title"></b><span id="fe-status"></span><span id="fe-actions"></span></div>
+    <div class="fe-body" id="fe-body"></div>
+  </div>
+
+  <!-- Choose the household / village of a new form -->
+  <div class="modal-backdrop" id="modal-pick">
+    <div class="modal-box" style="max-width:520px">
+      <div class="modal-head">
+        <h3 id="pick-title"></h3><button class="x-btn" onclick="closeModal('modal-pick')">✕</button>
+      </div>
+      <form onsubmit="Forms.picked(event)">
+        <select id="pick-value" required></select>
+        <div class="form-actions">
+          <button type="button" class="btn ghost" onclick="closeModal('modal-pick')" data-i18n="common_cancel"></button>
+          <button type="submit" class="btn" data-i18n="fr_new"></button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- History, archived records, versions -->
+  <div class="modal-backdrop" id="modal-info">
+    <div class="modal-box" style="max-width:680px">
+      <div class="modal-head">
+        <h3 id="info-title"></h3><button class="x-btn" onclick="closeModal('modal-info')">✕</button>
+      </div>
+      <div id="info-body"></div>
+    </div>
+  </div>
+
+  <!-- Edit conflict -->
+  <div class="modal-backdrop" id="modal-conflict">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 data-i18n="cf_title"></h3>
+      </div>
+      <p class="muted" style="margin-bottom:10px" data-i18n="cf_hint"></p>
+      <div id="conflict-body"></div>
+      <div class="form-actions">
+        <button type="button" class="btn" onclick="answerConflict(false)" data-i18n="cf_keep_server"></button>
+        <button type="button" class="btn danger" onclick="answerConflict(true)" data-i18n="cf_keep_mine"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Unlock the encrypted device copy -->
+  <div class="modal-backdrop" id="modal-unlock">
+    <div class="modal-box" style="max-width:440px">
+      <div class="modal-head">
+        <h3 data-i18n="off_unlock_title"></h3><button class="x-btn" onclick="Offline.closeUnlock(false)">✕</button>
+      </div>
+      <p class="muted" style="margin-bottom:10px" data-i18n="off_unlock_hint"></p>
+      <form onsubmit="Offline.submitUnlock(event)">
+        <label class="fl" data-i18n="off_password"></label>
+        <input type="password" id="unlock-password" autocomplete="current-password" required>
+        <div class="form-actions">
+          <button type="button" class="btn ghost" onclick="Offline.closeUnlock(false)" data-i18n="common_cancel"></button>
+          <button type="submit" class="btn" data-i18n="off_unlock"></button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Household form -->
+  <div class="modal-backdrop" id="modal-hh">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="hh-form-title"></h3><button class="x-btn" onclick="closeModal('modal-hh')">✕</button>
+      </div>
+      <form onsubmit="submitHhForm(event)">
+        <div class="form-grid">
+          <div class="full" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <div><label class="fl" data-i18n="fm_model"></label><select id="f-model"
+                onchange="modelSelectChanged()"></select></div>
+            <div id="f-model-other-wrap" style="display:none"><label class="fl"
+                data-i18n="fm_model_other_lbl"></label><input type="text" id="f-model-other" maxlength="80"></div>
+          </div>
+          <div><label class="fl" data-i18n="fm_village"></label><select id="f-village"></select></div>
+          <div><label class="fl" data-i18n="fm_head"></label><input type="text" id="f-head" required maxlength="120">
+          </div>
+          <div><label class="fl" data-i18n="fm_woman"></label><input type="text" id="f-woman" required maxlength="120">
+          </div>
+          <div><label class="fl" data-i18n="fm_ethnicity"></label><select id="f-eth"></select></div>
+          <div><label class="fl" data-i18n="fm_poverty"></label><select id="f-pov"></select></div>
+          <div><label class="fl" data-i18n="fm_members"></label><input type="number" id="f-members" min="1" max="30"
+              value="4" required></div>
+          <div><label class="fl" data-i18n="fm_phone"></label><input type="text" id="f-phone" maxlength="30"></div>
+          <div class="full"><label><input type="checkbox" id="f-womanhead"> <span
+                data-i18n="fm_woman_head"></span></label></div>
+          <div><label class="fl" data-i18n="fm_lat"></label><input type="number" step="any" id="f-lat" min="-90" max="90"></div>
+          <div><label class="fl" data-i18n="fm_lng"></label><input type="number" step="any" id="f-lng" min="-180" max="180"></div>
+          <div class="full" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <button type="button" class="btn ghost sm" onclick="formPickOnMap()" data-i18n="fm_pick_map"></button>
+            <button type="button" class="btn ghost sm" onclick="formUseGps()" data-i18n="fm_use_gps"></button>
+            <span class="muted" style="font-size:12px" data-i18n="fm_coord_hint"></span>
+          </div>
+          <div class="full"><label class="fl" data-i18n="fm_activity"></label><input type="text" id="f-act" required
+              maxlength="200"></div>
+          <div class="full"><label class="fl" data-i18n="fm_activity_en"></label><input type="text" id="f-act-en"
+              maxlength="200"></div>
+          <div><label class="fl" data-i18n="fm_amount"></label><input type="number" id="f-amount" min="0" step="1000"
+              value="7000000" required></div>
+          <div><label class="fl" data-i18n="fm_disb"></label><select id="f-disb"></select></div>
+          <div class="full"><label class="fl" data-i18n="fm_counterpart"></label><input type="text" id="f-counterpart-desc"
+              maxlength="500"></div>
+          <div id="f-status-wrap"><label class="fl" data-i18n="fm_status"></label><select id="f-status"></select></div>
+          <div class="full"><label><input type="checkbox" id="f-verified"> <span data-i18n="fm_verified"></span></label>
+          </div>
+          <div class="full muted" id="f-immutable" style="font-size:12px" data-i18n="fm_immutable"></div>
+          <div><label class="fl" data-i18n="fm_key_name"></label><input type="text" id="f-key-name" maxlength="120">
+          </div>
+          <div><label class="fl" data-i18n="fm_key_phone"></label><input type="text" id="f-key-phone" maxlength="30">
+          </div>
+          <div><label class="fl" data-i18n="fm_stage"></label><select id="f-stage"></select></div>
+          <div><label class="fl" data-i18n="fm_hhstatus"></label><select id="f-hhstatus"></select></div>
+          <div class="full" id="f-support-wrap" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+            <div class="full muted" style="font-size:12px;grid-column:1/-1" data-i18n="fm_initial_support_hint"></div>
+            <div><label class="fl" data-i18n="fm_fund_source"></label><input type="text" id="f-fund-source"
+                maxlength="120"></div>
+            <div><label class="fl" data-i18n="fm_cash"></label><input type="number" id="f-cash" min="0" step="1000">
+            </div>
+            <div><label class="fl" data-i18n="fm_counterpart"></label><input type="number" id="f-counterpart" min="0" step="1000"></div>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn ghost" onclick="closeModal('modal-hh')" data-i18n="common_cancel"></button>
+          <button type="submit" class="btn" data-i18n="common_save"></button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Save drawn feature -->
+  <div class="modal-backdrop" id="modal-feat">
+    <div class="modal-box" style="max-width:480px">
+      <div class="modal-head">
+        <h3 data-i18n="feat_title"></h3><button class="x-btn" onclick="cancelFeature()">✕</button>
+      </div>
+      <form onsubmit="submitFeature(event)">
+        <p style="margin-bottom:10px;font-weight:700;color:var(--g)" id="feat-metrics"></p>
+        <label class="fl" data-i18n="feat_household"></label>
+        <select id="feat-hh" required style="margin-bottom:10px"></select>
+        <label class="fl" data-i18n="feat_label"></label>
+        <input type="text" id="feat-label" maxlength="150">
+        <div class="form-actions">
+          <button type="button" class="btn ghost" onclick="cancelFeature()" data-i18n="common_cancel"></button>
+          <button type="submit" class="btn" data-i18n="common_save"></button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Record / correct a monitoring round -->
+  <div class="modal-backdrop" id="modal-round">
+    <div class="modal-box" style="max-width:520px">
+      <div class="modal-head">
+        <h3 id="round-form-title" data-i18n="rnd_title"></h3><button class="x-btn"
+          onclick="closeModal('modal-round')">✕</button>
+      </div>
+      <form onsubmit="submitRoundForm(event)">
+        <div class="form-grid">
+          <div><label class="fl" data-i18n="rnd_number"></label><select id="rnd-number">
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+            </select></div>
+          <div><label class="fl" data-i18n="rnd_date"></label><input type="date" id="rnd-date" required onchange="suggestDue()"></div>
+          <div><label class="fl" data-i18n="rnd_officer"></label><input type="text" id="rnd-officer" maxlength="120" required></div>
+          <div><label class="fl" data-i18n="rnd_progress"></label><input type="number" id="rnd-progress" min="0"
+              max="100" value="0" required></div>
+          <div class="full"><label class="fl" data-i18n="rnd_health"></label><input type="text" id="rnd-health" maxlength="80"
+              list="rnd-health-list" required>
+            <datalist id="rnd-health-list">
+              <option value="Phát triển tốt"></option>
+              <option value="Ổn định"></option>
+              <option value="Bình thường"></option>
+              <option value="Chậm phát triển"></option>
+              <option value="Có dấu hiệu bệnh"></option>
+              <option value="Cảnh báo thiếu nước"></option>
+            </datalist>
+          </div>
+          <div><label class="fl" data-i18n="rnd_frequency"></label><select id="rnd-frequency" onchange="suggestDue()"></select></div>
+          <div><label class="fl" data-i18n="rnd_due"></label><input type="date" id="rnd-due" oninput="S.dueTouched=true"></div>
+          <div class="full"><label><input type="checkbox" id="rnd-risk"> <span data-i18n="rnd_risk"></span></label>
+          </div>
+          <div class="full"><label class="fl" data-i18n="rnd_notes"></label><textarea id="rnd-notes" rows="2"
+              maxlength="2000"></textarea></div>
+          <div class="full"><label class="fl" data-i18n="rnd_difficulties"></label><textarea id="rnd-difficulties" rows="2"
+              maxlength="2000"></textarea></div>
+          <div class="full"><label class="fl" data-i18n="rnd_needs"></label><textarea id="rnd-needs" rows="2"
+              maxlength="2000"></textarea></div>
+          <div class="full" id="rnd-overwrite" style="color:var(--warn);font-size:12.5px" data-i18n="rnd_overwrite_hint"></div>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn ghost" onclick="closeModal('modal-round')"
+            data-i18n="common_cancel"></button>
+          <button type="submit" class="btn" data-i18n="common_save"></button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add / correct a support package -->
+  <div class="modal-backdrop" id="modal-support">
+    <div class="modal-box" style="max-width:520px">
+      <div class="modal-head">
+        <h3 data-i18n="sup_title"></h3><button class="x-btn" onclick="closeModal('modal-support')">✕</button>
+      </div>
+      <form onsubmit="submitSupportForm(event)">
+        <div class="form-grid">
+          <div><label class="fl" data-i18n="fm_fund_source"></label><input type="text" id="sup-source" maxlength="120" required></div>
+          <div><label class="fl" data-i18n="fm_cash"></label><input type="number" id="sup-cash" min="0" step="1000"></div>
+          <div class="full"><label class="fl" data-i18n="sup_inkind_desc"></label><input type="text" id="sup-inkind-desc" maxlength="500"></div>
+          <div><label class="fl" data-i18n="sup_inkind_value"></label><input type="number" id="sup-inkind-value" min="0" step="1000"></div>
+          <div><label class="fl" data-i18n="fm_counterpart_vnd"></label><input type="number" id="sup-counterpart" min="0" step="1000"></div>
+          <div><label class="fl" data-i18n="prof_disb_status"></label><select id="sup-status"></select></div>
+          <div><label class="fl" data-i18n="sup_date"></label><input type="date" id="sup-date"></div>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn ghost" onclick="closeModal('modal-support')" data-i18n="common_cancel"></button>
+          <button type="submit" class="btn" data-i18n="common_save"></button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Change own password -->
+  <div class="modal-backdrop" id="modal-pw">
+    <div class="modal-box" style="max-width:420px">
+      <div class="modal-head">
+        <h3 data-i18n="acc_change_pw"></h3><button class="x-btn" onclick="closeModal('modal-pw')">✕</button>
+      </div>
+      <form onsubmit="submitPassword(event)">
+        <div class="notice bad" id="pw-forced" style="margin-bottom:10px"></div>
+        <label class="fl" data-i18n="acc_pw_current"></label>
+        <input type="password" id="pw-current" autocomplete="current-password" required style="margin-bottom:10px">
+        <label class="fl" data-i18n="acc_pw_new"></label>
+        <input type="password" id="pw-new" autocomplete="new-password" minlength="6" required style="margin-bottom:10px">
+        <label class="fl" data-i18n="acc_pw_confirm"></label>
+        <input type="password" id="pw-confirm" autocomplete="new-password" minlength="6" required>
+        <div class="form-actions">
+          <button type="button" class="btn ghost" onclick="closeModal('modal-pw')" data-i18n="common_cancel"></button>
+          <button type="submit" class="btn" data-i18n="common_save"></button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Upload evidence photo / audio -->
+  <div class="modal-backdrop" id="modal-media">
+    <div class="modal-box" style="max-width:520px">
+      <div class="modal-head">
+        <h3 data-i18n="media_title"></h3><button class="x-btn" onclick="closeModal('modal-media')">✕</button>
+      </div>
+      <form onsubmit="submitMediaForm(event)">
+        <div class="form-grid">
+          <div><label class="fl" data-i18n="media_type"></label><select id="media-type" onchange="mediaTypeChanged()">
+              <option value="photo" data-i18n="media_type_photo"></option>
+              <option value="audio" data-i18n="media_type_audio"></option>
+            </select></div>
+          <div><label class="fl" data-i18n="media_round"></label><select id="media-round"></select></div>
+          <div class="full"><label class="fl" data-i18n="media_file"></label><input type="file" id="media-file"
+              required></div>
+          <div class="full"><label class="fl" data-i18n="media_desc"></label><input type="text" id="media-desc"
+              maxlength="300"></div>
+          <div class="full" id="media-watermark-wrap">
+            <label><input type="checkbox" id="media-watermark"> <span data-i18n="media_watermark"></span></label>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px">
+              <input type="number" step="any" id="media-lat" placeholder="Lat">
+              <input type="number" step="any" id="media-lng" placeholder="Lng">
+            </div>
+            <button type="button" class="btn ghost sm" style="margin-top:6px" onclick="mediaUseGps()"
+              data-i18n="pick_use_gps"></button>
+            <p class="muted" style="font-size:12px;margin-top:4px" data-i18n="media_watermark_hint"></p>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn ghost" onclick="closeModal('modal-media')"
+            data-i18n="common_cancel"></button>
+          <button type="submit" class="btn" data-i18n="common_save"></button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add user -->
+  <div class="modal-backdrop" id="modal-user">
+    <div class="modal-box" style="max-width:520px">
+      <div class="modal-head">
+        <h3 id="user-form-title"></h3><button class="x-btn" onclick="closeModal('modal-user')">✕</button>
+      </div>
+      <form onsubmit="submitUser(event)">
+        <div class="form-grid">
+          <div><label class="fl" data-i18n="th_username"></label><input type="text" id="u-username" required
+              minlength="3" maxlength="64"></div>
+          <div><label class="fl" id="u-password-lbl"></label><input type="password" id="u-password" required
+              autocomplete="new-password" minlength="6"></div>
+          <div class="full"><label class="fl" data-i18n="th_fullname"></label><input type="text" id="u-fullname"
+              required></div>
+          <div><label class="fl" data-i18n="usr_email"></label><input type="email" id="u-email"></div>
+          <div><label class="fl" data-i18n="fm_phone"></label><input type="text" id="u-phone"></div>
+          <div><label class="fl" data-i18n="th_role"></label><select id="u-role"></select></div>
+          <div><label class="fl" data-i18n="usr_scope"></label><select id="u-scope"></select></div>
+          <div class="full" id="u-active-wrap"><label><input type="checkbox" id="u-active" checked> <span
+                data-i18n="usr_active"></span></label></div>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn ghost" onclick="closeModal('modal-user')" data-i18n="common_cancel"></button>
+          <button type="submit" class="btn" data-i18n="common_save"></button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast-wrap" id="toasts"></div>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css" />
+  <script src="/static/app.js"></script>
+  <script src="/static/forms.js"></script>
+  <script src="/static/safety-ui.js"></script>
+  <script src="/static/offline.js"></script>
+  <script src="/static/ai/ai-knowledge.js"></script>
+  <script src="/static/ai/ai-copilot.js"></script>
+  <script src="/static/ai/mcnv-ai.js"></script>
 </body>
+
 </html>

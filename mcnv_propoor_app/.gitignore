@@ -1,2 +1,9 @@
-# Uploaded evidence photos/audio contain real beneficiary data and must never be committed.
+# Personal data: never commit the database, evidence files, backups, intake rows or data location.
+*.db
+*.db.*
 media_uploads/
+backups/
+private_data/
+data_location.txt
+
+__pycache__/

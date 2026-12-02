@@ -1,0 +1,11 @@
+{
+  "name": "MCNV PRO-POOR M&E",
+  "short_name": "PRO-POOR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#1B5E20",
+  "lang": "vi",
+  "icons": [{ "src": "/static/mcnv_logo.png", "sizes": "any", "type": "image/png" }]
+}

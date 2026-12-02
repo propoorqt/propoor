@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="author" content="Lộc Vũ Trung">
+<title>Sơ Đồ Cấu Trúc & Luồng Dữ Liệu App M&E Sinh Kế MCNV - PRO-POOR</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    background-color: #0F172A;
+    color: #0F172A;
+    padding: 20px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+  }
+  .slide-container {
+    width: 100%;
+    max-width: 1333px;
+    background-color: #F4F6F9;
+    border-radius: 12px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  /* Header */
+  .header-card {
+    background: #FFFFFF;
+    border: 1px solid #CBD5E1;
+    border-left: 6px solid #002060;
+    border-radius: 8px;
+    padding: 10px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .header-card h1 {
+    font-size: 17px;
+    color: #002060;
+    font-weight: 700;
+    margin-bottom: 3px;
+  }
+  .header-card p {
+    font-size: 12px;
+    color: #244061;
+    font-weight: 600;
+  }
+  .author-badge {
+    background: #002060;
+    color: #FFFFFF;
+    padding: 6px 14px;
+    border-radius: 6px;
+    text-align: center;
+    min-width: 160px;
+  }
+  .author-badge .role { font-size: 9px; color: #94A3B8; text-transform: uppercase; }
+  .author-badge .name { font-size: 13px; font-weight: 700; }
+
+  /* Columns Grid */
+  .grid-3 {
+    display: grid;
+    grid-template-columns: 1fr 40px 1.05fr 40px 1fr;
+    gap: 0;
+    align-items: stretch;
+  }
+  .col-card {
+    background: #FFFFFF;
+    border: 1px solid #CBD5E1;
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .col-header {
+    padding: 8px 12px;
+    color: #FFFFFF;
+    text-align: center;
+  }
+  .col-header.c1 { background: #1B5E20; }
+  .col-header.c2 { background: #244061; }
+  .col-header.c3 { background: #002060; }
+  .col-header h2 { font-size: 13px; font-weight: 700; text-transform: uppercase; margin-bottom: 2px; }
+  .col-header p { font-size: 10px; opacity: 0.9; }
+
+  .col-body {
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 11px;
+    line-height: 1.45;
+    flex: 1;
+  }
+  .badge {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    margin-bottom: 2px;
+  }
+  .badge-green { background: #E8F5E9; color: #1B5E20; border: 1px solid #A5D6A7; }
+  .badge-blue { background: #E0F2FE; color: #0369A1; border: 1px solid #BAE6FD; }
+  .badge-indigo { background: #EEF2FF; color: #4338CA; border: 1px solid #C7D2FE; }
+  .badge-amber { background: #FEF3C7; color: #B45309; border: 1px solid #FDE68A; }
+  .badge-teal { background: #D1FAE5; color: #065F46; border: 1px solid #A7F3D0; }
+
+  ul { list-style: none; }
+  li {
+    position: relative;
+    padding-left: 14px;
+    margin-bottom: 6px;
+    color: #334155;
+  }
+  li::before {
+    content: "•";
+    position: absolute;
+    left: 0;
+    font-weight: bold;
+    font-size: 12px;
+  }
+  .c1 li::before { color: #1B5E20; }
+  .c2 li::before { color: #0369A1; }
+  .c3 li::before { color: #4338CA; }
+  li strong { color: #0F172A; }
+
+  .offline-alert {
+    background: #F0FDF4;
+    border: 1px dashed #1B5E20;
+    padding: 6px 8px;
+    border-radius: 6px;
+    color: #1B5E20;
+    font-weight: 600;
+    font-size: 10.5px;
+    margin-top: 4px;
+  }
+
+  /* Arrows */
+  .arrow-connector {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 16px;
+    padding: 0 4px;
+  }
+  .arrow-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .arrow-icon {
+    font-size: 18px;
+    font-weight: 900;
+  }
+  .arrow-icon.green { color: #1B5E20; }
+  .arrow-icon.steel { color: #244061; }
+  .arrow-icon.navy { color: #002060; }
+  .arrow-lbl {
+    font-size: 7.5px;
+    font-weight: 700;
+    line-height: 1.1;
+    margin-top: 2px;
+  }
+
+  /* Footer */
+  .footer-card {
+    background: #FFFFFF;
+    border: 1px solid #244061;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 10px;
+    line-height: 1.4;
+  }
+  .footer-row { margin-bottom: 3px; }
+  .footer-row:last-child { margin-bottom: 0; }
+  .footer-title { font-weight: 700; color: #002060; }
+  .footer-title.green { color: #1B5E20; }
+
+  @media (max-width: 1024px) {
+    .grid-3 { grid-template-columns: 1fr; gap: 12px; }
+    .arrow-connector { flex-direction: row; padding: 8px 0; }
+  }
+</style>
+</head>
+<body>
+
+<div class="slide-container">
+  <!-- Header -->
+  <div class="header-card">
+    <div>
+      <h1>SƠ ĐỒ CẤU TRÚC HỆ THỐNG & LUỒNG DỮ LIỆU TOÀN DIỆN APP M&E SINH KẾ MCNV</h1>
+      <p>Dự án PRO-POOR (Hướng Lập & Hướng Phùng, Quảng Trị) • Thể hiện đầy đủ 4 Trục: Nhập - Phân tích - Tìm kiếm - Truy xuất Data</p>
+    </div>
+    <div class="author-badge">
+      <div class="role">Chuyên gia Tư vấn</div>
+      <div class="name">Lộc Vũ Trung</div>
+    </div>
+  </div>
+
+  <!-- 3 Columns -->
+  <div class="grid-3">
+    <!-- Cột 1 -->
+    <div class="col-card c1">
+      <div class="col-header c1">
+        <h2>1. Người Thu Thập Data</h2>
+        <p>Cán bộ hiện trường • Khuyến nông viên • Cán bộ xã</p>
+      </div>
+      <div class="col-body">
+        <span class="badge badge-green">TRỤC 1: [NHẬP DỮ LIỆU - DATA INPUT]</span>
+        <ul>
+          <li><strong>Thiết bị sử dụng:</strong> Smartphone Android (File APK cài trực tiếp, tự động OTA) & iPhone (iOS PWA WebApp).</li>
+          <li><strong>Hồ sơ hộ & Nhân khẩu:</strong> Nhập thông tin chủ hộ, phụ nữ hưởng lợi, phân loại hộ nghèo, tự sinh mã <strong>Smart ID</strong> (H-HPHS-001, N-HPHS-001, T-HLKT-049).</li>
+          <li><strong>3 Mô hình sinh kế:</strong> Form động riêng cho Hộ cá thể (H), Tổ hợp tác (T) và Nông trại nhỏ (N - Mẫu HKD_3c).</li>
+          <li><strong>Thu thập bản đồ số GIS:</strong> Chấm tọa độ <strong>Point</strong> (nhà/chuồng), đo tuyến <strong>Line</strong> (ống nước tự chảy), khoanh vùng <strong>Polygon</strong> (đất rẫy, ao cá).</li>
+          <li><strong>Đa phương tiện thông minh:</strong> Chụp ảnh đóng dấu <strong>Watermark GPS</strong> (Tọa độ, Ngày giờ, Cán bộ, Mã hộ). Ghi âm & <strong>Whisper AI</strong> bóc băng phỏng vấn.</li>
+          <li><strong>Nhật ký giám sát M&E 4 đợt:</strong> Ghi nhận tiến độ, kết quả, khó khăn qua 4 mốc (Cấp phát, 3 tháng, 6 tháng, Nghiệm thu).</li>
+        </ul>
+        <div class="offline-alert">
+          ⚡ <strong>100% OFFLINE-FIRST:</strong> Hoạt động độc lập trong vùng lõm sóng 4G. Dữ liệu lưu trong SQLite/IndexedDB, tự động đẩy lên máy chủ khi có mạng.
+        </div>
+      </div>
+    </div>
+
+    <!-- Arrow 1-2 -->
+    <div class="arrow-connector">
+      <div class="arrow-item">
+        <div class="arrow-icon green">➔</div>
+        <div class="arrow-lbl" style="color:#1B5E20;">ĐỒNG BỘ<br>(Push Data)</div>
+      </div>
+      <div class="arrow-item">
+        <div class="arrow-icon steel">⬅</div>
+        <div class="arrow-lbl" style="color:#244061;">TẢI VỀ<br>(Map/OTA)</div>
+      </div>
+    </div>
+
+    <!-- Cột 2 -->
+    <div class="col-card c2">
+      <div class="col-header c2">
+        <h2>2. Máy Chủ + Internet</h2>
+        <p>Cloud VPS (Docker) • PostgreSQL 16 + PostGIS 3.4 • HTTPS/SSL</p>
+      </div>
+      <div class="col-body">
+        <span class="badge badge-blue">HẠ TẦNG & CƠ CHẾ ĐỒNG BỘ 2 CHIỀU</span>
+        <ul>
+          <li><strong>Môi trường Cloud VPS riêng:</strong> Gói Cloud VPS 2 vCPU, 4GB RAM, NVMe SSD tại Datacenter VN. Chạy Docker container (Node.js/FastAPI + PostgreSQL + Nginx).</li>
+          <li><strong>Động cơ đồng bộ 2 chiều:</strong> Tự động phát hiện Wi-Fi/4G. Đẩy dữ liệu mới (Push) & kéo danh mục mới (Pull). Thuật toán giải quyết xung đột dữ liệu.</li>
+          <li><strong>CSDL Không gian PostGIS 3.4:</strong> Lưu trữ quan hệ 3NF tối ưu. Xử lý hàm không gian <strong>ST_Area</strong> (tự tính diện tích đất) và <strong>ST_Length</strong> (đo chiều dài ống nước).</li>
+          <li><strong>Thuật toán chống chồng lấp:</strong> Tích hợp <strong>Marker Clustering & Spiderfier</strong> (Mục 4.2 ToR) tự gom cụm và bung tỏa khi nhiều hộ ở gần nhau hoặc cùng tọa độ.</li>
+          <li><strong>Phân quyền 5 vai trò (RBAC):</strong> Xác thực JWT Token, phân chia quyền xem/sửa/xuất: Admin, Quản lý dự án, Cán bộ hiện trường, Cán bộ xã, Viewer.</li>
+          <li><strong>Bảo mật dữ liệu 100% nội bộ:</strong> Đường truyền mã hóa SSL 256-bit. Dữ liệu hộ gia đình chỉ lưu trên máy chủ riêng của MCNV, không rò rỉ ra ngoài.</li>
+          <li><strong>Tự động sao lưu kép (Backup):</strong> Cronjob 00:00 CN: Nén pg_dump (.sql.gz), gửi email báo cáo Excel và đồng bộ đa tầng lên Google Drive MCNV.</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Arrow 2-3 -->
+    <div class="arrow-connector">
+      <div class="arrow-item">
+        <div class="arrow-icon navy">➔</div>
+        <div class="arrow-lbl" style="color:#002060;">TRUY VẤN<br>(Query/View)</div>
+      </div>
+      <div class="arrow-item">
+        <div class="arrow-icon steel">⬅</div>
+        <div class="arrow-lbl" style="color:#244061;">QUẢN TRỊ<br>(RBAC/Config)</div>
+      </div>
+    </div>
+
+    <!-- Cột 3 -->
+    <div class="col-card c3">
+      <div class="col-header c3">
+        <h2>3. Người Quản Lý Data</h2>
+        <p>Ban Quản lý Dự án • MCNV Admin • Chuyên gia M&E</p>
+      </div>
+      <div class="col-body">
+        <span class="badge badge-indigo">TRỤC 2: [TÌM KIẾM DỮ LIỆU & BỘ LỌC]</span>
+        <ul>
+          <li><strong>Thiết bị sử dụng:</strong> Laptop/Mac, Desktop Web & Trình duyệt Tablet giao diện Responsive.</li>
+          <li><strong>Tìm kiếm tức thì & Bộ lọc đa chiều:</strong> Tìm theo Smart ID, tên chủ hộ, tên phụ nữ, số ĐT. Lọc 2 xã, 7 thôn, mô hình H/T/N, tiến độ giải ngân, trạng thái rủi ro. Lọc không gian trực tiếp trên bản đồ GIS.</li>
+        </ul>
+
+        <span class="badge badge-amber" style="margin-top: 4px;">TRỤC 3: [PHÂN TÍCH DỮ LIỆU & DASHBOARD]</span>
+        <ul>
+          <li><strong>Dashboard M&E thời gian thực:</strong> Tiến độ giải ngân (tổng 454.5 triệu VND), cơ cấu mô hình, tỷ lệ phụ nữ làm chủ hộ (>30%), tiến độ 4 đợt giám sát.</li>
+          <li><strong>Bản đồ nhiệt & Cảnh báo sớm:</strong> Heatmap độ phủ sinh kế. AI quét từ khóa gắn cờ đỏ cảnh báo: dịch bệnh, thiên tai, khô hạn, chậm mốc.</li>
+        </ul>
+
+        <span class="badge badge-teal" style="margin-top: 4px;">TRỤC 4: [TRUY XUẤT & XUẤT BÁO CÁO]</span>
+        <ul>
+          <li><strong>Xuất Excel chuẩn MCNV:</strong> Kết xuất bảng tính Excel đầy đủ công thức để đối chiếu số liệu nguồn.</li>
+          <li><strong>Báo cáo PDF & Tự động gửi Email:</strong> Báo cáo M&E định dạng PDF cho giao ban/nhà tài trợ. Tự động gửi Email sáng Thứ Hai hàng tuần.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <div class="footer-card">
+    <div class="footer-row">
+      <span class="footer-title">PHÂN QUYỀN 5 VAI TRÒ (RBAC): </span>
+      <span>1. Quản trị viên MCNV (Admin toàn quyền) | 2. Quản lý Dự án (Theo dõi tổng thể & xuất báo cáo) | 3. Cán bộ Hiện trường (Thu thập & giám sát theo xã) | 4. Cán bộ Xã/Khuyến nông (Hỗ trợ & xác nhận) | 5. Khách xem (Viewer thống kê tổng hợp).</span>
+    </div>
+    <div class="footer-row">
+      <span class="footer-title green">CAM KẾT KỸ THUẬT & AN TOÀN DỮ LIỆU: </span>
+      <span style="font-weight: 600; color: #1B5E20;">• 100% Hoạt động ngoại tuyến (Offline-First) • Chủ quyền dữ liệu và mã nguồn thuộc MCNV 100% • Tự động sao lưu kép CSDL hàng tuần • Bảo hành 06 tháng • Hỗ trợ SLA phản hồi &le; 2 giờ, khắc phục &le; 8 giờ.</span>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
+

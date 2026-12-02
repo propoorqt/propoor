@@ -1,0 +1,82 @@
+ĐIỀU KHOẢN THAM CHIẾU (ToR)
+TƯ VẤN KỸ THUẬT XÂY DỰNG ỨNG DỤNG QUẢN LÝ DỮ LIỆU PHỤC VỤ GIÁM SÁT VÀ ĐÁNH GIÁ - DỰ ÁN PRO-POOR
+1. Thông tin chung
+Tên nhiệm vụ: Tư vấn thiết kế, phát triển và chuyển giao ứng dụng quản lý dữ liệu M&E.
+Dự án: Thúc đẩy sinh kế bền vững nhằm cải thiện an ninh lương thực cho phụ nữ nghèo dân tộc thiểu số ở tỉnh Quảng Trị (PRO-POOR).
+Địa bàn: xã Hướng Lập và Hướng Phùng, tỉnh Quảng Trị.
+Thời gian dự kiến: Tối đa 02 tháng kể từ ngày hợp đồng có hiệu lực, theo kế hoạch được MCNV thống nhất.
+Hình thức hợp đồng: Theo quy trình mua sắm và phê duyệt ngân sách của MCNV. Tư vấn đề xuất báo giá chi tiết, tách phí phát triển ứng dụng khỏi chi phí vận hành, thuê bao.
+2. Bối cảnh và sự cần thiết
+Dự án PRO-POOR hỗ trợ các hộ phụ nữ nghèo dân tộc thiểu số tại các xã Hướng Lập và Hướng Phùng, tỉnh Quảng Trị, phát triển sinh kế bền vững nhằm cải thiện an ninh lương thực trong bối cảnh ứng phó với biến đổi khí hậu. Để quản lý hiệu quả dữ liệu của khoảng 300 phụ nữ/hộ gia đình hưởng lợi, MCNV cần một công cụ số hóa có thể kết nối thông tin hộ gia đình với vị trí địa lý, mô hình sinh kế, nguồn lực hỗ trợ, tiến độ thực hiện và kết quả giám sát.
+Theo định hướng ban đầu, ứng dụng cần hiển thị các hộ trên bản đồ; người dùng có thể chọn một điểm để xem hồ sơ hộ, thông tin phụ nữ hưởng lợi, mô hình được hỗ trợ, giá trị hỗ trợ, hình ảnh minh chứng và các cập nhật M&E. Do địa bàn có vùng kết nối Internet hạn chế, giải pháp cần xem xét khả năng làm việc ngoại tuyến và đồng bộ dữ liệu khi có kết nối.
+Tư vấn sẽ căn cứ nhu cầu nghiệp vụ nêu trong ToR và bản đề xuất kỹ thuật ban đầu để hoàn thiện thiết kế, xác định phạm vi khả thi, đưa ra phương án công nghệ phù hợp, báo giá chi tiết và triển khai sau khi được MCNV phê duyệt.
+3. Mục tiêu
+Mục tiêu chung: Xây dựng và bàn giao cho MCNV một ứng dụng dễ sử dụng, an toàn và có thể mở rộng, hỗ trợ quản lý thông tin hộ hưởng lợi và theo dõi, đánh giá các mô hình sinh kế trong Dự án PRO-POOR.
+Mục tiêu cụ thể:
+Tạo lập bản đồ số các hộ hưởng lợi tại xã Hướng Lập và Hướng Phùng, định vị bằng tọa độ GPS và cho phép tìm kiếm/lọc theo địa bàn, loại hình hỗ trợ và trạng thái triển khai.
+Cho phép xem và cập nhật hồ sơ hộ, thông tin người phụ nữ hưởng lợi, mô hình sinh kế, hỗ trợ của dự án, hình ảnh và lịch sử giám sát.
+Hỗ trợ cán bộ thu thập/cập nhật dữ liệu tại hiện trường. Ưu tiên phương án làm việc ngoại tuyến và đồng bộ an toàn khi có Internet.
+Cung cấp bảng điều khiển và báo cáo cơ bản phục vụ quản lý tiến độ, độ bao phủ, hỗ trợ đã cấp, tình hình triển khai và kết quả M&E.
+Đảm bảo MCNV có quyền quản trị, truy cập, xuất, sao lưu và tiếp tục sử dụng dữ liệu, mã nguồn và tài liệu bàn giao theo thỏa thuận.
+4. Phạm vi công việc
+4.1. Khởi động và xác nhận yêu cầu
+Có buổi làm việc với MCNV để rà soát mục tiêu, quy trình M&E, người dùng, biểu mẫu hiện có, dữ liệu hộ và các yêu cầu báo cáo.
+Rà soát bộ dữ liệu mẫu do MCNV cung cấp; đề xuất cấu trúc dữ liệu và danh mục trường thông tin cần thiết, chỉ thu thập dữ liệu thực sự phục vụ quản lý dự án.
+Xây dựng sơ đồ luồng sử dụng và bản thiết kế giao diện mẫu cho bản đồ, hồ sơ hộ, biểu mẫu giám sát và dashboard. Lấy ý kiến thống nhất với MCNV trước khi phát triển.
+Phân loại tính năng thành: (i) tính năng thiết yếu cần hoàn thành trong hợp đồng; (ii) tính năng nâng cao/tuỳ chọn cần báo giá và phê duyệt riêng.
+4.2. Phát triển chức năng cốt lõi
+Quản lý hồ sơ hộ hưởng lợi: mã hộ; tên chủ hộ; tên phụ nữ hưởng lợi; số thành viên hộ và các thông tin nhân khẩu cần thiết; xã, thôn; thông tin liên hệ; phân loại hộ theo dữ liệu dự án; mô hình sinh kế và trạng thái hỗ trợ.
+Bản đồ hộ hưởng lợi: hiển thị vị trí hộ trên nền bản đồ; nhãn/mã hộ; chọn điểm để mở hồ sơ tóm tắt và truy cập hồ sơ chi tiết; lọc theo xã, thôn, loại mô hình, tình trạng triển khai và các tiêu chí đã thống nhất. Cần có phương án tránh chồng lấp điểm khi nhiều hộ ở gần nhau.
+Thông tin hỗ trợ sinh kế: loại hình/mô hình được hỗ trợ; nội dung và thời điểm hỗ trợ; giá trị kinh phí hoặc hiện vật; phần đối ứng nếu có; kế hoạch thực hiện; tình trạng sản xuất – kinh doanh và những thay đổi chính theo từng đợt giám sát.
+Biểu mẫu theo dõi M&E: ghi nhận ngày giám sát, người thực hiện, tiến độ hoạt động, kết quả/đầu ra, khó khăn, nhu cầu hỗ trợ tiếp theo và ảnh minh chứng. 
+Quản lý hình ảnh/tệp đính kèm: tải lên và gắn ảnh với đúng hộ, mô hình hoặc lần giám sát; hiển thị ngày ghi nhận và mô tả ảnh. Việc ghi tọa độ/ngày giờ lên ảnh (watermark) chỉ thực hiện khi được xác nhận trong phạm vi và đáp ứng yêu cầu bảo vệ dữ liệu.
+Tìm kiếm, lọc và xuất dữ liệu: tìm theo mã hộ/tên/địa bàn; xuất danh sách và dữ liệu được phép xuất sang Excel; xuất báo cáo tổng hợp theo mẫu được MCNV thống nhất.
+Dashboard tối thiểu: tổng số hộ đã nhập và đã xác minh; phân bổ theo xã/thôn; phân bổ theo loại mô hình; tiến độ hỗ trợ; số hộ đã/chưa được giám sát; các trường hợp chậm tiến độ hoặc cần theo dõi; một số chỉ số kết quả do MCNV lựa chọn.
+Quản lý người dùng và phân quyền: tối thiểu có quản trị viên, cán bộ dự án/cán bộ hiện trường và người chỉ xem báo cáo; giới hạn quyền xem, sửa, xuất thông tin cá nhân theo vai trò và phạm vi công việc.
+4.3. Yêu cầu kỹ thuật và vận hành
+Ứng dụng cần sử dụng được trên máy tính và điện thoại thông minh. Tư vấn đề xuất hình thức phù hợp, giải thích ưu/nhược điểm, chi phí và yêu cầu bảo trì; không mặc định một công nghệ cụ thể.
+Khả năng làm việc ngoại tuyến: tối thiểu cho phép cán bộ xem/ghi nhận các dữ liệu cần thiết tại hiện trường khi mất kết nối và đồng bộ khi có mạng. 
+Định vị: hỗ trợ nhập hoặc ghi nhận tọa độ GPS; cho phép chỉnh sửa/xác minh vị trí khi cần. Cần nêu rõ yêu cầu thiết bị, độ chính xác dự kiến và giới hạn trong điều kiện thực địa.
+Bảo mật: xác thực người dùng; phân quyền; mã hóa kết nối; bảo vệ dữ liệu cá nhân; không để lộ dữ liệu hộ trên bản đồ công khai.
+Sao lưu và khôi phục: mô tả tần suất, vị trí lưu bản sao, người chịu trách nhiệm và quy trình khôi phục khi xảy ra sự cố. 
+Quản lý dữ liệu: cho phép MCNV xuất dữ liệu ở định dạng phổ biến và có thể sử dụng lại.
+Quản trị và duy trì: đề xuất phương án lưu trữ/máy chủ, tên miền, chứng chỉ bảo mật, dịch vụ bản đồ và các dịch vụ bên thứ ba (nếu có), kèm chi phí từng năm, thời hạn sử dụng, gia hạn và phương án chuyển giao khi kết thúc hợp đồng.
+4. Sản phẩm bàn giao
+
+[TABLE]
+Stt | Sản phẩm | Thời gian hoàn thành dự kiến
+1 | Đề xuất giải pháp công nghệ và kế hoạch triển khai phát triển ứng dụng | Tuần 1
+2 | Phiên bản ứng dụng với giao diện mẫu và mô hình dữ liệu; danh mục chỉ số M&E và biểu mẫu giám sát được MCNV xác nhận | Tuần 2
+3 | Phiên bản ứng dụng hoàn chỉnh được triển khai trong môi trường do MCNV kiểm soát. Tài khoản quản trị được bàn giao an toàn. | Tuần 4
+4 | Toàn bộ mã nguồn, lịch sử/kho lưu trữ mã nguồn, cấu hình triển khai, cấu trúc cơ sở dữ liệu, hướng dẫn cài đặt, sao lưu/khôi phục | Tuần 5
+5 | Tài liệu hướng dẫn sử dụng bằng tiếng Việt và tập huấn cho cán bộ MCNV, bao gồm thực hành tại hiện trường. | Tuần 6
+[END TABLE]
+
+5. Tiêu chí nghiệm thu
+MCNV nghiệm thu các sản phẩm của Tư vấn căn cứ vào việc đáp ứng các tiêu chí đã thống nhất trong đặc tả yêu cầu, tối thiểu gồm:
+Người dùng được phân quyền có thể đăng nhập và thực hiện đúng các thao tác theo vai trò.
+Có thể hiển thị các hộ trên bản đồ; chọn một điểm để xem hồ sơ đúng với hộ tương ứng; lọc theo xã/thôn và loại mô hình.
+Có thể tạo mới, cập nhật và tìm kiếm hồ sơ hộ; gắn thông tin hỗ trợ, lần giám sát và ảnh minh chứng.
+Có thể xuất dữ liệu và báo cáo cơ bản theo định dạng đã thống nhất; số liệu tổng hợp đối chiếu được với dữ liệu nguồn.
+Nếu chức năng ngoại tuyến được đưa vào phạm vi: kiểm thử thực tế việc ghi nhận khi không có mạng, đồng bộ lại khi có mạng và xử lý tình huống xung đột.
+Không còn lỗi nghiêm trọng làm mất dữ liệu, truy cập trái phép hoặc khiến chức năng cốt lõi không thể sử dụng.
+MCNV nhận đủ mã nguồn, dữ liệu, tài liệu, quyền quản trị, hướng dẫn sao lưu/khôi phục và tập huấn.
+6. Yêu cầu đối với tư vấn
+Có kinh nghiệm phù hợp trong thiết kế/phát triển ứng dụng quản lý dữ liệu, ứng dụng bản đồ/GIS hoặc hệ thống thu thập dữ liệu hiện trường.
+Có năng lực triển khai ứng dụng trên điện thoại và máy tính; hiểu các yêu cầu đồng bộ dữ liệu, phân quyền, bảo mật và sao lưu.
+Có khả năng làm việc với người dùng không chuyên về công nghệ, chuyển nhu cầu nghiệp vụ thành thiết kế và hướng dẫn dễ sử dụng.
+7. Đề xuất kỹ thuật và báo giá
+Trên cơ sở ToR này, Tư vấn được mời nộp đề xuất hoàn chỉnh, bao gồm:
+CV của Tư vấn;
+Đề xuất phương án kỹ thuật và tài chính, bao gồm:
+Sơ đồ kiến trúc ở mức dễ hiểu; danh sách công nghệ chính kèm lý do lựa chọn.
+Bảng chức năng, phân biệt rõ chức năng cốt lõi và chức năng tùy chọn.
+Phương án bản đồ, định vị, làm việc ngoại tuyến/đồng bộ, quản lý ảnh, bảo mật, phân quyền, sao lưu và phục hồi.
+Kế hoạch triển khai theo tuần, các mốc MCNV cần xem xét/phê duyệt, phương pháp kiểm thử và kế hoạch tập huấn.
+Báo giá chi phí công tư vấn kỹ thuật và và các chi phí khác. 
+Chi phí dự kiến cho năm thứ nhất và tổng chi phí sở hữu trong 3 năm; nêu rõ những gì có thể thay đổi theo mức sử dụng hoặc chính sách nhà cung cấp.
+Thời hạn bảo hành, mức hỗ trợ sau bàn giao, thời gian phản hồi sự cố và các điều kiện chấm dứt/chuyển giao dịch vụ.
+8. Thủ tục hợp đồng 
+Sau khi tiếp nhận hồ sơ từ Tư vấn, và trên cơ sở trao đổi và thống nhất giữa hai bên, MCNV và Tư vấn sẽ ký kết hợp đồng dịch vụ tư vấn kỹ thuật làm cơ sở triển khai các hoạt động theo Điều khoản tham chiếu này. Hai bên có thể thống nhất điều chỉnh kế hoạch công việc, tiến độ thực hiện và các sản phẩm đầu ra khi cần thiết, bảo đảm phù hợp với mục tiêu và nguồn lực của dự án. 
+MCNV sẽ nghiệm thu kết quả thực hiện công việc của Tư vấn căn cứ vào: Mức độ hoàn thành các công việc được giao; Chất lượng các sản phẩm bàn giao; Biên bản xác nhận kết quả thực hiện giữa hai bên. Việc thanh toán sẽ được thực hiện theo các điều khoản được quy định trong hợp đồng và sau khi các sản phẩm bàn giao được MCNV nghiệm thu và chấp thuận. 
+Sau khi hoàn thành toàn bộ các nhiệm vụ và sản phẩm theo hợp đồng, hai bên sẽ tiến hành nghiệm thu tổng thể và thanh lý hợp đồng theo quy định hiện hành.

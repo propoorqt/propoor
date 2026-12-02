@@ -133,7 +133,7 @@
         <button type="submit" class="btn-submit" id="btn-login">Đăng nhập</button>
       </form>
 
-      <div class="demo-box">
+      <div class="demo-box" id="demo-box" hidden>
         <p id="lbl-demo">Tài khoản dùng thử nhanh (Mật khẩu: mcnv2026):</p>
         <div class="demo-grid">
           <button type="button" class="demo-pill" id="demo-admin" onclick="fillDemo('locvutrung')">Admin (Lộc Vũ Trung)</button>
@@ -199,6 +199,10 @@
     }
 
     renderLabels();
+    // demo accounts are offered only when the server runs in demonstration mode
+    fetch("/api/public-config").then(r => r.json())
+      .then(c => { document.getElementById("demo-box").hidden = !c.demo; })
+      .catch(() => { });
   </script>
 </body>
 </html>

@@ -35,6 +35,7 @@ class User(Base):
     role_id = Column(Integer, ForeignKey("roles.id"), nullable=False)
     assigned_commune = Column(String(20), default="ALL")  # ALL, HP, HL
     is_active = Column(Boolean, default=True)
+    must_change_password = Column(Boolean, default=False, server_default="0")  # set by an administrator
     created_at = Column(DateTime, default=datetime.utcnow)
 
     role = relationship("Role", back_populates="users")
@@ -93,6 +94,10 @@ class Household(Base):
     current_stage = Column(String(30), default="cap_phat")  # cap_phat/theo_doi_3m/theo_doi_6m/nghiem_thu
     household_status = Column(String(30), default="tot")  # tot/can_ho_tro/rui_ro
     last_updated_at = Column(DateTime, nullable=True)
+    version = Column(Integer, nullable=False, default=1, server_default="1")  # bumped on every edit
+    archived_at = Column(DateTime, nullable=True)  # archived households are hidden, never erased
+    archived_by = Column(Integer, nullable=True)
+    archive_reason = Column(Text, nullable=True)
 
     village = relationship("Village", back_populates="households")
     livelihood_models = relationship("LivelihoodModel", back_populates="household")
@@ -133,6 +138,8 @@ class MonitoringRound(Base):
     risk_flag = Column(Boolean, default=False)
     notes = Column(Text, default="")
     needs_support = Column(Text, default="")
+    difficulties = Column(Text, default="")
+    version = Column(Integer, nullable=False, default=1, server_default="1")  # bumped on every edit
     created_at = Column(DateTime, default=datetime.utcnow)
     update_frequency = Column(String(20), default="monthly")  # monthly/quarterly
     field_officer_name = Column(String(120), default="")
@@ -156,6 +163,7 @@ class SupportPackage(Base):
     counterpart_vnd = Column(Float, default=0.0)
     disbursement_status = Column(String(30), default="chua_giai_ngan")  # chua_giai_ngan/da_giai_ngan_1/hoan_thanh
     disbursed_at = Column(DateTime, nullable=True)
+    version = Column(Integer, nullable=False, default=1, server_default="1")  # bumped on every edit
     created_at = Column(DateTime, default=datetime.utcnow)
 
     household = relationship("Household", back_populates="support_packages")
@@ -172,6 +180,8 @@ class GisFeature(Base):
     area_ha = Column(Float, default=0.0)
     length_m = Column(Float, default=0.0)
     label = Column(String(150), default="")
+    deleted_at = Column(DateTime, nullable=True)  # hidden, never erased
+    deleted_by = Column(Integer, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     household = relationship("Household", back_populates="gis_features")
@@ -194,6 +204,8 @@ class MediaAttachment(Base):
     watermark_gps = Column(String(120), default="")
     captured_at = Column(DateTime, default=datetime.utcnow)
     transcript_text = Column(Text, default="")
+    deleted_at = Column(DateTime, nullable=True)  # hidden, never erased
+    deleted_by = Column(Integer, nullable=True)
 
 
 class AuditLog(Base):
@@ -208,3 +220,57 @@ class AuditLog(Base):
     detail = Column(Text, default="")
     created_at = Column(DateTime, default=datetime.utcnow)
 
+
+
+class RecordRevision(Base):
+    """The state of a record as it was before a change, so nothing a person typed is ever lost."""
+    __tablename__ = "record_revisions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    entity = Column(String(40), nullable=False, index=True)
+    entity_id = Column(Integer, nullable=False, index=True)
+    household_id = Column(Integer, nullable=True, index=True)
+    version = Column(Integer, default=1)
+    action = Column(String(20), nullable=False)  # update, archive, restore, delete
+    data_json = Column(Text, nullable=False)
+    changed_by = Column(Integer, nullable=True)
+    changed_at = Column(DateTime, default=datetime.utcnow)
+
+
+class FormSubmission(Base):
+    """One filled planning form (see form_templates.py); answers and computed totals as JSON."""
+    __tablename__ = "form_submissions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    template_code = Column(String(40), nullable=False, index=True)
+    template_version = Column(Integer, nullable=False, default=1)
+    household_id = Column(Integer, ForeignKey("households.id"), nullable=True, index=True)
+    village_id = Column(Integer, ForeignKey("villages.id"), nullable=False, index=True)
+    title = Column(String(200), default="")
+    status = Column(String(20), nullable=False, default="draft", index=True)
+    data_json = Column(Text, nullable=False)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_by = Column(Integer, nullable=True)
+    updated_at = Column(DateTime, default=datetime.utcnow)
+    submitted_at = Column(DateTime, nullable=True)
+    submitted_by = Column(Integer, nullable=True)
+    reviewed_at = Column(DateTime, nullable=True)
+    reviewed_by = Column(Integer, nullable=True)
+    review_note = Column(Text, default="")
+    archived_at = Column(DateTime, nullable=True)
+    archived_by = Column(Integer, nullable=True)
+    archive_reason = Column(Text, nullable=True)
+
+
+class ClientOperation(Base):
+    """One row per write a device may retry; saved in the same transaction as the write itself,
+    so a replayed request returns the first result instead of saving twice."""
+    __tablename__ = "client_operations"
+
+    op_id = Column(String(64), primary_key=True)
+    user_id = Column(Integer, nullable=False)
+    kind = Column(String(40), nullable=False)
+    ref_id = Column(Integer, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)

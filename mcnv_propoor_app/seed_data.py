@@ -100,7 +100,7 @@ def seed_database(db: Session):
         User(
             username="field_hp",
             password_hash=hash_password("mcnv2026"),
-            full_name="Hồ Văn Cán Bộ (Hướng Phùng)",
+            full_name="Cán bộ hiện trường (Hướng Phùng)",
             email="field.hp@mcnv.vn",
             phone="0987654321",
             role_id=role_map["field_officer"],
@@ -109,7 +109,7 @@ def seed_database(db: Session):
         User(
             username="commune_hl",
             password_hash=hash_password("mcnv2026"),
-            full_name="Hồ Thị Khuyến Nông (Hướng Lập)",
+            full_name="Cán bộ khuyến nông (Hướng Lập)",
             email="ext.hl@mcnv.vn",
             phone="0987654322",
             role_id=role_map["commune_staff"],
@@ -153,18 +153,18 @@ def seed_database(db: Session):
     # model_group is free text (see LEGACY_MODEL_GROUP_BY_SMART_ID above for why); Smart IDs
     # below already use the commune+village+sequence scheme with no model-letter prefix.
     samples = [
-        ("HPHS-001", "Trồng cà phê", "HS", "Hồ Văn La Ham", "Hồ Thị Mây", True, "Vân Kiều", "Hộ cận nghèo", 5, 16.7421, 106.6124, "Trồng cà phê chuyên canh 1.0 ha", "Coffee Farm 1.0 ha", 15000000, 85, False),
-        ("HPHS-002", "Nuôi lợn", "HS", "Hồ Thị Mưng", "Hồ Thị Mưng", True, "Vân Kiều", "Hộ nghèo", 4, 16.7435, 106.6140, "Nuôi 3 con lợn thịt & lợn nái", "Pig Raising (3 pigs)", 7000000, 90, False),
-        ("HPHS-003", "Mô hình kết hợp", "HS", "Hồ Văn Mỳ", "Hồ Thị Lan", False, "Vân Kiều", "Hộ nghèo", 6, 16.7440, 106.6152, "Nuôi dê sinh sản & trồng tràm", "Goat Raising & Acacia", 8000000, 75, False),
-        ("HPHS-009", "Mô hình kết hợp", "HS", "Hồ Văn Bình", "Hồ Thị Hoa", False, "Vân Kiều", "Hộ cận nghèo", 5, 16.7455, 106.6180, "Nhóm liên kết nuôi bò cỏ & đào ao cá", "Cooperative Cow & Fish Pond", 12000000, 80, False),
-        ("HPHL-015", "Nuôi bò", "HL", "Hồ Văn Tuấn", "Hồ Thị Hồng", True, "Vân Kiều", "Hộ nghèo", 4, 16.7310, 106.6310, "Nuôi 1 bò cỏ sinh sản", "Breeding Cow (1 head)", 8000000, 60, True),
-        ("HPHL-018", "Nuôi lợn", "HL", "Hồ Văn Át", "Hồ Thị Mai", False, "Vân Kiều", "Hộ cận nghèo", 5, 16.7325, 106.6335, "Trang trại lợn giống tại chỗ", "Piglet Breeding Farm", 15000000, 95, False),
-        ("HPHM-022", "Mô hình kết hợp", "HM", "Hồ Thị Xuân", "Hồ Thị Xuân", True, "Pa Cô", "Hộ nghèo", 3, 16.7512, 106.6050, "Đàn gà thả vườn 60 con & vườn rau", "Free-range Chicken (60) & Garden", 6000000, 88, False),
-        ("HPHM-025", "Nuôi cá", "HM", "Hồ Văn Đoàn", "Hồ Thị Cúc", False, "Vân Kiều", "Hộ cận nghèo", 5, 16.7530, 106.6088, "Mở rộng trang trại ao cá nước ngọt", "Freshwater Fish Farm Expansion", 15000000, 70, False),
-        ("HPCV-031", "Mô hình kết hợp", "CV", "Hồ Thị Păn", "Hồ Thị Păn", True, "Vân Kiều", "Hộ nghèo", 4, 16.7180, 106.5920, "Tiệm tạp hóa nhỏ & nuôi gà", "Small Grocery & Poultry", 5500000, 100, False),
-        ("HPDC-035", "Nuôi lợn", "DC", "Hồ Văn Nhờ", "Hồ Thị Đào", False, "Vân Kiều", "Hộ cận nghèo", 6, 16.7220, 106.5880, "Mở rộng trại lợn 10 con", "10-Pig Farm Expansion", 15000000, 82, False),
-        ("HLKT-049", "Trồng lạc", "KT", "Hồ Văn Bình (KT)", "Hồ Thị Sen", True, "Vân Kiều", "Hộ nghèo", 5, 16.8120, 106.5710, "Nhóm hộ trồng lạc cao sản Ka Tiêng", "High-yield Peanut Cooperative", 11000000, 90, False),
-        ("HLTR-052", "Khác", "TR", "Hồ Văn Thăm", "Hồ Thị Nhung", False, "Vân Kiều", "Hộ cận nghèo", 4, 16.8250, 106.5650, "Tổ Du lịch cộng đồng thác Tà Rùng", "Ta Rung Waterfall Ecotourism Group", 12000000, 92, False),
+        ("HPHS-001", "Trồng cà phê", "HS", "Chủ hộ mẫu 01", "Phụ nữ mẫu 01", True, "Vân Kiều", "Hộ cận nghèo", 5, 16.7421, 106.6124, "Trồng cà phê chuyên canh 1.0 ha", "Coffee Farm 1.0 ha", 15000000, 85, False),
+        ("HPHS-002", "Nuôi lợn", "HS", "Chủ hộ mẫu 02", "Chủ hộ mẫu 02", True, "Vân Kiều", "Hộ nghèo", 4, 16.7435, 106.6140, "Nuôi 3 con lợn thịt & lợn nái", "Pig Raising (3 pigs)", 7000000, 90, False),
+        ("HPHS-003", "Mô hình kết hợp", "HS", "Chủ hộ mẫu 03", "Phụ nữ mẫu 03", False, "Vân Kiều", "Hộ nghèo", 6, 16.7440, 106.6152, "Nuôi dê sinh sản & trồng tràm", "Goat Raising & Acacia", 8000000, 75, False),
+        ("HPHS-009", "Mô hình kết hợp", "HS", "Chủ hộ mẫu 04", "Phụ nữ mẫu 04", False, "Vân Kiều", "Hộ cận nghèo", 5, 16.7455, 106.6180, "Nhóm liên kết nuôi bò cỏ & đào ao cá", "Cooperative Cow & Fish Pond", 12000000, 80, False),
+        ("HPHL-015", "Nuôi bò", "HL", "Chủ hộ mẫu 05", "Phụ nữ mẫu 05", True, "Vân Kiều", "Hộ nghèo", 4, 16.7310, 106.6310, "Nuôi 1 bò cỏ sinh sản", "Breeding Cow (1 head)", 8000000, 60, True),
+        ("HPHL-018", "Nuôi lợn", "HL", "Chủ hộ mẫu 06", "Phụ nữ mẫu 06", False, "Vân Kiều", "Hộ cận nghèo", 5, 16.7325, 106.6335, "Trang trại lợn giống tại chỗ", "Piglet Breeding Farm", 15000000, 95, False),
+        ("HPHM-022", "Mô hình kết hợp", "HM", "Chủ hộ mẫu 07", "Chủ hộ mẫu 07", True, "Pa Cô", "Hộ nghèo", 3, 16.7512, 106.6050, "Đàn gà thả vườn 60 con & vườn rau", "Free-range Chicken (60) & Garden", 6000000, 88, False),
+        ("HPHM-025", "Nuôi cá", "HM", "Chủ hộ mẫu 08", "Phụ nữ mẫu 08", False, "Vân Kiều", "Hộ cận nghèo", 5, 16.7530, 106.6088, "Mở rộng trang trại ao cá nước ngọt", "Freshwater Fish Farm Expansion", 15000000, 70, False),
+        ("HPCV-031", "Mô hình kết hợp", "CV", "Chủ hộ mẫu 09", "Chủ hộ mẫu 09", True, "Vân Kiều", "Hộ nghèo", 4, 16.7180, 106.5920, "Tiệm tạp hóa nhỏ & nuôi gà", "Small Grocery & Poultry", 5500000, 100, False),
+        ("HPDC-035", "Nuôi lợn", "DC", "Chủ hộ mẫu 10", "Phụ nữ mẫu 10", False, "Vân Kiều", "Hộ cận nghèo", 6, 16.7220, 106.5880, "Mở rộng trại lợn 10 con", "10-Pig Farm Expansion", 15000000, 82, False),
+        ("HLKT-049", "Trồng lạc", "KT", "Chủ hộ mẫu 11", "Phụ nữ mẫu 11", True, "Vân Kiều", "Hộ nghèo", 5, 16.8120, 106.5710, "Nhóm hộ trồng lạc cao sản Ka Tiêng", "High-yield Peanut Cooperative", 11000000, 90, False),
+        ("HLTR-052", "Khác", "TR", "Chủ hộ mẫu 12", "Phụ nữ mẫu 12", False, "Vân Kiều", "Hộ cận nghèo", 4, 16.8250, 106.5650, "Tổ Du lịch cộng đồng thác Tà Rùng", "Ta Rung Waterfall Ecotourism Group", 12000000, 92, False),
     ]
 
     for idx, s in enumerate(samples):

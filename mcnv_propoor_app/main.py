@@ -5,20 +5,34 @@ import json
 import os
 import re
 import secrets
+import shutil
+import tempfile
+import threading
 import time
-from datetime import datetime
-from typing import Optional, Literal
+import unicodedata
+import zipfile
+from datetime import date, datetime, timedelta
+from typing import Annotated, Optional, Literal
 
 from fastapi import FastAPI, Depends, HTTPException, Header, Query, Request, UploadFile, File, Form
-from fastapi.responses import HTMLResponse, Response, FileResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response, FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints, field_validator
+from starlette.background import BackgroundTask
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from database import engine, Base, get_db, SessionLocal, ensure_schema
+import safety
+from auth import (
+    ACTIVE_TOKENS, DEFAULT_PASSWORD, MIN_PASSWORD, RESTRICTED_TOKENS, TOKEN_TTL_SECONDS, audit, check_scope,
+    get_current_user, password_problem, perms_of, require, revoke_sessions, scope_commune, strict_passwords,
+    token_from, user_payload,
+)
+from database import engine, Base, get_db, SessionLocal, ensure_schema, pending_changes
+from integrity import apply_snapshot, claim, conflict, operation_id, remember, replayed, snapshot
 from models import (
     Role, User, Commune, Village, Household,
-    LivelihoodModel, MonitoringRound, GisFeature, MediaAttachment, AuditLog, SupportPackage
+    LivelihoodModel, MonitoringRound, GisFeature, MediaAttachment, AuditLog, SupportPackage, RecordRevision
 )
 from seed_data import seed_database, fix_legacy_model_groups, import_field_households
 from field_data import MODEL_GROUPS
@@ -26,29 +40,57 @@ from excel_export import build_households_workbook
 from security import hash_password, verify_password, LoginThrottle
 from geo import validate_geometry, line_length_m, ring_area_m2
 import media as media_store
+from routes_forms import router as forms_router, list_templates, form_dict, _visible_forms
 
-# Create tables, add late columns, seed initial + real field data
+def ensure_review_permission(db: Session):
+    """Roles created before form review existed gain the "approve" permission."""
+    for role in db.query(Role).filter(Role.code.in_(("admin", "project_manager"))).all():
+        perms = [p for p in role.permissions.split(",") if p]
+        if "approve" not in perms:
+            role.permissions = ",".join(perms + ["approve"])
+    db.commit()
+
+
+# Back up an existing database before touching its schema, then create tables, add late columns and seed
+safety.backup_before_migration(engine, pending_changes(), media_store.UPLOAD_DIR)
 Base.metadata.create_all(bind=engine)
 ensure_schema()
 with SessionLocal() as _db:
     seed_database(_db)
     fix_legacy_model_groups(_db)
     import_field_households(_db)
+    ensure_review_permission(_db)
+safety.start_daily_backups(engine, media_store.UPLOAD_DIR)
 
+_API_DOCS = os.getenv("MCNV_API_DOCS") == "1"
 app = FastAPI(
     title="MCNV PRO-POOR M&E System",
     description="Bilingual (VI/EN) Livelihood M&E & GIS Web Application for MCNV PRO-POOR Project",
-    version="1.1.0"
+    version="1.2.0",
+    docs_url="/docs" if _API_DOCS else None, redoc_url=None,
+    openapi_url="/openapi.json" if _API_DOCS else None,
 )
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 os.makedirs(STATIC_DIR, exist_ok=True)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+app.include_router(forms_router)
 
-# Simple in-memory session store: token -> (user_id, expires_at). Production: Redis / JWT.
-ACTIVE_TOKENS = {}
-TOKEN_TTL_SECONDS = 12 * 3600
 LOGIN_THROTTLE = LoginThrottle(max_attempts=5, window_seconds=600, lockout_seconds=600)
+
+
+# Everything runs from this server; only map tiles come from outside. An AI proxy must be allowed explicitly.
+TILE_HOSTS = ("https://mt1.google.com https://server.arcgisonline.com "
+              "https://*.basemaps.cartocdn.com https://*.tile.openstreetmap.org")
+
+
+def content_security_policy() -> str:
+    proxy = os.getenv("MCNV_AI_PROXY_ORIGIN", "").strip()
+    connect = f"'self' {proxy}" if proxy else "'self'"
+    return ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+            f"img-src 'self' data: blob: {TILE_HOSTS}; media-src 'self' blob:; connect-src {connect}; "
+            "worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; "
+            "frame-ancestors 'none'; form-action 'self'")
 
 
 @app.middleware("http")
@@ -58,9 +100,20 @@ async def security_headers(request: Request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "same-origin"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), payment=(), geolocation=(self)"
+    response.headers["Content-Security-Policy"] = content_security_policy()
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"  # personal data must not sit in browser caches
     if request.url.scheme == "https":
         response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
     return response
+
+
+@app.exception_handler(IntegrityError)
+async def duplicate_write(request: Request, exc: IntegrityError):
+    """The database refused a second copy (same operation id, same visit number): ask the client to reload."""
+    return JSONResponse(status_code=409, content={"detail": {
+        "code": "duplicate", "message": "Dữ liệu vừa được lưu bởi yêu cầu khác, hãy tải lại / Saved by another request, reload"}})
+
 
 DELAY_THRESHOLD = 70  # latest progress below this % counts as "delayed"
 STATUSES = ("Đang triển khai", "Hoàn thành", "Tạm dừng")
@@ -68,64 +121,27 @@ TARGET_HOUSEHOLDS = 300
 STAGES = ("cap_phat", "theo_doi_3m", "theo_doi_6m", "nghiem_thu")
 HH_STATUSES = ("tot", "can_ho_tro", "rui_ro")
 DISBURSEMENT_STATUSES = ("chua_giai_ngan", "da_giai_ngan_1", "hoan_thanh")
+# values of LivelihoodModel.disbursement_status (stored as Vietnamese text since the first release)
+LM_DISBURSEMENT = ("Chưa giải ngân", "Đã giải ngân một phần", "Đã giải ngân")
+# Timestamps are stored as naive UTC; people read them in Vietnam (UTC+7, no daylight saving).
+VN_OFFSET = timedelta(hours=7)
+# Smart ID = highest sequence + 1, so allocation and insert must not interleave between requests.
+# In-process lock: same single-process scope as ACTIVE_TOKENS.
+SMART_ID_LOCK = threading.Lock()
 
 
-# --- Auth / RBAC helpers ---
-def perms_of(user: User) -> set:
-    return {p.strip() for p in (user.role.permissions or "").split(",") if p.strip()}
+def fmt_local(dt, fmt="%Y-%m-%d %H:%M"):
+    return (dt + VN_OFFSET).strftime(fmt) if dt else None
 
 
-def require(user: User, *needed: str):
-    if not perms_of(user) & set(needed):
-        raise HTTPException(status_code=403, detail="Permission denied")
+def local_today() -> str:
+    return fmt_local(datetime.utcnow(), "%Y-%m-%d")
 
 
-def scope_commune(user: User) -> Optional[str]:
-    return user.assigned_commune if user.assigned_commune in ("HP", "HL") else None
-
-
-def check_scope(user: User, hh: Household):
-    sc = scope_commune(user)
-    if sc and hh.village.commune.code != sc:
-        raise HTTPException(status_code=403, detail="Household is outside your assigned commune")
-
-
-def get_current_user(
-    authorization: Optional[str] = Header(None),
-    db: Session = Depends(get_db)
-) -> User:
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Not authenticated")
-    token = authorization.replace("Bearer ", "").strip()
-    entry = ACTIVE_TOKENS.get(token)
-    if not entry:
-        raise HTTPException(status_code=401, detail="Invalid or expired session")
-    user_id, expires = entry
-    if expires < time.time():
-        ACTIVE_TOKENS.pop(token, None)
-        raise HTTPException(status_code=401, detail="Invalid or expired session")
-    user = db.query(User).filter(User.id == user_id, User.is_active == True).first()  # noqa: E712
-    if not user:
-        raise HTTPException(status_code=401, detail="User not found or inactive")
-    return user
-
-
-def audit(db: Session, user: User, action: str, table: str, target_id, detail: str = ""):
-    db.add(AuditLog(user_id=user.id, action=action, target_table=table,
-                    target_id=str(target_id), detail=detail))
-
-
-def user_payload(user: User) -> dict:
-    return {
-        "id": user.id,
-        "username": user.username,
-        "full_name": user.full_name,
-        "role_code": user.role.code,
-        "role_name_vi": user.role.name_vi,
-        "role_name_en": user.role.name_en,
-        "assigned_commune": user.assigned_commune,
-        "permissions": sorted(perms_of(user)),
-    }
+def revoke_sessions(user_id: int, keep: Optional[str] = None):
+    for tok, (uid, _) in list(ACTIVE_TOKENS.items()):
+        if uid == user_id and tok != keep:
+            ACTIVE_TOKENS.pop(tok, None)
 
 
 # --- Pydantic Schemas ---
@@ -134,21 +150,49 @@ class LoginRequest(BaseModel):
     password: str
 
 
+# required free text: surrounding blanks are trimmed and an all-blank value is rejected
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+Group = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+Activity = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
+class SupportPackageCreate(BaseModel):
+    funding_source: Name
+    support_cash_vnd: float = Field(0, ge=0)
+    support_inkind_desc: str = ""
+    support_inkind_value_vnd: float = Field(0, ge=0)
+    counterpart_vnd: float = Field(0, ge=0)
+    disbursement_status: str = "chua_giai_ngan"
+    disbursed_at: Optional[date] = None
+    base_version: Optional[int] = None
+
+
+class ArchiveRequest(BaseModel):
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+
+
+class PasswordCheck(BaseModel):
+    password: str
+
+
 class HouseholdCreate(BaseModel):
-    model_type: str = Field(min_length=1, max_length=80)  # livelihood model group, e.g. "Nuôi lợn" (see field_data.MODEL_GROUPS)
+    model_type: Group  # livelihood model group, e.g. "Nuôi lợn" (see field_data.MODEL_GROUPS)
     village_code: str
-    head_name: str = Field(min_length=1, max_length=120)
-    beneficiary_woman_name: str = Field(min_length=1, max_length=120)
+    head_name: Name
+    beneficiary_woman_name: Name
     is_woman_headed: bool = False
-    ethnicity: str = "Vân Kiều"
-    poverty_status: str = "Hộ nghèo"
+    ethnicity: Name = "Vân Kiều"
+    poverty_status: Name = "Hộ nghèo"
     member_count: int = Field(4, ge=1, le=30)
     phone: str = ""
     lat: Optional[float] = Field(None, ge=-90, le=90)
     lng: Optional[float] = Field(None, ge=-180, le=180)
-    activity_name_vi: str = Field(min_length=1, max_length=200)
+    activity_name_vi: Activity
     activity_name_en: str = ""
-    support_amount_vnd: int = Field(7000000, ge=0)
+    support_amount_vnd: int = Field(0, ge=0)  # approved budget; never invented
+    counterpart_description: str = ""
+    disbursement_status: str = "Chưa giải ngân"
+    initial_support: Optional[SupportPackageCreate] = None  # saved in the same transaction as the household
     verified: bool = False
     key_person_name: str = ""
     key_person_phone: str = ""
@@ -158,18 +202,18 @@ class HouseholdCreate(BaseModel):
 
 class HouseholdUpdate(BaseModel):
     """smart_id, model_type and village are immutable (the Smart ID encodes them)."""
-    head_name: Optional[str] = Field(None, min_length=1, max_length=120)
-    beneficiary_woman_name: Optional[str] = Field(None, min_length=1, max_length=120)
+    head_name: Optional[Name] = None
+    beneficiary_woman_name: Optional[Name] = None
     is_woman_headed: Optional[bool] = None
-    ethnicity: Optional[str] = None
-    poverty_status: Optional[str] = None
+    ethnicity: Optional[Name] = None
+    poverty_status: Optional[Name] = None
     member_count: Optional[int] = Field(None, ge=1, le=30)
     phone: Optional[str] = None
     lat: Optional[float] = Field(None, ge=-90, le=90)
     lng: Optional[float] = Field(None, ge=-180, le=180)
     status: Optional[str] = None
     verified: Optional[bool] = None
-    activity_name_vi: Optional[str] = Field(None, min_length=1, max_length=200)
+    activity_name_vi: Optional[Activity] = None
     activity_name_en: Optional[str] = None
     support_amount_vnd: Optional[int] = Field(None, ge=0)
     counterpart_description: Optional[str] = None
@@ -179,6 +223,7 @@ class HouseholdUpdate(BaseModel):
     current_cycle: Optional[int] = Field(None, ge=1)
     current_stage: Optional[str] = None
     household_status: Optional[str] = None
+    base_version: Optional[int] = None
 
 
 class GisFeatureCreate(BaseModel):
@@ -200,24 +245,42 @@ class MonitoringRoundCreate(BaseModel):
     risk_flag: bool = False
     notes: str = ""
     needs_support: str = ""
+    difficulties: str = ""
     update_frequency: Literal["monthly", "quarterly"] = "monthly"
     field_officer_name: str = ""
     form_progress_pct: int = Field(0, ge=0, le=100)
     next_due_date: Optional[str] = None
+    base_version: Optional[int] = None  # 0 = "this visit does not exist yet"
+
+    @field_validator("monitoring_date", "next_due_date")
+    @classmethod
+    def _real_date(cls, v, info):
+        if not v and info.field_name == "next_due_date":
+            return None
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+            raise ValueError("date must be YYYY-MM-DD")
+        date.fromisoformat(v)  # raises ValueError for e.g. 2026-02-30
+        return v
 
 
-class SupportPackageCreate(BaseModel):
-    funding_source: str = Field(min_length=1, max_length=120)
-    support_cash_vnd: float = Field(0, ge=0)
-    support_inkind_desc: str = ""
-    support_inkind_value_vnd: float = Field(0, ge=0)
-    counterpart_vnd: float = Field(0, ge=0)
-    disbursement_status: str = "chua_giai_ngan"
+class PasswordChange(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=MIN_PASSWORD)
+
+
+class UserUpdate(BaseModel):
+    full_name: Optional[Name] = None
+    email: Optional[str] = None
+    phone: Optional[str] = None
+    role_code: Optional[str] = None
+    assigned_commune: Optional[Literal["ALL", "HP", "HL"]] = None
+    is_active: Optional[bool] = None
+    new_password: Optional[str] = Field(None, min_length=MIN_PASSWORD)
 
 
 class UserCreate(BaseModel):
     username: str = Field(min_length=3, max_length=64)
-    password: str = Field(min_length=6)
+    password: str = Field(min_length=MIN_PASSWORD)
     full_name: str
     email: str = ""
     phone: str = ""
@@ -244,6 +307,13 @@ def serve_login():
     return _serve("login.html", "<h1>Login</h1>")
 
 
+@app.get("/sw.js", include_in_schema=False)
+def service_worker():
+    """Served from the root so it can cover every page; always revalidated so updates reach devices."""
+    return FileResponse(os.path.join(STATIC_DIR, "sw.js"), media_type="application/javascript",
+                        headers={"Cache-Control": "no-cache"})
+
+
 # --- Auth API ---
 @app.post("/api/auth/login")
 def login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
@@ -266,21 +336,64 @@ def login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
 
     token = secrets.token_urlsafe(32)
     ACTIVE_TOKENS[token] = (user.id, time.time() + TOKEN_TTL_SECONDS)
+    if strict_passwords() and (req.password == DEFAULT_PASSWORD or user.must_change_password):
+        RESTRICTED_TOKENS.add(token)
     audit(db, user, "LOGIN", "users", user.id, f"User {user.username} logged in")
     db.commit()
-    return {"token": token, "user": user_payload(user)}
+    return {"token": token, "user": user_payload(user, token)}
+
+
+@app.get("/api/public-config")
+def public_config():
+    return {"demo": os.getenv("MCNV_DEMO") == "1"}
 
 
 @app.post("/api/auth/logout")
 def logout(authorization: Optional[str] = Header(None)):
-    if authorization and authorization.startswith("Bearer "):
-        ACTIVE_TOKENS.pop(authorization.replace("Bearer ", "").strip(), None)
+    token = token_from(authorization)
+    ACTIVE_TOKENS.pop(token, None)
+    RESTRICTED_TOKENS.discard(token)
     return {"status": "logged_out"}
 
 
 @app.get("/api/auth/me")
-def get_me(user: User = Depends(get_current_user)):
-    return user_payload(user)
+def get_me(authorization: str = Header(...), user: User = Depends(get_current_user)):
+    return user_payload(user, token_from(authorization))
+
+
+def _confirm_password(user: User, password: str):
+    key = f"password:{user.id}"
+    wait = LOGIN_THROTTLE.blocked_seconds(key)
+    if wait:
+        raise HTTPException(status_code=429, detail=f"Too many failed attempts. Try again in {wait}s")
+    if not verify_password(password, user.password_hash)[0]:
+        LOGIN_THROTTLE.register_failure(key)
+        raise HTTPException(status_code=400, detail="Mật khẩu hiện tại không đúng / Current password is wrong")
+    LOGIN_THROTTLE.clear(key)
+
+
+@app.post("/api/auth/verify-password")
+def verify_own_password(req: PasswordCheck, user: User = Depends(get_current_user)):
+    """Used before the device is allowed to keep an encrypted offline copy."""
+    _confirm_password(user, req.password)
+    return {"status": "ok"}
+
+
+@app.post("/api/auth/change-password")
+def change_password(req: PasswordChange, authorization: str = Header(...),
+                    user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _confirm_password(user, req.current_password)
+    problem = password_problem(req.new_password, user.username)
+    if problem or req.new_password == req.current_password:
+        raise HTTPException(status_code=400, detail=problem or "Mật khẩu mới phải khác mật khẩu cũ / Choose a different password")
+    user.password_hash = hash_password(req.new_password)
+    user.must_change_password = False
+    audit(db, user, "UPDATE", "users", user.id, "Changed own password")
+    db.commit()
+    token = token_from(authorization)
+    RESTRICTED_TOKENS.discard(token)
+    revoke_sessions(user.id, keep=token)  # sign out other devices
+    return {"status": "changed"}
 
 
 # --- Household serialisation ---
@@ -295,8 +408,14 @@ def household_dict(h: Household) -> dict:
     progress = last.progress_percent if last else 0
     return {
         "id": h.id,
+        "version": h.version,
         "smart_id": h.smart_id,
         "model_type": h.model_type,
+        "archived_at": fmt_local(h.archived_at),
+        "archive_reason": h.archive_reason or "",
+        # money actually handed over (support packages), kept apart from the approved budget
+        "delivered_vnd": int(round(sum((p.support_cash_vnd or 0) + (p.support_inkind_value_vnd or 0) for p in h.support_packages))),
+        "counterpart_total_vnd": int(round(sum(p.counterpart_vnd or 0 for p in h.support_packages))),
         "commune_code": h.village.commune.code,
         "commune_vi": h.village.commune.name_vi,
         "commune_en": h.village.commune.name_en,
@@ -315,6 +434,8 @@ def household_dict(h: Household) -> dict:
         "activity_vi": lm.activity_name_vi if lm else "",
         "activity_en": lm.activity_name_en if lm else "",
         "support_amount_vnd": lm.support_amount_vnd if lm else 0,
+        "counterpart_description": (lm.counterpart_description or "") if lm else "",
+        "disbursement_status": (lm.disbursement_status or "") if lm else "",
         "status": h.status,
         "verified": bool(h.verified),
         "key_person_name": h.key_person_name or "",
@@ -322,7 +443,7 @@ def household_dict(h: Household) -> dict:
         "current_cycle": h.current_cycle,
         "current_stage": h.current_stage,
         "household_status": h.household_status,
-        "last_updated_at": h.last_updated_at.strftime("%Y-%m-%d %H:%M") if h.last_updated_at else None,
+        "last_updated_at": fmt_local(h.last_updated_at),
         # M&E summary (from the latest monitoring round)
         "rounds_done": len(rounds),
         "monitored": bool(rounds),
@@ -332,6 +453,9 @@ def household_dict(h: Household) -> dict:
         "needs_support": last.needs_support if last else "",
         "risk_flag": bool(last.risk_flag) if last else False,
         "delayed": bool(last) and progress < DELAY_THRESHOLD,
+        "address": f"{h.village.name_vi}, {h.village.commune.name_vi}",
+        "next_due_date": last.next_due_date if last else None,
+        "overdue": bool(last and last.next_due_date) and last.next_due_date < local_today(),
     }
 
 
@@ -349,8 +473,8 @@ def _household_query(db: Session):
 
 
 def scoped_households(user: User, db: Session, search=None, commune=None, model_type=None,
-                       current_stage=None, household_status=None, funding_source=None):
-    q = _household_query(db)
+                       current_stage=None, household_status=None, funding_source=None, archived=False):
+    q = _household_query(db).filter(Household.archived_at.isnot(None) if archived else Household.archived_at.is_(None))
     sc = scope_commune(user)
     if sc:
         q = q.filter(Commune.code == sc)
@@ -380,6 +504,18 @@ def get_household_or_404(db: Session, hh_id: int) -> Household:
     h = _household_query(db).filter(Household.id == hh_id).first()
     if not h:
         raise HTTPException(status_code=404, detail="Household not found")
+    return h
+
+
+def accessible_household(db: Session, user: User, hh_id: int, write: bool = False) -> Household:
+    """The household, if this user may see it. Archived records are read-only and administrator-only."""
+    h = get_household_or_404(db, hh_id)
+    check_scope(user, h)
+    if h.archived_at:
+        if "delete" not in perms_of(user):
+            raise HTTPException(status_code=404, detail="Household not found")
+        if write:
+            raise HTTPException(status_code=409, detail="Hộ đã lưu trữ, hãy khôi phục trước khi sửa / Restore the archived household first")
     return h
 
 
@@ -417,6 +553,7 @@ def dashboard_summary(
     total = len(items)
     woman_headed = sum(1 for h in items if h["is_woman_headed"])
     total_budget = sum(h["support_amount_vnd"] for h in items)
+    total_delivered = sum(h["delivered_vnd"] for h in items)
 
     model_counts = {}  # dynamic livelihood model groups, e.g. "Nuôi lợn" — no longer a fixed H/T/N set
     status_counts = {}
@@ -440,6 +577,7 @@ def dashboard_summary(
             "count": len(v_items),
             "monitored": sum(1 for h in v_items if h["monitored"]),
             "budget_m": round(sum(h["support_amount_vnd"] for h in v_items) / 1_000_000, 2),
+            "delivered_m": round(sum(h["delivered_vnd"] for h in v_items) / 1_000_000, 2),
         })
 
     attention = []
@@ -459,6 +597,7 @@ def dashboard_summary(
             "verified_households": sum(1 for h in items if h["verified"]),
             "unlocated_households": sum(1 for h in items if h["lat"] is None or h["lng"] is None),
             "total_budget_m": round(total_budget / 1_000_000, 1),
+            "total_delivered_m": round(total_delivered / 1_000_000, 1),
             "woman_headed_pct": round(woman_headed / total * 100, 1) if total else 0,
             "monitored_households": monitored,
             "not_monitored_households": total - monitored,
@@ -485,19 +624,37 @@ def list_households(
     current_stage: Optional[str] = None,
     household_status: Optional[str] = None,
     funding_source: Optional[str] = None,
+    archived: bool = False,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    require(user, "view")
+    require(user, "delete" if archived else "view")
     return [household_dict(h) for h in scoped_households(
-        user, db, search, commune, model_type, current_stage, household_status, funding_source)]
+        user, db, search, commune, model_type, current_stage, household_status, funding_source, archived)]
 
 
-@app.get("/api/households/{hh_id}")
-def household_detail(hh_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    require(user, "view")
-    h = get_household_or_404(db, hh_id)
-    check_scope(user, h)
+def round_dict(r: MonitoringRound, monitor_names: dict) -> dict:
+    return {
+        "id": r.id,
+        "version": r.version,
+        "round_number": r.round_number,
+        "monitoring_date": r.monitoring_date,
+        "monitor_name": monitor_names.get(r.monitor_user_id, ""),
+        "progress_percent": r.progress_percent,
+        "health_status": r.health_status,
+        "risk_flag": bool(r.risk_flag),
+        "notes": r.notes,
+        "needs_support": r.needs_support,
+        "difficulties": r.difficulties or "",
+        "update_frequency": r.update_frequency,
+        "field_officer_name": r.field_officer_name,
+        "form_progress_pct": r.form_progress_pct,
+        "next_due_date": r.next_due_date,
+        "overdue": bool(r.next_due_date) and r.next_due_date < local_today(),
+    }
+
+
+def detail_dict(db: Session, h: Household) -> dict:
     data = household_dict(h)
     lm = h.livelihood_models[0] if h.livelihood_models else None
     data["livelihood"] = {
@@ -507,25 +664,17 @@ def household_detail(hh_id: int, user: User = Depends(get_current_user), db: Ses
     }
     rounds, _ = _latest_round(h)
     monitor_ids = {r.monitor_user_id for r in rounds if r.monitor_user_id}
-    users = {u.id: u.full_name for u in db.query(User).filter(User.id.in_(monitor_ids)).all()} if monitor_ids else {}
-    data["rounds"] = [{
-        "round_number": r.round_number,
-        "monitoring_date": r.monitoring_date,
-        "monitor_name": users.get(r.monitor_user_id, ""),
-        "progress_percent": r.progress_percent,
-        "health_status": r.health_status,
-        "risk_flag": bool(r.risk_flag),
-        "notes": r.notes,
-        "needs_support": r.needs_support,
-        "update_frequency": r.update_frequency,
-        "field_officer_name": r.field_officer_name,
-        "form_progress_pct": r.form_progress_pct,
-        "next_due_date": r.next_due_date,
-        "overdue": bool(r.next_due_date) and r.next_due_date < datetime.utcnow().strftime("%Y-%m-%d"),
-    } for r in rounds]
-    data["gis_features"] = [gis_dict(g) for g in h.gis_features]
+    names = {u.id: u.full_name for u in db.query(User).filter(User.id.in_(monitor_ids)).all()} if monitor_ids else {}
+    data["rounds"] = [round_dict(r, names) for r in rounds]
+    data["gis_features"] = [gis_dict(g) for g in h.gis_features if not g.deleted_at]
     data["support_packages"] = [support_package_dict(p) for p in h.support_packages]
     return data
+
+
+@app.get("/api/households/{hh_id}")
+def household_detail(hh_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require(user, "view")
+    return detail_dict(db, accessible_household(db, user, hh_id))
 
 
 def _next_smart_id(db: Session, village: Village) -> str:
@@ -543,6 +692,7 @@ def _next_smart_id(db: Session, village: Village) -> str:
 @app.post("/api/households")
 def create_household(
     req: HouseholdCreate,
+    op_id: Optional[str] = Depends(operation_id),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -559,7 +709,19 @@ def create_household(
         raise HTTPException(status_code=400, detail="Invalid current_stage")
     if req.household_status not in HH_STATUSES:
         raise HTTPException(status_code=400, detail="Invalid household_status")
+    if req.disbursement_status not in LM_DISBURSEMENT:
+        raise HTTPException(status_code=400, detail="Invalid disbursement_status")
+    if req.initial_support and req.initial_support.disbursement_status not in DISBURSEMENT_STATUSES:
+        raise HTTPException(status_code=400, detail="Invalid disbursement_status")
 
+    with SMART_ID_LOCK:
+        done = replayed(db, user, op_id, "household.create")
+        if done:
+            return household_dict(accessible_household(db, user, done))
+        return _insert_household(db, user, req, village, op_id)
+
+
+def _insert_household(db: Session, user: User, req: HouseholdCreate, village: Village, op_id: Optional[str]) -> dict:
     smart_id = _next_smart_id(db, village)
     hh = Household(
         smart_id=smart_id,
@@ -590,8 +752,11 @@ def create_household(
         activity_name_vi=req.activity_name_vi,
         activity_name_en=req.activity_name_en or req.activity_name_vi,
         support_amount_vnd=req.support_amount_vnd,
-        disbursement_status="Đã giải ngân",
+        counterpart_description=req.counterpart_description,
+        disbursement_status=req.disbursement_status,
     ))
+    if req.initial_support:
+        db.add(SupportPackage(household_id=hh.id, **_package_values(req.initial_support)))
     if req.lat is not None:
         db.add(GisFeature(
             household_id=hh.id, feature_type="Point",
@@ -599,21 +764,46 @@ def create_household(
             label=smart_id,  # no personal names in feature labels
         ))
     audit(db, user, "CREATE", "households", hh.id, f"Created {smart_id}")
+    remember(db, user, op_id, "household.create", hh.id)
     db.commit()
     return household_dict(hh)  # lets the client append to its local state instead of refetching the whole list
+
+
+def livelihood_state(h: Household) -> dict:
+    lm = h.livelihood_models[0] if h.livelihood_models else None
+    return {k: getattr(lm, k) for k in ("activity_name_vi", "activity_name_en", "support_amount_vnd",
+                                        "counterpart_description", "disbursement_status")} if lm else {}
+
+
+def move_home_point(h: Household, lat, lng):
+    """Keeps the auto-created Point feature with the household when its location changes."""
+    if h.lat is None or lat is None:
+        return
+    for g in h.gis_features:
+        if g.feature_type != "Point" or g.deleted_at:
+            continue
+        c = json.loads(g.geojson).get("coordinates", [])
+        if len(c) >= 2 and abs(c[0] - h.lng) < 1e-9 and abs(c[1] - h.lat) < 1e-9:
+            g.geojson = json.dumps({"type": "Point", "coordinates": [lng, lat]})
+
+
+def _current_lm_status(h: Household):
+    return h.livelihood_models[0].disbursement_status if h.livelihood_models else None
 
 
 @app.put("/api/households/{hh_id}")
 def update_household(
     hh_id: int,
     req: HouseholdUpdate,
+    op_id: Optional[str] = Depends(operation_id),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     require(user, "edit")
-    h = get_household_or_404(db, hh_id)
-    check_scope(user, h)
-    data = req.model_dump(exclude_unset=True)
+    h = accessible_household(db, user, hh_id, write=True)
+    if replayed(db, user, op_id, "household.update"):
+        return household_dict(h)
+    data = req.model_dump(exclude_unset=True, exclude={"base_version"})
 
     if "status" in data and data["status"] not in STATUSES:
         raise HTTPException(status_code=400, detail="Invalid status")
@@ -621,19 +811,19 @@ def update_household(
         raise HTTPException(status_code=400, detail="Invalid current_stage")
     if "household_status" in data and data["household_status"] not in HH_STATUSES:
         raise HTTPException(status_code=400, detail="Invalid household_status")
+    if data.get("disbursement_status") is not None and data["disbursement_status"] != _current_lm_status(h) \
+            and data["disbursement_status"] not in LM_DISBURSEMENT:
+        raise HTTPException(status_code=400, detail="Invalid disbursement_status")
     if ("lat" in data) != ("lng" in data):
         raise HTTPException(status_code=400, detail="lat and lng must be updated together")
     if "lat" in data and (data["lat"] is None) != (data["lng"] is None):
         raise HTTPException(status_code=400, detail="lat and lng must be provided together")
 
-    # Keep the auto-created Point feature in sync when the household location moves
+    before = livelihood_state(h)
+    claim(db, h, req.base_version, lambda: household_dict(h))
+    snapshot(db, user, "household", h, household_id=h.id, extra={"version": h.version - 1, "livelihood": before})
     if "lat" in data and (data["lat"], data["lng"]) != (h.lat, h.lng):
-        for g in h.gis_features:
-            if g.feature_type != "Point" or h.lat is None:
-                continue
-            c = json.loads(g.geojson).get("coordinates", [])
-            if len(c) >= 2 and abs(c[0] - h.lng) < 1e-9 and abs(c[1] - h.lat) < 1e-9 and data["lat"] is not None:
-                g.geojson = json.dumps({"type": "Point", "coordinates": [data["lng"], data["lat"]]})
+        move_home_point(h, data["lat"], data["lng"])
 
     for k in ("head_name", "beneficiary_woman_name", "is_woman_headed", "ethnicity",
               "poverty_status", "member_count", "phone", "lat", "lng", "status", "verified",
@@ -656,6 +846,7 @@ def update_household(
             setattr(lm, k, v)
 
     audit(db, user, "UPDATE", "households", h.id, f"Updated {h.smart_id}: {', '.join(sorted(data))}")
+    remember(db, user, op_id, "household.update", h.id)
     db.commit()
     return household_dict(h)  # lets the client patch its local state instead of refetching the whole list
 
@@ -665,27 +856,40 @@ def update_household(
 def upsert_monitoring_round(
     hh_id: int,
     req: MonitoringRoundCreate,
+    op_id: Optional[str] = Depends(operation_id),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     require(user, "edit")
-    h = get_household_or_404(db, hh_id)
-    check_scope(user, h)
-    if req.next_due_date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", req.next_due_date):
-        raise HTTPException(status_code=400, detail="next_due_date must be YYYY-MM-DD")
+    h = accessible_household(db, user, hh_id, write=True)
+    if replayed(db, user, op_id, "round.save"):
+        return household_dict(h)
 
     existing = next((r for r in h.monitoring_rounds if r.round_number == req.round_number), None)
+
+    def current():
+        r = db.query(MonitoringRound).filter_by(household_id=hh_id, round_number=req.round_number).first()
+        return round_dict(r, {}) if r else {"version": 0}
+
     if existing:
-        for k, v in req.model_dump(exclude={"round_number"}, exclude_unset=True).items():
+        if req.base_version == 0:
+            raise conflict(current())
+        before = {"version": existing.version}
+        claim(db, existing, req.base_version, current)
+        snapshot(db, user, "monitoring_round", existing, household_id=h.id, extra=before)
+        for k, v in req.model_dump(exclude={"round_number", "base_version"}, exclude_unset=True).items():
             setattr(existing, k, v)
         existing.monitor_user_id = user.id
-        action, rnd = "UPDATE", existing
+        action = "UPDATE"
     else:
-        rnd = MonitoringRound(household_id=h.id, monitor_user_id=user.id, **req.model_dump())
-        db.add(rnd)
+        if req.base_version:
+            raise conflict(current())
+        db.add(MonitoringRound(household_id=h.id, monitor_user_id=user.id, **req.model_dump(exclude={"base_version"})))
         action = "CREATE"
 
+    h.last_updated_at = datetime.utcnow()
     audit(db, user, action, "monitoring_rounds", hh_id, f"Round {req.round_number} for {h.smart_id}")
+    remember(db, user, op_id, "round.save", h.id)
     db.commit()
     db.refresh(h)
     return household_dict(h)
@@ -713,7 +917,7 @@ def analytics_overview(user: User = Depends(get_current_user), db: Session = Dep
         "counterpart_vnd": sum(b["counterpart_vnd"] for b in by_funding_source.values()),
     }
 
-    today = datetime.utcnow().strftime("%Y-%m-%d")
+    today = local_today()
     on_time = overdue = no_schedule = 0
     for h in rows:
         _, last = _latest_round(h)
@@ -738,15 +942,23 @@ def analytics_overview(user: User = Depends(get_current_user), db: Session = Dep
 def support_package_dict(p: SupportPackage) -> dict:
     return {
         "id": p.id,
+        "version": p.version,
         "funding_source": p.funding_source,
         "support_cash_vnd": p.support_cash_vnd,
         "support_inkind_desc": p.support_inkind_desc,
         "support_inkind_value_vnd": p.support_inkind_value_vnd,
         "counterpart_vnd": p.counterpart_vnd,
         "disbursement_status": p.disbursement_status,
-        "disbursed_at": p.disbursed_at.strftime("%Y-%m-%d") if p.disbursed_at else None,
-        "created_at": p.created_at.strftime("%Y-%m-%d %H:%M") if p.created_at else None,
+        "disbursed_at": p.disbursed_at.strftime("%Y-%m-%d") if p.disbursed_at else None,  # a calendar date, no offset
+        "created_at": fmt_local(p.created_at),
     }
+
+
+def _package_values(req: SupportPackageCreate, only_sent: bool = False) -> dict:
+    values = req.model_dump(exclude_unset=only_sent, exclude={"base_version"})
+    if values.get("disbursed_at"):
+        values["disbursed_at"] = datetime.combine(values["disbursed_at"], datetime.min.time())
+    return values
 
 
 # --- Financial support packages (ToR §4.2/4.3: funding source, cash/in-kind support, counterpart) ---
@@ -754,17 +966,54 @@ def support_package_dict(p: SupportPackage) -> dict:
 def create_support_package(
     hh_id: int,
     req: SupportPackageCreate,
+    op_id: Optional[str] = Depends(operation_id),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     require(user, "edit")
-    h = get_household_or_404(db, hh_id)
-    check_scope(user, h)
+    h = accessible_household(db, user, hh_id, write=True)
+    if replayed(db, user, op_id, "support.create"):
+        return household_dict(h)
     if req.disbursement_status not in DISBURSEMENT_STATUSES:
         raise HTTPException(status_code=400, detail="Invalid disbursement_status")
 
-    db.add(SupportPackage(household_id=h.id, **req.model_dump()))
+    db.add(SupportPackage(household_id=h.id, **_package_values(req)))
+    h.last_updated_at = datetime.utcnow()
     audit(db, user, "CREATE", "support_packages", h.id, f"{req.funding_source} for {h.smart_id}")
+    remember(db, user, op_id, "support.create", h.id)
+    db.commit()
+    db.refresh(h)
+    return household_dict(h)
+
+
+@app.put("/api/households/{hh_id}/support/{package_id}")
+def update_support_package(
+    hh_id: int,
+    package_id: int,
+    req: SupportPackageCreate,
+    op_id: Optional[str] = Depends(operation_id),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    require(user, "edit")
+    h = accessible_household(db, user, hh_id, write=True)
+    pkg = next((p for p in h.support_packages if p.id == package_id), None)
+    if not pkg:
+        raise HTTPException(status_code=404, detail="Support package not found")
+    if replayed(db, user, op_id, "support.update"):
+        return household_dict(h)
+    values = _package_values(req, only_sent=True)
+    if values.get("disbursement_status", pkg.disbursement_status) not in DISBURSEMENT_STATUSES:
+        raise HTTPException(status_code=400, detail="Invalid disbursement_status")
+    changes = ", ".join(f"{k}: {getattr(pkg, k)} -> {v}" for k, v in values.items() if getattr(pkg, k) != v)
+    before = {"version": pkg.version}
+    claim(db, pkg, req.base_version, lambda: support_package_dict(db.get(SupportPackage, package_id)))
+    snapshot(db, user, "support_package", pkg, household_id=h.id, extra=before)
+    for k, v in values.items():
+        setattr(pkg, k, v)
+    h.last_updated_at = datetime.utcnow()
+    audit(db, user, "UPDATE", "support_packages", pkg.id, f"{h.smart_id}: {changes}")
+    remember(db, user, op_id, "support.update", pkg.id)
     db.commit()
     db.refresh(h)
     return household_dict(h)
@@ -782,7 +1031,7 @@ def media_dict(m: MediaAttachment, round_number_by_id: dict) -> dict:
         "mime_type": m.mime_type,
         "description": m.description,
         "watermark_gps": m.watermark_gps,
-        "captured_at": m.captured_at.strftime("%Y-%m-%d %H:%M") if m.captured_at else "",
+        "captured_at": fmt_local(m.captured_at) or "",
     }
 
 
@@ -796,12 +1045,15 @@ async def upload_media(
     lat: Optional[float] = Form(None),
     lng: Optional[float] = Form(None),
     watermark: bool = Form(False),
+    op_id: Optional[str] = Depends(operation_id),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     require(user, "edit")
-    h = get_household_or_404(db, hh_id)
-    check_scope(user, h)
+    h = accessible_household(db, user, hh_id, write=True)
+    done = replayed(db, user, op_id, "media.create")
+    if done:
+        return media_dict(db.get(MediaAttachment, done), {r.id: r.round_number for r in h.monitoring_rounds})
     if len(description) > 300:
         raise HTTPException(status_code=400, detail="Mô tả tối đa 300 ký tự")
 
@@ -817,6 +1069,8 @@ async def upload_media(
         ext = media_store.validate_upload(file.content_type, len(data), media_type)
     except media_store.MediaError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    if media_type == "photo" and not media_store.is_readable_image(data):
+        raise HTTPException(status_code=400, detail="Không đọc được tệp ảnh")
 
     watermark_gps = ""
     captured_at = datetime.utcnow()
@@ -824,7 +1078,7 @@ async def upload_media(
         if lat is None or lng is None:
             raise HTTPException(status_code=400, detail="Cần tọa độ GPS để đóng dấu lên ảnh")
         try:
-            data = media_store.watermark_jpeg(data, lat, lng, captured_at)
+            data = media_store.watermark_jpeg(data, lat, lng, captured_at + VN_OFFSET)
             ext = ".jpg"
         except Exception:
             raise HTTPException(status_code=400, detail="Không đọc được tệp ảnh")
@@ -838,27 +1092,32 @@ async def upload_media(
     )
     db.add(m)
     db.flush()
+    h.last_updated_at = datetime.utcnow()
     audit(db, user, "CREATE", "media_attachments", m.id, f"{media_type} for {h.smart_id}")
+    remember(db, user, op_id, "media.create", m.id)
     db.commit()
     return media_dict(m, {r.id: r.round_number for r in h.monitoring_rounds})
+
+
+def _media_query(db: Session, hh_id: int, deleted: bool = False):
+    state = MediaAttachment.deleted_at.isnot(None) if deleted else MediaAttachment.deleted_at.is_(None)
+    return db.query(MediaAttachment).filter(MediaAttachment.household_id == hh_id, state) \
+        .order_by(MediaAttachment.captured_at.desc())
 
 
 @app.get("/api/households/{hh_id}/media")
 def list_media(hh_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     require(user, "view")
-    h = get_household_or_404(db, hh_id)
-    check_scope(user, h)
+    h = accessible_household(db, user, hh_id)
     rounds_by_id = {r.id: r.round_number for r in h.monitoring_rounds}
-    items = db.query(MediaAttachment).filter(MediaAttachment.household_id == h.id) \
-        .order_by(MediaAttachment.captured_at.desc()).all()
-    return [media_dict(m, rounds_by_id) for m in items]
+    return [media_dict(m, rounds_by_id) for m in _media_query(db, h.id)]
 
 
-def _get_media_or_404(db: Session, user: User, media_id: int) -> MediaAttachment:
-    m = db.query(MediaAttachment).filter(MediaAttachment.id == media_id).first()
-    if not m:
+def _get_media_or_404(db: Session, user: User, media_id: int, write: bool = False) -> MediaAttachment:
+    m = db.get(MediaAttachment, media_id)
+    if not m or (m.deleted_at and "delete" not in perms_of(user)):
         raise HTTPException(status_code=404, detail="Media not found")
-    check_scope(user, get_household_or_404(db, m.household_id))
+    accessible_household(db, user, m.household_id, write)
     return m
 
 
@@ -872,15 +1131,29 @@ def get_media_file(media_id: int, user: User = Depends(get_current_user), db: Se
     return FileResponse(path, media_type=m.mime_type or "application/octet-stream")
 
 
+def _set_media_deleted(db: Session, user: User, media_id: int, deleted: bool):
+    m = _get_media_or_404(db, user, media_id, write=True)
+    snapshot(db, user, "media", m, "delete" if deleted else "restore", household_id=m.household_id)
+    m.deleted_at = datetime.utcnow() if deleted else None
+    m.deleted_by = user.id if deleted else None
+    get_household_or_404(db, m.household_id).last_updated_at = datetime.utcnow()
+    audit(db, user, "DELETE" if deleted else "RESTORE", "media_attachments", m.id, f"{m.media_type} id={m.id}")
+    db.commit()
+
+
 @app.delete("/api/media/{media_id}")
 def delete_media(media_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Hides the attachment; the evidence file is kept and an administrator can restore it."""
     require(user, "edit")
-    m = _get_media_or_404(db, user, media_id)
-    media_store.delete_file(m.file_path)
-    audit(db, user, "DELETE", "media_attachments", m.id, f"{m.media_type} id={m.id}")
-    db.delete(m)
-    db.commit()
+    _set_media_deleted(db, user, media_id, True)
     return {"status": "deleted"}
+
+
+@app.post("/api/media/{media_id}/restore")
+def restore_media(media_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require(user, "delete")
+    _set_media_deleted(db, user, media_id, False)
+    return {"status": "restored"}
 
 
 # --- GIS Features API (drawn points / lines / polygons, linked to a household) ---
@@ -898,10 +1171,10 @@ def gis_dict(g: GisFeature) -> dict:
 
 
 def _get_feature(db: Session, user: User, fid: int) -> GisFeature:
-    g = db.query(GisFeature).filter(GisFeature.id == fid).first()
-    if not g:
+    g = db.get(GisFeature, fid)
+    if not g or (g.deleted_at and "delete" not in perms_of(user)):
         raise HTTPException(status_code=404, detail="Feature not found")
-    check_scope(user, g.household)
+    accessible_household(db, user, g.household_id, write=True)
     return g
 
 
@@ -909,7 +1182,8 @@ def _get_feature(db: Session, user: User, fid: int) -> GisFeature:
 def list_gis_features(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     require(user, "view")
     sc = scope_commune(user)
-    q = db.query(GisFeature).join(Household).join(Village).join(Commune)
+    q = db.query(GisFeature).join(Household).join(Village).join(Commune) \
+        .filter(GisFeature.deleted_at.is_(None), Household.archived_at.is_(None))
     if sc:
         q = q.filter(Commune.code == sc)
     return [gis_dict(g) for g in q.order_by(GisFeature.id).all()]
@@ -918,12 +1192,15 @@ def list_gis_features(user: User = Depends(get_current_user), db: Session = Depe
 @app.post("/api/gis-features")
 def create_gis_feature(
     req: GisFeatureCreate,
+    op_id: Optional[str] = Depends(operation_id),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     require(user, "edit")
-    h = get_household_or_404(db, req.household_id)
-    check_scope(user, h)
+    h = accessible_household(db, user, req.household_id, write=True)
+    done = replayed(db, user, op_id, "gis.create")
+    if done:
+        return gis_dict(db.get(GisFeature, done))
     coords, err = validate_geometry(req.feature_type, req.geometry)
     if err:
         raise HTTPException(status_code=400, detail=err)
@@ -943,6 +1220,7 @@ def create_gis_feature(
     db.add(g)
     db.flush()
     audit(db, user, "CREATE", "gis_features", g.id, f"{req.feature_type} for {h.smart_id}")
+    remember(db, user, op_id, "gis.create", g.id)
     db.commit()
     db.refresh(g)
     return gis_dict(g)
@@ -953,20 +1231,159 @@ def update_gis_feature(fid: int, req: GisFeatureUpdate,
                        user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     require(user, "edit")
     g = _get_feature(db, user, fid)
+    snapshot(db, user, "gis_feature", g, household_id=g.household_id)
     g.label = req.label.strip()
     audit(db, user, "UPDATE", "gis_features", g.id, "Renamed feature")
     db.commit()
     return gis_dict(g)
 
 
+def _set_feature_deleted(db: Session, user: User, fid: int, deleted: bool):
+    g = _get_feature(db, user, fid)
+    snapshot(db, user, "gis_feature", g, "delete" if deleted else "restore", household_id=g.household_id)
+    g.deleted_at = datetime.utcnow() if deleted else None
+    g.deleted_by = user.id if deleted else None
+    audit(db, user, "DELETE" if deleted else "RESTORE", "gis_features", g.id, f"{g.feature_type} of {g.household.smart_id}")
+    db.commit()
+
+
 @app.delete("/api/gis-features/{fid}")
 def delete_gis_feature(fid: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     require(user, "edit")
-    g = _get_feature(db, user, fid)
-    audit(db, user, "DELETE", "gis_features", g.id, f"{g.feature_type} of {g.household.smart_id}")
-    db.delete(g)
-    db.commit()
+    _set_feature_deleted(db, user, fid, True)
     return {"status": "deleted"}
+
+
+@app.post("/api/gis-features/{fid}/restore")
+def restore_gis_feature(fid: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require(user, "delete")
+    _set_feature_deleted(db, user, fid, False)
+    return {"status": "restored"}
+
+
+# --- Archive, history and restore (nothing a person recorded is ever erased) ---
+def _set_archived(db: Session, user: User, hh_id: int, reason: Optional[str]):
+    h = get_household_or_404(db, hh_id)
+    check_scope(user, h)
+    archiving = reason is not None
+    if bool(h.archived_at) == archiving:
+        raise HTTPException(status_code=409, detail="Trạng thái lưu trữ đã thay đổi / Already in that state")
+    before = {"version": h.version, "livelihood": livelihood_state(h)}
+    claim(db, h, None, lambda: household_dict(h))
+    snapshot(db, user, "household", h, "archive" if archiving else "restore", household_id=h.id, extra=before)
+    h.archived_at = datetime.utcnow() if archiving else None
+    h.archived_by = user.id if archiving else None
+    h.archive_reason = reason
+    h.last_updated_at = datetime.utcnow()
+    audit(db, user, "ARCHIVE" if archiving else "UNARCHIVE", "households", h.id, f"{h.smart_id} {reason or ''}".strip())
+    db.commit()
+    return household_dict(h)
+
+
+@app.post("/api/households/{hh_id}/archive")
+def archive_household(hh_id: int, req: ArchiveRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require(user, "delete")
+    return _set_archived(db, user, hh_id, req.reason)
+
+
+@app.post("/api/households/{hh_id}/unarchive")
+def unarchive_household(hh_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require(user, "delete")
+    return _set_archived(db, user, hh_id, None)
+
+
+@app.get("/api/households/{hh_id}/history")
+def household_history(hh_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require(user, "view")
+    h = accessible_household(db, user, hh_id)
+    names = {u.id: u.full_name for u in db.query(User).all()}
+    revs = db.query(RecordRevision).filter(RecordRevision.household_id == h.id, RecordRevision.entity != "form") \
+        .order_by(RecordRevision.id.desc()).limit(200).all()
+    return [{"id": r.id, "entity": r.entity, "entity_id": r.entity_id, "version": r.version, "action": r.action,
+             "changed_by": names.get(r.changed_by, ""), "changed_at": fmt_local(r.changed_at),
+             "data": json.loads(r.data_json)} for r in revs]
+
+
+RESTORABLE = {"household": Household, "monitoring_round": MonitoringRound, "support_package": SupportPackage}
+_NOT_RESTORED = {"id", "version", "household_id", "smart_id", "import_ref", "created_at", "village_id", "model_type",
+                 "archived_at", "archived_by", "archive_reason", "last_updated_at"}
+
+
+@app.post("/api/households/{hh_id}/history/{revision_id}/restore")
+def restore_revision(hh_id: int, revision_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Puts the values of an earlier state back; the state being replaced is itself kept."""
+    require(user, "delete")
+    h = accessible_household(db, user, hh_id, write=True)
+    rev = db.get(RecordRevision, revision_id)
+    model = RESTORABLE.get(rev.entity) if rev else None
+    if not rev or rev.household_id != h.id or not model:
+        raise HTTPException(status_code=404, detail="Revision not found")
+    obj = db.get(model, rev.entity_id)
+    if not obj:
+        raise HTTPException(status_code=404, detail="Record not found")
+    data = json.loads(rev.data_json)
+    before = {"version": obj.version}
+    if rev.entity == "household":
+        before["livelihood"] = livelihood_state(h)
+    claim(db, obj, None, lambda: {"version": obj.version})
+    snapshot(db, user, rev.entity, obj, "restore", household_id=h.id, extra=before)
+    if rev.entity == "household":
+        move_home_point(h, data.get("lat"), data.get("lng"))
+        if h.livelihood_models:
+            for k, v in (data.get("livelihood") or {}).items():
+                setattr(h.livelihood_models[0], k, v)
+    apply_snapshot(obj, data, _NOT_RESTORED)
+    h.last_updated_at = datetime.utcnow()
+    audit(db, user, "RESTORE", rev.entity, obj.id, f"{h.smart_id}: revision {rev.id}")
+    db.commit()
+    db.refresh(h)
+    return household_dict(h)
+
+
+@app.get("/api/households/{hh_id}/deleted")
+def deleted_items(hh_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require(user, "delete")
+    h = accessible_household(db, user, hh_id)
+    rounds_by_id = {r.id: r.round_number for r in h.monitoring_rounds}
+    return {"media": [media_dict(m, rounds_by_id) for m in _media_query(db, h.id, deleted=True)],
+            "gis_features": [gis_dict(g) for g in h.gis_features if g.deleted_at]}
+
+
+# --- Data quality: lists what a person should check; the app never "fixes" records by itself ---
+def _plain(name: str) -> str:
+    return " ".join(unicodedata.normalize("NFC", name or "").casefold().split())
+
+
+@app.get("/api/data-quality")
+def data_quality(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require(user, "view")
+    items = [household_dict(h) for h in scoped_households(user, db)]
+    seen = {}
+    for h in items:
+        key = (h["village_code"], _plain(h["head_name"]))
+        seen[key] = seen.get(key, 0) + 1
+    out, counts = [], {}
+    for h in items:
+        woman, head = _plain(h["beneficiary_woman_name"]), _plain(h["head_name"])
+        budget, delivered = h["support_amount_vnd"], h["delivered_vnd"]
+        checks = {
+            "woman_name_suspect": "văn" in woman.split()[1:-1],  # a male middle name; "Thị Văn" is a woman
+            "woman_headed_suspect": not h["is_woman_headed"] and woman == head and "thị" in head.split(),
+            "duplicate_name": seen[(h["village_code"], head)] > 1,
+            "over_budget": budget > 0 and delivered > budget,
+            "no_budget": budget == 0,
+            "overdue_visit": h["overdue"],
+            "no_gps": h["lat"] is None or h["lng"] is None,
+            "unverified": not h["verified"],
+        }
+        codes = [c for c, hit in checks.items() if hit]
+        if not codes:
+            continue
+        for c in codes:
+            counts[c] = counts.get(c, 0) + 1
+        out.append({"id": h["id"], "smart_id": h["smart_id"], "commune_code": h["commune_code"], "head_name": h["head_name"],
+                    "village_vi": h["village_vi"], "village_en": h["village_en"], "codes": codes})
+    return {"items": out, "counts": counts}
 
 
 # --- Export API (personal data: requires the 'export' permission) ---
@@ -975,16 +1392,32 @@ def _csv_safe(v):
     return "'" + s if s[:1] in ("=", "+", "-", "@") else s
 
 
-@app.get("/api/export/households.csv")
-def export_households_csv(
+def export_selection(
     search: Optional[str] = None,
     commune: Optional[str] = None,
     model_type: Optional[str] = None,
+    current_stage: Optional[str] = None,
+    household_status: Optional[str] = None,
+    funding_source: Optional[str] = None,
+    ids: Optional[str] = None,  # comma-separated: exactly the rows the user has filtered on screen
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+) -> list:
+    require(user, "export")
+    rows = scoped_households(user, db, search, commune, model_type, current_stage, household_status, funding_source)
+    if ids is not None:  # still limited to the caller's commune scope by scoped_households
+        wanted = {int(x) for x in ids.split(",") if x.strip().isdigit()}
+        rows = [h for h in rows if h.id in wanted]
+    return rows
+
+
+@app.get("/api/export/households.csv")
+def export_households_csv(
+    hh_objs: list = Depends(export_selection),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    require(user, "export")
-    rows = [household_dict(h) for h in scoped_households(user, db, search, commune, model_type)]
+    rows = [household_dict(h) for h in hh_objs]
     cols = [
         ("smart_id", "Smart_ID"), ("model_type", "Model"), ("commune_vi", "Commune"), ("village_vi", "Village"),
         ("head_name", "Head_Name"), ("beneficiary_woman_name", "Beneficiary_Woman"),
@@ -1010,23 +1443,21 @@ def export_households_csv(
 
 @app.get("/api/export/households.xlsx")
 def export_households_xlsx(
-    search: Optional[str] = None,
-    commune: Optional[str] = None,
-    model_type: Optional[str] = None,
+    hh_objs: list = Depends(export_selection),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    require(user, "export")
-    hh_objs = scoped_households(user, db, search, commune, model_type)
-    rows = []
+    rows, rounds, packages = [], [], []
     for h in hh_objs:
         row = household_dict(h)
-        pkg = h.support_packages[0] if h.support_packages else None
-        row["funding_source"] = pkg.funding_source if pkg else ""
-        row["support_cash_vnd"] = pkg.support_cash_vnd if pkg else 0
-        row["counterpart_vnd"] = pkg.counterpart_vnd if pkg else 0
+        row["funding_source"] = "; ".join(sorted({p.funding_source for p in h.support_packages}))
         rows.append(row)
-    wb = build_households_workbook(rows)
+        packages += [{"smart_id": h.smart_id, **support_package_dict(p)} for p in h.support_packages]
+        for r in _latest_round(h)[0]:
+            rounds.append({"smart_id": h.smart_id, **{k: getattr(r, k) for k in (
+                "round_number", "monitoring_date", "field_officer_name", "progress_percent", "health_status",
+                "risk_flag", "notes", "difficulties", "needs_support", "next_due_date", "update_frequency")}})
+    wb = build_households_workbook(rows, rounds, packages)
     buf = io.BytesIO()
     wb.save(buf)
     audit(db, user, "EXPORT", "households", "xlsx", f"{len(rows)} rows")
@@ -1036,6 +1467,34 @@ def export_households_xlsx(
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": 'attachment; filename="MCNV_PROPOOR_households.xlsx"'},
     )
+
+
+# --- Offline work (ToR §4.3): what a field device keeps, encrypted, while out of coverage ---
+@app.get("/api/sync/bundle")
+def sync_bundle(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require(user, "view")
+    households = scoped_households(user, db)
+    rounds_of = {h.id: {r.id: r.round_number for r in h.monitoring_rounds} for h in households}
+    media = {str(h.id): [] for h in households}
+    for m in db.query(MediaAttachment).filter(MediaAttachment.deleted_at.is_(None)).order_by(MediaAttachment.captured_at.desc()):
+        if str(m.household_id) in media:
+            media[str(m.household_id)].append(media_dict(m, rounds_of[m.household_id]))
+    names = {u.id: u.full_name for u in db.query(User).all()}
+    bundle = {
+        "generated_at": fmt_local(datetime.utcnow()),
+        "user": user_payload(user),
+        "meta": meta(user, db),
+        "summary": dashboard_summary(user, db),
+        "households": [detail_dict(db, h) for h in households],
+        "gis": list_gis_features(user, db),
+        "media": media,
+        "templates": list_templates(user),
+        "forms": [form_dict(db, f, True, names) for f in _visible_forms(db, user)],
+    }
+    audit(db, user, "OFFLINE_DOWNLOAD", "households", "bundle",
+          f"{len(bundle['households'])} households, {len(bundle['forms'])} forms")
+    db.commit()
+    return bundle
 
 
 # --- Users, Roles & Audit ---
@@ -1069,15 +1528,126 @@ def create_user(
     role = db.query(Role).filter(Role.code == req.role_code).first()
     if not role:
         raise HTTPException(status_code=400, detail="Invalid role code")
+    problem = password_problem(req.password, username)
+    if problem:
+        raise HTTPException(status_code=400, detail=problem)
     new_u = User(
         username=username, password_hash=hash_password(req.password), full_name=req.full_name,
         email=req.email, phone=req.phone, role_id=role.id, assigned_commune=req.assigned_commune,
+        must_change_password=True,  # the administrator knows it, so it is temporary
     )
     db.add(new_u)
     db.flush()
     audit(db, user, "CREATE", "users", new_u.id, f"Created user {username} ({role.code})")
     db.commit()
     return {"status": "created", "username": new_u.username}
+
+
+@app.put("/api/users/{user_id}")
+def update_user(
+    user_id: int,
+    req: UserUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    require(user, "manage_users")
+    target = db.query(User).filter(User.id == user_id).first()
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+    data = {k: v for k, v in req.model_dump(exclude_unset=True).items() if v is not None}
+    role = None
+    if "role_code" in data:
+        role = db.query(Role).filter(Role.code == data["role_code"]).first()
+        if not role:
+            raise HTTPException(status_code=400, detail="Invalid role code")
+    if target.id == user.id and (data.get("is_active") is False
+                                 or (role and "manage_users" not in role.permissions.split(","))):
+        raise HTTPException(status_code=400, detail="Không thể tự khóa hoặc tự hạ quyền tài khoản đang dùng / "
+                                                    "You cannot disable or demote your own account")
+    changed = sorted(data)
+    new_password = data.pop("new_password", None)
+    data.pop("role_code", None)
+    for k, v in data.items():
+        setattr(target, k, v)
+    if role:
+        target.role = role
+    if new_password:
+        problem = password_problem(new_password, target.username)
+        if problem:
+            db.rollback()
+            raise HTTPException(status_code=400, detail=problem)
+        target.password_hash = hash_password(new_password)
+        target.must_change_password = target.id != user.id
+    audit(db, user, "UPDATE", "users", target.id, f"{target.username}: {', '.join(changed)}")
+    db.commit()
+    if target.id != user.id and (new_password or not target.is_active):
+        revoke_sessions(target.id)
+    return {"id": target.id, "username": target.username, "role_code": target.role.code,
+            "assigned_commune": target.assigned_commune, "is_active": target.is_active}
+
+
+# --- Backup (ToR §4.3): one zip holding a consistent database snapshot plus the evidence files ---
+@app.get("/api/admin/backup")
+def download_backup(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require(user, "backup")
+    if engine.url.get_backend_name() != "sqlite":
+        raise HTTPException(status_code=400, detail="Backup from the app supports SQLite only")
+    audit(db, user, "BACKUP", "database", "all", "Downloaded full backup")
+    db.commit()
+    work = tempfile.mkdtemp(prefix="mcnv_backup_")
+    snapshot_path = os.path.join(work, "mcnv_propoor.db")
+    safety.snapshot(engine.url.database, snapshot_path)  # consistent and integrity-checked
+    archive = os.path.join(work, "backup.zip")
+    with zipfile.ZipFile(archive, "w") as z:
+        z.write(snapshot_path, "mcnv_propoor.db", compress_type=zipfile.ZIP_DEFLATED)
+        for name in sorted(os.listdir(media_store.UPLOAD_DIR)):
+            path = os.path.join(media_store.UPLOAD_DIR, name)
+            if os.path.isfile(path):
+                z.write(path, f"media_uploads/{name}")  # photos/audio are already compressed
+    return FileResponse(archive, media_type="application/zip",
+                        filename=f"MCNV_PROPOOR_backup_{local_today()}.zip",
+                        background=BackgroundTask(shutil.rmtree, work, ignore_errors=True))
+
+
+@app.get("/api/admin/safety")
+def safety_status(request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """What an administrator needs to know to keep the data safe."""
+    require(user, "backup")
+    db_path = safety.sqlite_path(engine)
+    folder = safety.default_backup_dir(db_path)
+    backups = safety.list_backups(folder)
+    default_users = [u.username for u in db.query(User).filter(User.is_active == True).order_by(User.id)  # noqa: E712
+                     if verify_password(DEFAULT_PASSWORD, u.password_hash)[0]]
+    warnings = []
+    if any(s in db_path.lower() for s in ("onedrive", "dropbox", "google drive")):
+        warnings.append("synced_folder")
+    if os.path.splitdrive(os.path.abspath(folder))[0] == os.path.splitdrive(db_path)[0]:
+        warnings.append("backup_same_drive")
+    if not backups or datetime.utcnow() - backups[0]["created"] > timedelta(hours=48):
+        warnings.append("backup_stale")
+    if default_users:
+        warnings.append("default_passwords")
+    if os.getenv("MCNV_DEMO") == "1" or not strict_passwords():
+        warnings.append("demo_mode")
+    if request.url.scheme != "https" and request.url.hostname not in ("localhost", "127.0.0.1", "testserver"):
+        warnings.append("no_https")
+    return {
+        "database": db_path, "backup_dir": folder, "database_ok": safety.verify_database(db_path),
+        "backups": [{**b, "created": fmt_local(b["created"])} for b in backups[:20]],
+        "default_password_users": default_users, "warnings": warnings,
+    }
+
+
+@app.post("/api/admin/backups")
+def create_backup_now(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require(user, "backup")
+    try:
+        made = safety.create_backup(engine, "manual", media_store.UPLOAD_DIR)
+    except safety.BackupError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    audit(db, user, "BACKUP", "database", made["name"], "Manual backup")
+    db.commit()
+    return made
 
 
 @app.get("/api/roles")
@@ -1108,5 +1678,5 @@ def list_audit_logs(
     return [{
         "id": a.id, "username": names.get(a.user_id, ""), "action": a.action,
         "target_table": a.target_table, "target_id": a.target_id, "detail": a.detail,
-        "created_at": a.created_at.strftime("%Y-%m-%d %H:%M:%S") if a.created_at else "",
+        "created_at": fmt_local(a.created_at, "%Y-%m-%d %H:%M:%S") or "",
     } for a in logs]
