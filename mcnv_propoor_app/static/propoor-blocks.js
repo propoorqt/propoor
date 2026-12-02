@@ -91,7 +91,7 @@ function renderPortal() {
       <div class="pp-portal-grid">${cards}${settingsCard}</div>
       <div class="pp-portal-actions">
         <button class="btn" onclick="openProjectWide('dashboard')">${esc(t("nav_dashboard"))}</button>
-        ${can("view") ? `<button class="btn" onclick="openMapForBlock('ALL')">${esc(t("nav_map"))}</button>` : ""}
+        <button class="btn" onclick="openMapForBlock('ALL')">${esc(t("nav_map"))}</button>
         <button class="btn" onclick="openProjectWide('propoor_indicators')">${esc(t("blk_consolidated_btn"))}</button>
         <button class="btn" onclick="openProjectWide('propoor_plan')">${esc(t("nav_propoor_plan"))}</button>
         <button class="btn" onclick="openProjectWide('propoor_budget')">${esc(t("nav_propoor_budget"))}</button>
@@ -136,7 +136,7 @@ function renderSidebar() {
       <div class="pp-sb-sec">${vi ? "CHÍNH" : "MAIN"}</div>
       ${item("dashboard", "dash", t("nav_dashboard"))}
       ${item("propoor_leaders", "home", t("nav_propoor_leaders"))}
-      ${can("view") ? item("map", "map", t("nav_map") + blkTag) : ""}
+      ${item("map", "map", t("nav_map") + blkTag)}
 
       <div class="pp-sb-sec">${hasBlk ? (vi ? `QUẢN LÝ KHỐI ${blk.code}` : `${blk.code} MANAGEMENT`) : (vi ? "QUẢN LÝ ĐỐI TƯỢNG" : "MANAGEMENT")}</div>
       ${can("view") ? item("households", "users", (vi ? "Nhân sự / Đối tượng" : "Members / Entities") + blkTag) : ""}
@@ -156,6 +156,26 @@ function renderSidebar() {
       <button class="pp-sb-switch" onclick="openPortal()">← ${vi ? "Về Trang chủ (05 Khối)" : "Back to Home (5 Blocks)"}</button>
     </div>
   `;
+}
+
+function renderBlockTabs() {
+  const el = $("pp-block-tabs");
+  if (!el) return;
+  const vi = ppIsVi();
+  const blk = PP.blocks.find(b => b.code === PP.activeBlock);
+  const tag = blk ? ` (${blk.code})` : "";
+  const tabs = [
+    ["dashboard", vi ? "Tổng quan KPI" : "KPI Dashboard"],
+    ...(can("view") ? [["households", (vi ? "Đối tượng" : "Members") + tag]] : []),
+    ["map", (vi ? "Bản đồ" : "Map") + tag],
+    ["propoor_indicators", (vi ? "Chỉ số & BC" : "Indicators") + tag],
+    ["propoor_plan", (vi ? "Kế hoạch" : "Workplan") + tag],
+    ["propoor_budget", (vi ? "Ngân sách" : "Budget") + tag],
+    ["propoor_leaders", vi ? "Trưởng thôn" : "Leaders"],
+  ];
+  el.innerHTML = tabs.map(([id, lbl]) =>
+    `<button class="pp-tab-btn${S.view === id ? " active" : ""}" onclick="go('${id}')">${esc(lbl)}</button>`
+  ).join("");
 }
 
 function openMobileSettings() {
@@ -211,7 +231,6 @@ function openProfileByChaId(chaId) {
 }
 
 async function openVillageOnMap(communeCode) {
-  if (!can("view")) return;
   await go("map");
   if ($("mf-commune")) {
     $("mf-commune").value = communeCode;
@@ -285,7 +304,7 @@ async function renderPropoorIndicators() {
             <td style="text-align:right" class="clickable" onclick="openBlockView('${esc(b.code)}','propoor_budget')">${ppMoney(b.mcnv_vnd)}</td>
             <td style="white-space:nowrap;">
               <button class="btn ghost sm" onclick="selectPropoorBlock('${esc(b.code)}')">${vi ? "Danh sách" : "List"}</button>
-              ${can("view") ? `<button class="btn ghost sm" onclick="openMapForBlock('${esc(b.code)}')">${vi ? "Bản đồ" : "Map"}</button>` : ""}
+              <button class="btn ghost sm" onclick="openMapForBlock('${esc(b.code)}')">${vi ? "Bản đồ" : "Map"}</button>
             </td>
           </tr>`).join("")}
         </tbody>
@@ -353,16 +372,20 @@ function filterPropoorIndicators() {
       <th>${vi ? "Chu kỳ" : "Frequency"}</th><th>${vi ? "Tên chỉ số" : "Indicator"}</th>
       <th>${vi ? "ĐVT" : "Unit"}</th><th>Baseline</th><th>${vi ? "Mục tiêu" : "Target"}</th>
     </tr></thead>
-    <tbody>${rows.map(r => `<tr>
-      <td><b>${esc(r.code)}</b></td>
-      <td><span class="badge ${r.scope === "Chung" ? "ok" : "warn"}">${esc(r.scope)}</span></td>
-      <td>${esc(r.applicable_groups)}</td>
-      <td>${esc(r.frequency)}</td>
-      <td>${esc(vi ? r.name_vi : (r.name_en || r.name_vi))}</td>
-      <td>${esc(r.unit)}</td>
-      <td>${esc(r.baseline_value)}</td>
-      <td>${esc(r.target_value)}</td>
-    </tr>`).join("")}</tbody>
+    <tbody>${rows.map(r => {
+      const grpBadges = (r.applicable_groups || "").split(",").map(g => g.trim()).filter(Boolean)
+        .map(g => `<span class="badge clickable" onclick="selectPropoorBlock('${esc(g)}')">${esc(g)}</span>`).join(" ");
+      return `<tr>
+        <td><b class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="go('propoor_plan')">${esc(r.code)}</b></td>
+        <td><span class="badge ${r.scope === "Chung" ? "ok" : "warn"}">${esc(r.scope)}</span></td>
+        <td>${grpBadges}</td>
+        <td>${esc(r.frequency)}</td>
+        <td>${esc(vi ? r.name_vi : (r.name_en || r.name_vi))}</td>
+        <td>${esc(r.unit)}</td>
+        <td>${esc(r.baseline_value)}</td>
+        <td>${esc(r.target_value)}</td>
+      </tr>`;
+    }).join("")}</tbody>
   </table>`;
 }
 
@@ -796,7 +819,7 @@ async function renderPropoorLeaders() {
           </div>
           <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;">
             ${can("view") ? `<button class="btn ghost sm" onclick="openVillageHouseholds('${esc(v.commune_code)}')">${vi ? "Đối tượng" : "Entities"}</button>` : ""}
-            ${can("view") ? `<button class="btn ghost sm" onclick="openVillageOnMap('${esc(v.commune_code)}')">${vi ? "Bản đồ" : "Map"}</button>` : ""}
+            <button class="btn ghost sm" onclick="openVillageOnMap('${esc(v.commune_code)}')">${vi ? "Bản đồ" : "Map"}</button>
             ${can("edit") ? `<button class="btn ghost sm" onclick="openLeaderForm(${v.id})">${vi ? "Sửa" : "Edit"}</button>
               <label class="btn ghost sm" style="cursor:pointer;">
                 ${vi ? "Cập nhật ảnh" : "Upload Photo"}

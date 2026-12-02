@@ -109,7 +109,7 @@ const NAV = [
   ] },
   {
     g: "nav_g_field", ico: "🗺️", items: [
-      { id: "map", k: "nav_map", ico: "🗺️", need: ["view"] },
+      { id: "map", k: "nav_map", ico: "🗺️", need: ["view", "view_summary"] },
       { id: "households", k: "nav_households", ico: "👨‍👩‍👧", need: ["view"] },
       { id: "forms", k: "nav_forms", ico: "📝", need: ["view"] },
       { id: "me", k: "nav_me", ico: "📈", need: ["view"] },
@@ -243,6 +243,7 @@ async function go(id) {
   $("mobile-nav").classList.remove("on");
   renderNav();
   if (typeof renderSidebar === "function") renderSidebar();
+  if (typeof renderBlockTabs === "function") renderBlockTabs();
   try { await renderView(id); } catch (e) { if (e.message !== "401") toast(e.message, true); }
   // colleagues edit the same records: refresh stale lists after showing what we already have
   if (["households", "me", "map"].includes(id) && Date.now() - S.loadedAt > STALE_MS) {
@@ -386,8 +387,15 @@ function changeLang(lang) {
 
 // ---------------------------------------------------------------- data + filtering
 async function reloadData() {
-  if (!can("view")) return;
-  [S.hh, S.gis] = await Promise.all([api("/api/households"), api("/api/gis-features")]);
+  if (can("view")) {
+    [S.hh, S.gis] = await Promise.all([api("/api/households"), api("/api/gis-features")]);
+  } else if (can("view_summary")) {
+    const mp = await api("/api/propoor/map-points");
+    S.hh = mp.households || [];
+    S.gis = mp.gis || [];
+  } else {
+    return;
+  }
   S.hhById = Object.fromEntries(S.hh.map(h => [h.id, h]));
   S.loadedAt = Date.now();
 }
@@ -475,7 +483,7 @@ async function loadDash() {
     card("", `${num(k.verified_households)} / ${num(k.total_households)}`, t("kpi_verified"), "", can("view") ? "goHouseholds({'hl-ver':'yes'})" : ""),
     card("", num(k.total_budget_m), t("kpi_budget_m"), "", "go('reports')"),
     card("", num(k.total_delivered_m), t("kpi_delivered_m"), "", "go('reports')"),
-    card("", `${k.woman_headed_pct}%`, t("kpi_woman_pct")),
+    card("", `${k.woman_headed_pct}%`, t("kpi_woman_pct"), "", can("view") ? "goHouseholds()" : ""),
     card("", num(k.monitored_households), t("kpi_monitored_hh"), "", can("view") ? "goMeFiltered('monitored')" : ""),
     card(k.not_monitored_households ? "warn" : "", num(k.not_monitored_households), t("kpi_not_monitored"), "", can("view") ? "goMeFiltered('not')" : ""),
     card(k.delayed_households ? "warn" : "", num(k.delayed_households), `${t("kpi_delayed")} (${t("kpi_delayed_hint")} ${k.delay_threshold}%)`, "", can("view") ? "goMeFiltered('delayed')" : ""),
@@ -997,9 +1005,13 @@ function renderHouseholds() {
   const rows = S.hh.filter(h => (!activeBlk || (h.target_group_code || "HO") === activeBlk) && matchHH(h, hlFilters()));
   $("hl-count").textContent = `${rows.length} / ${S.hh.length}`;
   $("hl-body").innerHTML = rows.length ? rows.map(h => `<tr class="clickable" onclick="openProfile(${h.id})">
-    <td><b>${esc(h.smart_id)}</b></td><td class="ctr">${modelChip(h.model_type)}</td><td>${esc(nm(h, "village"))}</td>
+    <td><b>${esc(h.smart_id)}</b></td>
+    <td class="ctr" onclick="event.stopPropagation();goHouseholds({'hl-model':'${esc(h.model_type)}'})">${modelChip(h.model_type)}</td>
+    <td onclick="event.stopPropagation();go('propoor_leaders')">${esc(nm(h, "village"))}</td>
     <td>${esc(h.head_name)}</td><td>${esc(h.beneficiary_woman_name)}</td><td>${esc(nm(h, "activity"))}</td>
-    <td class="num">${num(h.support_amount_vnd)}</td><td class="num">${num(h.delivered_vnd)}</td><td>${esc(tv(h.status))}</td><td class="ctr">${yesNo(h.verified)}</td>
+    <td class="num" onclick="event.stopPropagation();openBlockView('${esc(h.target_group_code || "HO")}','propoor_budget')">${num(h.support_amount_vnd)}</td>
+    <td class="num" onclick="event.stopPropagation();openBlockView('${esc(h.target_group_code || "HO")}','propoor_budget')">${num(h.delivered_vnd)}</td>
+    <td>${esc(tv(h.status))}</td><td class="ctr">${yesNo(h.verified)}</td>
     <td class="ctr">${h.lat != null ? "📍" : `<span class="badge b-warn">${esc(t("prof_no_gps"))}</span>`}</td>
     <td style="white-space:nowrap" onclick="event.stopPropagation()">
       ${can("edit") ? `<button class="btn ghost sm" onclick="openHhForm(${h.id})">${esc(t("btn_edit"))}</button>` : ""}

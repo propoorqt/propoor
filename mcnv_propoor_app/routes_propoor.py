@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from auth import audit, get_current_user, perms_of, require
 from database import get_db
 from models import (
-    BudgetItem, Commune, CoordinationMember, Household, LivelihoodModel,
+    BudgetItem, Commune, CoordinationMember, GisFeature, Household, LivelihoodModel,
     MeIndicator, MePeriodicRecord, ProjectActivity, SupportPackage,
     TargetGroup, Village,
 )
@@ -607,6 +607,62 @@ def list_village_leaders(db: Session = Depends(get_db), user=Depends(get_current
             for v in villages
         ]
     }
+
+
+@router.get("/map-points")
+def list_map_points(
+    target_group_code: Optional[str] = None,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Privacy-safe map points and GIS features for all 5 blocks (accessible to viewers/guests)."""
+    require(user, "view", "view_summary")
+    q = db.query(Household).filter(Household.archived_at.is_(None))
+    if target_group_code and target_group_code != "ALL":
+        q = q.filter(Household.target_group_code == target_group_code)
+    rows = q.all()
+    hide_pii = _is_viewer(user)
+    points = []
+    for h in rows:
+        lm = h.livelihood_models[0] if h.livelihood_models else None
+        points.append({
+            "id": h.id,
+            "smart_id": h.smart_id,
+            "cha_id": h.cha_id or h.smart_id,
+            "target_group_code": h.target_group_code or "HO",
+            "model_type": h.model_type,
+            "commune_code": h.village.commune.code if h.village and h.village.commune else "",
+            "village_code": h.village.code if h.village else "",
+            "village_vi": h.village.name_vi if h.village else "",
+            "village_en": h.village.name_en if h.village else "",
+            "head_name": "***" if hide_pii else h.head_name,
+            "beneficiary_woman_name": "***" if hide_pii else h.beneficiary_woman_name,
+            "activity_vi": lm.activity_name_vi if lm else "",
+            "activity_en": lm.activity_name_en if lm else "",
+            "support_amount_vnd": lm.support_amount_vnd if lm else 0,
+            "status": h.status,
+            "verified": bool(h.verified),
+            "progress": 0,
+            "lat": h.lat,
+            "lng": h.lng,
+        })
+    gis_rows = db.query(GisFeature).join(Household).filter(
+        GisFeature.deleted_at.is_(None), Household.archived_at.is_(None)
+    ).all()
+    gis = [
+        {
+            "id": g.id,
+            "household_id": g.household_id,
+            "smart_id": g.household.smart_id if g.household else "",
+            "feature_type": g.feature_type,
+            "geojson": g.geojson,
+            "area_ha": g.area_ha,
+            "length_m": g.length_m,
+            "label": g.label,
+        }
+        for g in gis_rows
+    ]
+    return {"households": points, "gis": gis}
 
 
 @router.put("/village-leaders/{village_id}")
