@@ -48,7 +48,7 @@ TARGET_GROUPS_DATA = [
     ("TYT", 5, "Trạm Y tế", "Health Stations",
      "Trạm y tế xã (khám, bổ sung vi chất bà mẹ/trẻ em & tư vấn truyền thông dinh dưỡng)",
      "Commune health stations (maternal/child checkups, micronutrients & nutrition counseling)",
-     "Trạm y tế", "Health Station", "/static/images/groups/tyt.svg"),
+     "Trạm y tế", "Health Station", "/static/images/groups/tyt.jpg"),
 ]
 
 INDICATORS_DATA = [
