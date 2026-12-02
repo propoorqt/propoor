@@ -54,8 +54,13 @@ try {
 
     # Push if remote branch does not exist yet or local is ahead
     $ahead = $true
+    $prevPref = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
     $upstream = git rev-parse --abbrev-ref "@{u}" 2>$null
-    if ($LASTEXITCODE -eq 0 -and $upstream) {
+    $hasUpstream = ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($upstream))
+    $ErrorActionPreference = $prevPref
+
+    if ($hasUpstream) {
         $aheadCount = (git rev-list --count "$upstream..HEAD").Trim()
         $ahead = ([int]$aheadCount -gt 0)
     }
