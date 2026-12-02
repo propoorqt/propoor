@@ -78,18 +78,20 @@ function renderPortal() {
   }).join("");
 
   const settingsCard = `
-    <div class="pp-portal-card pp-portal-settings" role="button" tabindex="0" onclick="openMobileSettings()">
-      <div class="pp-portal-cover" style="display:flex;align-items:center;justify-content:center;background:#F1F5F9;color:#334155;font-weight:800;font-size:18px;">${esc(t("blk_settings"))}</div>
+    <div class="pp-portal-card pp-portal-settings" role="button" tabindex="0" onclick="toggleMobileDashboardMenu()">
+      <div class="pp-portal-cover" style="display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#1B5E20,#2E7D32);color:#FFFFFF;">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+      </div>
       <div class="pp-portal-body">
-        <div class="pp-portal-title">${esc(t("blk_settings"))}</div>
-        <div class="pp-portal-desc">${vi ? "Tài khoản, mật khẩu & phân quyền" : "Account, password & permissions"}</div>
+        <div class="pp-portal-title">Dashboard</div>
+        <div class="pp-portal-desc">${vi ? "Mở 7 chức năng tổng hợp dự án" : "Open 7 project functions"}</div>
       </div>
     </div>`;
 
   host.innerHTML = `
     <div class="pp-portal-bg">
       <div class="pp-portal-grid">${cards}${settingsCard}</div>
-      <div class="pp-portal-actions">
+      <div class="pp-portal-actions" id="pp-portal-actions">
         <button class="btn" onclick="openProjectWide('dashboard')">${esc(t("nav_dashboard"))}</button>
         <button class="btn" onclick="openMapForBlock('ALL')">${esc(t("nav_map"))}</button>
         <button class="btn" onclick="openProjectWide('propoor_indicators')">${esc(t("blk_consolidated_btn"))}</button>
@@ -100,6 +102,15 @@ function renderPortal() {
       </div>
     </div>
   `;
+}
+
+function toggleMobileDashboardMenu() {
+  const el = $("pp-portal-actions");
+  if (!el) return;
+  el.classList.toggle("mob-open");
+  if (el.classList.contains("mob-open")) {
+    el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
 }
 
 const SB_ICONS = {
