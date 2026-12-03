@@ -516,7 +516,13 @@ function drawChart(key, canvasId, cfg) {
 }
 
 async function loadDash() {
-  S.dash = await api("/api/dashboard/summary");
+  const showMnKpi = (!me?.allowed_blocks || me.allowed_blocks === "ALL" || me.allowed_blocks.includes("MN"))
+    && (typeof PP === "undefined" || PP.activeBlock === "ALL" || PP.activeBlock === "MN");
+  const [dashRes, mnRes] = await Promise.all([
+    api("/api/dashboard/summary"),
+    showMnKpi ? api("/api/mn/summary").catch(() => null) : Promise.resolve(null),
+  ]);
+  S.dash = dashRes;
   const k = S.dash.kpis, c = S.dash.charts;
   const pct = k.target_households ? Math.min(100, Math.round(k.total_households / k.target_households * 100)) : 0;
   const card = (cls, v, l, extra = "", onclick = "") => `<div class="kpi ${cls}${onclick ? " clickable" : ""}"${onclick ? ` onclick="${onclick}"` : ""}><div class="kpi-val">${v}</div><div class="kpi-lbl">${esc(l)}</div>${extra}</div>`;
@@ -532,6 +538,13 @@ async function loadDash() {
     card(k.risk_alerts ? "bad" : "", num(k.risk_alerts), t("kpi_risk_alerts"), "", can("view") ? "goMeFiltered('risk')" : "")
   ];
   if (can("view")) cards.push(card(k.unlocated_households ? "mute" : "", num(k.unlocated_households), t("kpi_unlocated"), "", "goHouseholds({'hl-gps':'no'})"));
+  if (mnRes && mnRes.kpis && (typeof canView !== "function" || canView("mn_milk"))) {
+    const mk = mnRes.kpis;
+    const vi = getLang() === "vi";
+    cards.push(card("", `${mk.total_sessions || 0} (${mk.total_liters || 0}L)`, vi ? "Mầm non: Buổi uống sữa hạt" : "Kindergarten: Milk Sessions", "", "if(typeof MN!=='undefined')MN.tab='milk';go('mn_milk')"));
+    cards.push(card("", `${mk.full_rate || 0}% / ${mk.hygiene_rate || 0}%`, vi ? "Mầm non: Uống hết / Đạt VS" : "Kindergarten: Full / Hygiene", "", "if(typeof MN!=='undefined')MN.tab='milk';go('mn_milk')"));
+    cards.push(card((mk.active_allergies || mk.total_incidents) ? "warn" : "", `${mk.active_allergies || 0} / ${mk.total_incidents || 0}`, vi ? "Mầm non: Trẻ dị ứng / Sự cố" : "Kindergarten: Allergies / Incidents", "", "if(typeof MN!=='undefined')MN.tab='allergy';go('mn_milk')"));
+  }
   $("kpi-grid").innerHTML = cards.join("");
 
   const md = c.model_distribution || {};
