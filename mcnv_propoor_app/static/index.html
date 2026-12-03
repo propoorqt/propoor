@@ -2216,33 +2216,26 @@
     body.in-workspace .pp-block-tabs { display: flex; }
     body.map-full .pp-block-tabs { display: none !important; }
     .pp-tab-btn {
-      padding: 7px 14px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, 0.35);
-      color: #FFFFFF; font-size: 13px; font-weight: 800; cursor: pointer;
-      background: linear-gradient(145deg, #22C55E, #15803D);
-      box-shadow: 0 3px 6px rgba(15, 23, 42, 0.16), inset 0 1.5px 0 rgba(255, 255, 255, 0.45), inset 0 -2px 0 rgba(0, 0, 0, 0.22);
-      text-shadow: 0 1px 1px rgba(0, 0, 0, 0.22);
-      opacity: 0.84;
-      transition: transform .16s ease, box-shadow .16s ease, opacity .16s ease, filter .16s ease;
+      padding: 7px 15px; border-radius: 5px;
+      border: 1px solid #CBD5E1; border-bottom: 3px solid #94A3B8;
+      background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%);
+      color: #1E293B; font-size: 13px; font-weight: 700; cursor: pointer;
+      box-shadow: 0 2px 4px rgba(15, 23, 42, 0.06), inset 0 1px 0 #FFFFFF;
+      transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease, color .15s ease;
     }
-    .pp-tab-dashboard { background: linear-gradient(145deg, #22C55E, #15803D); }
-    .pp-tab-households { background: linear-gradient(145deg, #6366F1, #3730A3); }
-    .pp-tab-map { background: linear-gradient(145deg, #38BDF8, #0369A1); }
-    .pp-tab-propoor_indicators { background: linear-gradient(145deg, #A855F7, #6B21A8); }
-    .pp-tab-propoor_plan { background: linear-gradient(145deg, #60A5FA, #1D4ED8); }
-    .pp-tab-propoor_budget { background: linear-gradient(145deg, #34D399, #047857); }
-    .pp-tab-propoor_leaders { background: linear-gradient(145deg, #FB923C, #C2410C); }
-    .pp-tab-propoor_photos { background: linear-gradient(145deg, #EC4899, #9D174D); }
-    .pp-tab-mn_milk { background: linear-gradient(145deg, #FB7185, #BE123C); }
     .pp-tab-btn:hover {
-      opacity: 1; transform: translateY(-2px);
-      box-shadow: 0 6px 14px rgba(15, 23, 42, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.55), inset 0 -2px 0 rgba(0, 0, 0, 0.24);
+      transform: translateY(-2px);
+      color: #107C41;
+      border-color: #86EFAC; border-bottom-color: #107C41;
+      background: linear-gradient(180deg, #FFFFFF 0%, #F0FDF4 100%);
+      box-shadow: 0 5px 12px rgba(16, 124, 65, 0.14), inset 0 1px 0 #FFFFFF;
     }
     .pp-tab-btn.active {
-      opacity: 1;
-      transform: translateY(-4px) scale(1.05);
-      box-shadow: 0 9px 20px rgba(15, 23, 42, 0.28), 0 0 0 2px #FFFFFF, 0 0 0 4px #1B5E20, inset 0 1.5px 0 rgba(255, 255, 255, 0.6), inset 0 -2px 0 rgba(0, 0, 0, 0.25);
-      filter: brightness(1.06);
-      z-index: 2;
+      color: #FFFFFF;
+      background: linear-gradient(180deg, #15803D 0%, #14532D 100%);
+      border: 1px solid #14532D; border-bottom: 4px solid #052E16;
+      transform: translateY(-3px);
+      box-shadow: 0 8px 18px rgba(20, 83, 45, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.32);
     }
 
     @media (max-width: 1100px) {
@@ -3223,18 +3216,18 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261203-61" />
-  <script src="/static/app.js?v=20261203-61"></script>
-  <script src="/static/validation-alerts.js?v=20261203-61"></script>
-  <script src="/static/photo-logs.js?v=20261203-61"></script>
-  <script src="/static/propoor-blocks.js?v=20261203-61"></script>
-  <script src="/static/mn-kindergarten.js?v=20261203-61"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261203-62" />
+  <script src="/static/app.js?v=20261203-62"></script>
+  <script src="/static/validation-alerts.js?v=20261203-62"></script>
+  <script src="/static/photo-logs.js?v=20261203-62"></script>
+  <script src="/static/propoor-blocks.js?v=20261203-62"></script>
+  <script src="/static/mn-kindergarten.js?v=20261203-62"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>
   <script src="/static/ai/ai-knowledge.js"></script>
-  <script src="/static/ai/ai-copilot.js?v=20261203-61"></script>
-  <script src="/static/ai/mcnv-ai.js?v=20261203-61"></script>
+  <script src="/static/ai/ai-copilot.js?v=20261203-62"></script>
+  <script src="/static/ai/mcnv-ai.js?v=20261203-62"></script>
 </body>
 
 </html>
