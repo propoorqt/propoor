@@ -1130,6 +1130,19 @@ async function openProfile(id) {
 
 function closeProfile() { $("prof-panel").classList.remove("on"); S.profileId = null; revokeMediaBlobs(); }
 
+document.addEventListener("click", e => {
+  const panel = $("prof-panel");
+  if (!panel || !panel.classList.contains("on")) return;
+  if (e.target.closest("#prof-panel") || e.target.closest(".modal-backdrop") || e.target.closest("tbody tr.clickable") || e.target.closest("#search-results") || e.target.closest(".leaflet-popup")) return;
+  closeProfile();
+});
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && $("prof-panel")?.classList.contains("on") && !document.querySelector(".modal-backdrop.on")) {
+    closeProfile();
+  }
+});
+
 async function loadProfileIndicators(d) {
   const el = $("prof-me-indicators");
   if (!el) return;
