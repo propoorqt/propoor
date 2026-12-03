@@ -53,13 +53,18 @@ function ppCurUnit() { return ppIsVi() ? "VNĐ" : "USD"; }
 
 async function loadBlocksBar() {
   try {
-    const data = await api("/api/propoor/blocks");
+    const [data, actRes] = await Promise.all([
+      api("/api/propoor/blocks"),
+      api("/api/propoor/activities").catch(() => ({ activities: [] })),
+    ]);
     PP.blocks = data.blocks || [];
+    PP.activities = actRes.activities || [];
   } catch (e) {
     PP.blocks = [];
   }
   renderPortal();
   renderSidebar();
+  if (typeof refreshScheduleAlertsUI === "function") refreshScheduleAlertsUI();
   const allowed = new Set(allowedBlockCodes());
   ["f-block", "mf-block"].forEach(id => {
     const sel = $(id);
@@ -641,6 +646,12 @@ async function renderPropoorPlan() {
     : PP.activityEvals;
   const cur = ppCurUnit();
   const canEval = can("create", "edit");
+  const alertFn = typeof ppComputeActivityAlert === "function" ? ppComputeActivityAlert : (() => ({ level: "ok", label: "", cls: "" }));
+  const actAlerts = visActs.map(a => ({ a, al: alertFn(a) }));
+  const cntOver = actAlerts.filter(x => x.al.level === "overdue").length;
+  const cntSoon = actAlerts.filter(x => x.al.level === "due_soon").length;
+  const cntUp = actAlerts.filter(x => x.al.level === "upcoming").length;
+  const cntOk = actAlerts.filter(x => x.al.level === "ok").length;
 
   host.innerHTML = `
     <div class="page-head">
@@ -650,26 +661,36 @@ async function renderPropoorPlan() {
         ${can("create", "edit") ? `<button class="btn" onclick="openActivityForm()">+ ${vi ? "Thêm hoạt động / kế hoạch" : "Add Activity"}</button>` : ""}
       </div>
     </div>
+    <div class="pp-alert-summary">
+      <b>⏱️ ${vi ? "Cảnh báo tiến độ thời gian:" : "Schedule Alerts:"}</b>
+      <span class="pp-alt-badge pp-alt-red">🔴 ${vi ? "Quá hạn" : "Overdue"}: ${cntOver}</span>
+      <span class="pp-alt-badge pp-alt-orange">🟠 ${vi ? "Sắp đến hạn / Chậm" : "Due Soon / Slow"}: ${cntSoon}</span>
+      <span class="pp-alt-badge pp-alt-yellow">🟡 ${vi ? "Sắp tới hạn" : "Upcoming"}: ${cntUp}</span>
+      <span class="pp-alt-badge pp-alt-ok">🟢 ${vi ? "Đúng tiến độ / Xong" : "On Track / Done"}: ${cntOk}</span>
+    </div>
     <div class="card">
       <div class="tbl-wrap"><table>
         <thead><tr>
           <th>${vi ? "Mã HĐ" : "Code"}</th><th>${vi ? "Hoạt động" : "Activity"}</th><th>${vi ? "Chuyên đề" : "Group"}</th>
-          <th>${vi ? "Thời gian" : "Timeframe"}</th><th>${vi ? "Địa điểm" : "Location"}</th>
+          <th>${vi ? "Thời gian & Cảnh báo" : "Timeframe & Alert"}</th><th>${vi ? "Địa điểm" : "Location"}</th>
           <th>${vi ? "Nhân sự tham gia" : "Participants"}</th><th>${vi ? "Chỉ số áp dụng" : "Indicators"}</th>
           <th>${vi ? `Ngân sách (${cur})` : `Budget (${cur})`}</th><th>${vi ? "Trạng thái" : "Status"}</th>
           ${canEval ? `<th>${esc(t("common_actions"))}</th>` : ""}
         </tr></thead>
         <tbody>
-          ${visActs.map(a => `<tr>
+          ${actAlerts.map(({ a, al }) => `<tr style="${al.level === "overdue" ? "background:#FEF2F2;" : al.level === "due_soon" ? "background:#FFF7ED;" : ""}">
             <td><b>${esc(a.code)}</b></td>
             <td><b>${esc(vi ? a.title_vi : (a.title_en || a.title_vi))}</b><div class="muted" style="font-size:12px">${esc(a.notes)}</div></td>
             <td><span class="badge clickable" onclick="selectPropoorBlock('${esc(a.target_group_code)}')">${esc(a.target_group_code)}</span></td>
-            <td>${esc(a.start_date)} → ${esc(a.end_date)}</td>
+            <td>
+              <div>${esc(a.start_date)} → ${esc(a.end_date)}</div>
+              ${al.label ? `<div style="margin-top:3px"><span class="pp-alt-badge ${al.cls}">${esc(al.label)}</span></div>` : ""}
+            </td>
             <td>${esc(a.commune_code)} ${a.village_code ? `(${esc(a.village_code)})` : ""}<div class="muted" style="font-size:12px">${esc(a.location_detail)}</div></td>
             <td>${esc(a.participants)}</td>
             <td><code class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="openBlockView('${esc(a.target_group_code)}','propoor_indicators')">${esc(a.indicator_codes)}</code></td>
             <td style="text-align:right" class="clickable" onclick="openBlockView('${esc(a.target_group_code)}','propoor_budget')"><b>${ppMoney(a.budget_planned)}</b><div class="muted" style="font-size:11px">${esc(a.budget_source)}</div></td>
-            <td><span class="badge ${a.status === "completed" ? "ok" : a.status === "in_progress" ? "warn" : ""}">${esc(a.status)}</span></td>
+            <td><span class="badge ${a.status === "completed" ? "ok" : a.status === "in_progress" ? "warn" : ""}">${esc(ppActStatusLabel(a.status))}</span></td>
             ${canEval ? `<td style="white-space:nowrap">
               <button class="btn ghost sm" title="${vi ? "Đánh giá hoạt động" : "Evaluate activity"}" onclick="openActivityEvalForm(${a.id})">+ ${vi ? "Đánh giá" : "Eval"}</button>
               ${can("edit") ? `<button class="btn ghost sm" onclick="openActivityForm(${a.id})">✏️</button>` : ""}
@@ -923,6 +944,7 @@ async function submitActivityEval(e, editId) {
     closeDynModal();
     toast(t("saved_ok"));
     await renderPropoorPlan();
+    if (typeof refreshScheduleAlertsUI === "function") refreshScheduleAlertsUI();
   } catch (err) { toast(err.message, true); }
 }
 
@@ -955,14 +977,14 @@ function openActivityForm(editId) {
                 ${["ALL", "HP", "HL"].map(c => `<option value="${c}" ${a.commune_code === c ? "selected" : ""}>${esc(ppCommuneLabel(c))}</option>`).join("")}
               </select>
             </div>
-            <div><label class="fl">${vi ? "Từ ngày" : "Start Date"}</label><input type="date" id="da-sd" value="${esc(a.start_date || today())}"></div>
-            <div><label class="fl">${vi ? "Đến ngày" : "End Date"}</label><input type="date" id="da-ed" value="${esc(a.end_date || today())}"></div>
+            <div><label class="fl">${vi ? "Từ ngày" : "Start Date"}</label><input type="date" id="da-sd" value="${esc(a.start_date || today())}" required></div>
+            <div><label class="fl">${vi ? "Đến ngày" : "End Date"}</label><input type="date" id="da-ed" value="${esc(a.end_date || today())}" required></div>
             <div class="full"><label class="fl">${vi ? "Địa điểm chi tiết (Thôn/Điểm)" : "Location Detail"}</label><input id="da-loc" value="${esc(a.location_detail || "")}"></div>
             <div class="full"><label class="fl">${vi ? "Nhân sự tham gia" : "Participants"}</label><input id="da-part" value="${esc(a.participants || "")}"></div>
             <div class="full"><label class="fl">${vi ? "Chỉ số áp dụng (VD: CS-C03,CS-HO01)" : "Applied Indicators"}</label><input id="da-inds" value="${esc(a.indicator_codes || "")}"></div>
             <div><label class="fl">${vi ? "Nguồn ngân sách" : "Budget Source"}</label><input id="da-bsrc" value="${esc(a.budget_source || "MCNV")}"></div>
-            <div><label class="fl">${vi ? "Dự toán (VNĐ)" : "Planned Budget (VND)"}</label><input type="number" id="da-bplan" value="${a.budget_planned || 0}"></div>
-            <div><label class="fl">${vi ? "Thực chi (VNĐ)" : "Actual (VND)"}</label><input type="number" id="da-bact" value="${a.budget_actual || 0}"></div>
+            <div><label class="fl">${vi ? "Dự toán (VNĐ)" : "Planned Budget (VND)"}</label><input type="number" id="da-bplan" min="0" max="50000000000" step="1" data-num="int" value="${a.budget_planned || 0}" required></div>
+            <div><label class="fl">${vi ? "Thực chi (VNĐ)" : "Actual (VND)"}</label><input type="number" id="da-bact" min="0" max="50000000000" step="1" data-num="int" value="${a.budget_actual || 0}"></div>
             <div><label class="fl">${vi ? "Trạng thái" : "Status"}</label>
               <select id="da-st">
                 ${["planned", "in_progress", "completed"].map(s => `<option value="${s}" ${a.status === s ? "selected" : ""}>${esc(ppActStatusLabel(s))}</option>`).join("")}
@@ -995,6 +1017,7 @@ async function submitActivity(e, editId) {
     closeDynModal();
     toast(t("saved_ok"));
     await renderPropoorPlan();
+    if (typeof refreshScheduleAlertsUI === "function") refreshScheduleAlertsUI();
   } catch (err) { toast(err.message, true); }
 }
 

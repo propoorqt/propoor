@@ -13,7 +13,7 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
 from auth import allowed_blocks_of, audit, get_current_user, perms_of, require
@@ -535,7 +535,7 @@ def delete_coordination(member_id: int, db: Session = Depends(get_db), user=Depe
 
 class ActivityIn(BaseModel):
     code: str = ""
-    title_vi: str
+    title_vi: str = Field(..., min_length=1, max_length=300)
     title_en: str = ""
     target_group_code: str = "ALL"
     commune_code: str = "ALL"
@@ -546,10 +546,25 @@ class ActivityIn(BaseModel):
     participants: str = ""
     indicator_codes: str = ""
     budget_source: str = "MCNV"
-    budget_planned: int = 0
-    budget_actual: int = 0
+    budget_planned: int = Field(0, ge=0, le=50_000_000_000)
+    budget_actual: int = Field(0, ge=0, le=50_000_000_000)
     status: str = "planned"
     notes: str = ""
+
+    @field_validator("title_vi")
+    @classmethod
+    def _non_empty_title(cls, v):
+        if not (v or "").strip():
+            raise ValueError("Tên hoạt động không được để trống")
+        return v.strip()
+
+    @field_validator("end_date")
+    @classmethod
+    def _check_dates(cls, v, info):
+        sd = (info.data or {}).get("start_date") or ""
+        if v and sd and v < sd:
+            raise ValueError("Ngày kết thúc không thể trước ngày bắt đầu")
+        return v
 
 
 @router.get("/activities")
@@ -639,11 +654,18 @@ class BudgetIn(BaseModel):
     activity_id: Optional[int] = None
     target_group_code: str = "ALL"
     dot_ho_tro: str = ""
-    category: str
+    category: str = Field(..., min_length=1, max_length=250)
     source: str = "MCNV"
-    planned_vnd: int = 0
-    disbursed_vnd: int = 0
+    planned_vnd: int = Field(0, ge=0, le=50_000_000_000)
+    disbursed_vnd: int = Field(0, ge=0, le=50_000_000_000)
     notes: str = ""
+
+    @field_validator("category")
+    @classmethod
+    def _non_empty_cat(cls, v):
+        if not (v or "").strip():
+            raise ValueError("Hạng mục chi không được để trống")
+        return v.strip()
 
 
 @router.get("/budget")

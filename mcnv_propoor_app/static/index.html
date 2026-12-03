@@ -2251,6 +2251,57 @@
       .pp-sidebar { position: fixed; left: 0; top: 48px; bottom: 0; z-index: 1300; display: none !important; }
       body.in-workspace.sb-open .pp-sidebar { display: flex !important; }
     }
+
+    /* Validation & Schedule Alert Styles */
+    .pp-req-star { color: #DC2626; font-weight: 800; }
+    .pp-invalid { border-color: #DC2626 !important; background: #FEF2F2 !important; box-shadow: 0 0 0 2px rgba(220,38,38,0.18) !important; }
+    .pp-alt-badge {
+      display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
+      border-radius: 999px; font-size: 11px; font-weight: 800; white-space: nowrap; border: 1px solid transparent;
+    }
+    .pp-alt-red { background: #FEF2F2; color: #B91C1C; border-color: #FCA5A5; }
+    .pp-alt-orange { background: #FFF7ED; color: #C2410C; border-color: #FDBA74; }
+    .pp-alt-yellow { background: #FEFCE8; color: #A16207; border-color: #FDE047; }
+    .pp-alt-ok { background: #F0FDF4; color: #15803D; border-color: #86EFAC; }
+    .pp-alt-info { background: #F1F5F9; color: #334155; border-color: #CBD5E1; }
+    .pp-alert-summary {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      padding: 10px 14px; border-radius: 6px; margin-bottom: 12px;
+      background: #FFFBEB; border: 1px solid #FDE68A; font-size: 13px;
+    }
+    .pp-alert-wrap { position: relative; }
+    #pp-alert-bell {
+      position: relative; border: 1px solid #CBD5E1; background: #F8FAFC;
+      color: #1E293B; padding: 5px 9px; display: inline-flex; align-items: center; gap: 5px;
+    }
+    #pp-alert-bell.has-urgent { background: #FEF2F2; border-color: #FCA5A5; color: #B91C1C; }
+    #pp-alert-cnt {
+      display: none; align-items: center; justify-content: center;
+      min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+      background: #DC2626; color: #FFFFFF; font-size: 11px; font-weight: 800;
+    }
+    #pp-alert-panel {
+      display: none; position: absolute; right: 0; top: calc(100% + 6px);
+      width: min(380px, 92vw); max-height: 420px; overflow: hidden;
+      background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px;
+      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.22); z-index: 2200;
+      flex-direction: column;
+    }
+    #pp-alert-panel.on { display: flex; }
+    .pp-alert-panel-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 12px; background: #F8FAFC; border-bottom: 1px solid #E2E8F0;
+      font-weight: 800; font-size: 13px; color: #0F172A;
+    }
+    .pp-alert-panel-list { overflow-y: auto; max-height: 360px; }
+    .pp-alert-item {
+      display: flex; align-items: flex-start; gap: 8px; padding: 9px 12px;
+      border-bottom: 1px solid #F1F5F9; cursor: pointer;
+    }
+    .pp-alert-item:hover { background: #F8FAFC; }
+    .pp-alert-txt { display: flex; flex-direction: column; min-width: 0; }
+    .pp-alert-txt b { font-size: 12.5px; color: #0F172A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pp-alert-txt small { font-size: 11.5px; color: #64748B; }
   </style>
 </head>
 
@@ -2285,6 +2336,12 @@
       <div class="search-results" id="search-results"></div>
     </div>
     <div class="top-right" style="display:flex;align-items:center;gap:8px;">
+      <div class="pp-alert-wrap" id="pp-alert-wrap">
+        <button type="button" class="btn-top" id="pp-alert-bell" onclick="toggleAlertPanel(event)" title="Cảnh báo tiến độ & thời gian">
+          🔔 <span id="pp-alert-cnt">0</span>
+        </button>
+        <div id="pp-alert-panel"></div>
+      </div>
       <span class="user-badge" id="user-badge"
         style="background:#F1F5F9;color:#1E293B;border:1px solid #CBD5E1;padding:4px 10px;border-radius:4px;font-size:12.5px;font-weight:600;"></span>
       <button class="btn-top lang-btn" id="btn-lang-toggle" onclick="changeLang(getLang()==='vi'?'en':'vi')"
@@ -3081,16 +3138,17 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261203-51" />
-  <script src="/static/app.js?v=20261203-51"></script>
-  <script src="/static/propoor-blocks.js?v=20261203-51"></script>
-  <script src="/static/mn-kindergarten.js?v=20261203-51"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261203-52" />
+  <script src="/static/app.js?v=20261203-52"></script>
+  <script src="/static/validation-alerts.js?v=20261203-52"></script>
+  <script src="/static/propoor-blocks.js?v=20261203-52"></script>
+  <script src="/static/mn-kindergarten.js?v=20261203-52"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>
   <script src="/static/ai/ai-knowledge.js"></script>
-  <script src="/static/ai/ai-copilot.js?v=20261203-51"></script>
-  <script src="/static/ai/mcnv-ai.js?v=20261203-51"></script>
+  <script src="/static/ai/ai-copilot.js?v=20261203-52"></script>
+  <script src="/static/ai/mcnv-ai.js?v=20261203-52"></script>
 </body>
 
 </html>
