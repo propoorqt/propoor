@@ -11,47 +11,61 @@
       background: url('/static/images/bg-landscape.jpg?v=20261202-16') center/cover no-repeat fixed;
       min-height: 100vh;
       display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: 32px;
+      padding: 28px 4vw;
+    }
+    .login-top-logos {
+      flex: 1;
+      display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 16px;
+      text-align: center;
+      gap: 18px;
     }
-    .login-top-logos {
-      position: fixed;
-      top: 16px;
-      left: 20px;
-      z-index: 10;
+    .login-brand-row {
       display: flex;
       align-items: center;
-      gap: 10px;
+      justify-content: center;
+      gap: 16px;
+      flex-wrap: wrap;
     }
     .login-top-logos img {
-      height: 46px;
+      height: 84px;
       background: #FFFFFF;
-      padding: 4px 10px;
-      border-radius: 6px;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.18);
+      padding: 8px 18px;
+      border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.25);
     }
     .login-dofa-badge {
       display: inline-flex;
       flex-direction: column;
       justify-content: center;
-      min-height: 46px;
-      background: rgba(27, 94, 32, 0.88);
-      border: 1px solid rgba(255, 255, 255, 0.45);
-      padding: 4px 14px;
-      border-radius: 6px;
-      line-height: 1.2;
+      min-height: 84px;
+      background: rgba(27, 94, 32, 0.90);
+      border: 2px solid rgba(255, 255, 255, 0.65);
+      padding: 8px 24px;
+      border-radius: 8px;
+      line-height: 1.25;
       color: #FFFFFF;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.18);
+      text-align: left;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.25);
     }
-    .login-dofa-badge span { font-size: 14px; font-weight: 800; white-space: nowrap; }
-    @media (max-width: 600px) {
-      .login-top-logos { top: 10px; left: 10px; gap: 6px; }
-      .login-top-logos img { height: 34px; padding: 3px 6px; }
-      .login-dofa-badge { min-height: 34px; padding: 3px 8px; }
-      .login-dofa-badge span { font-size: 11px; }
-      body { padding-top: 64px; }
+    .login-dofa-badge span { font-size: 24px; font-weight: 800; white-space: nowrap; }
+    @media (max-width: 860px) {
+      body {
+        flex-direction: column;
+        justify-content: center;
+        gap: 18px;
+        padding: 18px 14px;
+      }
+      .login-top-logos { flex: initial; }
+      .login-top-logos img { height: 50px; padding: 5px 10px; }
+      .login-dofa-badge { min-height: 50px; padding: 5px 12px; }
+      .login-dofa-badge span { font-size: 14px; }
     }
     .login-card {
       background: rgba(255, 255, 255, 0.96);
@@ -148,10 +162,12 @@
 </head>
 <body>
   <div class="login-top-logos">
-    <img src="/static/mcnv_logo.png" alt="MCNV">
-    <div class="login-dofa-badge">
-      <span data-i18n="partner_dofa_l1">Sở Ngoại vụ</span>
-      <span data-i18n="partner_dofa_l2">Tỉnh Quảng Trị</span>
+    <div class="login-brand-row">
+      <img src="/static/mcnv_logo.png" alt="MCNV">
+      <div class="login-dofa-badge">
+        <span data-i18n="partner_dofa_l1">Sở Ngoại vụ</span>
+        <span data-i18n="partner_dofa_l2">Tỉnh Quảng Trị</span>
+      </div>
     </div>
   </div>
   <div class="login-card">
