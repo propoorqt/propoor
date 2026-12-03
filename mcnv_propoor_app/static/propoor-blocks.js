@@ -565,52 +565,118 @@ async function renderPropoorPlan() {
       </div>
       <div class="tbl-wrap"><table>
         <thead><tr>
-          <th>${vi ? "Ngày ĐG" : "Date"}</th><th>${vi ? "Hoạt động" : "Activity"}</th><th>${vi ? "Chuyên đề" : "Group"}</th>
+          <th>${vi ? "Ngày ĐG" : "Date"}</th><th>${vi ? "Giai đoạn" : "Phase"}</th><th>${vi ? "Hoạt động" : "Activity"}</th><th>${vi ? "Chuyên đề" : "Group"}</th>
           <th>${vi ? "Người đánh giá" : "Evaluator"}</th><th>${vi ? "Tiến độ" : "Progress"}</th>
-          <th>${vi ? "Kết quả / Ghi nhận" : "Result Summary"}</th><th>${vi ? "Khó khăn / Đề xuất" : "Issues"}</th>
+          <th>${vi ? "Chỉ số đã ghi nhận" : "Indicators Recorded"}</th><th>${vi ? "Kết quả / Ghi nhận" : "Result Summary"}</th>
           <th>GPS</th><th>${vi ? "Trạng thái" : "Status"}</th>
           ${can("edit") ? `<th>${esc(t("common_actions"))}</th>` : ""}
         </tr></thead>
         <tbody>
-          ${visEvals.map(ev => `<tr>
+          ${visEvals.map(ev => {
+            const ivs = Array.isArray(ev.indicator_values) ? ev.indicator_values : [];
+            const ivPreview = ivs.slice(0, 3).map(x => `<div><b>${esc(x.code)}</b>: ${esc(x.value)}</div>`).join("");
+            const ivMore = ivs.length > 3 ? `<div class="muted">+${ivs.length - 3} chỉ số khác</div>` : "";
+            return `<tr>
             <td>${esc(ev.eval_date)}</td>
+            <td><span class="badge ok">${esc(ev.eval_phase || "Theo hoạt động kế hoạch")}</span></td>
             <td><b>${esc(ev.activity_code)}</b><div class="muted" style="font-size:12px">${esc(ev.activity_title)}</div></td>
             <td><span class="badge">${esc(ev.target_group_code)}</span></td>
             <td>${esc(ev.evaluator_name)}</td>
             <td><b>${ev.progress_pct}%</b></td>
-            <td>${esc(ev.result_summary)}</td>
-            <td>${esc(ev.issues || "–")}</td>
+            <td style="font-size:12px">${ivs.length ? `${ivPreview}${ivMore}` : `<span class="muted">–</span>`}</td>
+            <td>${esc(ev.result_summary)}${ev.issues ? `<div class="muted" style="font-size:11px">⚠️ ${esc(ev.issues)}</div>` : ""}</td>
             <td>${ev.lat != null && ev.lng != null ? `<code>${Number(ev.lat).toFixed(5)}, ${Number(ev.lng).toFixed(5)}</code>` : `<span class="muted">–</span>`}</td>
             <td><span class="badge">${esc(ev.status)}</span></td>
             ${can("edit") ? `<td style="white-space:nowrap">
               <button class="btn ghost sm" onclick="openActivityEvalForm(${ev.activity_id}, ${ev.id})">✏️</button>
               ${can("delete") ? `<button class="btn ghost sm" onclick="deleteActivityEval(${ev.id})">🗑️</button>` : ""}
             </td>` : ""}
-          </tr>`).join("") || `<tr><td colspan="10" class="empty">${vi ? "Chưa có bản ghi đánh giá nào. Bấm '+ Đánh giá' ở hoạt động phía trên để ghi nhận." : "No evaluations recorded yet."}</td></tr>`}
+          </tr>`;
+          }).join("") || `<tr><td colspan="11" class="empty">${vi ? "Chưa có bản ghi đánh giá nào. Bấm '+ Đánh giá' ở hoạt động phía trên để ghi nhận." : "No evaluations recorded yet."}</td></tr>`}
         </tbody>
       </table></div>
     </div>
   `;
 }
 
+function renderEvalIndicatorsBox(tgCode, savedValues) {
+  const box = $("de-ind-box");
+  if (!box) return;
+  const vi = ppIsVi();
+  const savedMap = {};
+  (savedValues || []).forEach(v => { if (v && v.code) savedMap[v.code] = v; });
+  const inds = (PP.indicators || []).filter(i => {
+    if (!tgCode || tgCode === "ALL") return true;
+    const grps = (i.applicable_groups || "").split(",").map(s => s.trim());
+    return grps.includes("ALL") || grps.includes(tgCode);
+  });
+  if (!inds.length) {
+    box.innerHTML = `<div class="muted">${vi ? "Không có chỉ số nào cho chuyên đề này." : "No indicators for this group."}</div>`;
+    return;
+  }
+  box.innerHTML = `
+    <div style="font-weight:700;color:#1B5E20;margin-bottom:6px">${vi ? `Bộ chỉ số Giám sát & Đánh giá chuyên đề [${esc(tgCode)}] (${inds.length} chỉ số)` : `Indicators for [${esc(tgCode)}] (${inds.length})`}</div>
+    <div style="max-height:260px;overflow:auto;border:1px solid #d1d5db;border-radius:8px;background:#fff">
+      <table style="width:100%;font-size:12px;border-collapse:collapse">
+        <thead style="position:sticky;top:0;background:#1B5E20;color:#fff">
+          <tr>
+            <th style="text-align:left;padding:6px">Mã / Chỉ số</th>
+            <th style="text-align:left;padding:6px">ĐVT & Mục tiêu</th>
+            <th style="text-align:left;padding:6px;width:150px">Giá trị ghi nhận</th>
+            <th style="text-align:left;padding:6px;width:150px">Ghi chú</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${inds.map(i => {
+            const sv = savedMap[i.code] || {};
+            return `<tr class="de-ind-row" data-code="${esc(i.code)}" data-name="${esc(i.name_vi)}" data-unit="${esc(i.unit)}">
+              <td style="padding:5px 6px;border-bottom:1px solid #f1f5f9"><b>${esc(i.code)}</b> — ${esc(vi ? i.name_vi : (i.name_en || i.name_vi))}<div class="muted" style="font-size:11px">${esc(i.frequency)}</div></td>
+              <td style="padding:5px 6px;border-bottom:1px solid #f1f5f9">${esc(i.unit)}<div class="muted" style="font-size:11px">MT: ${esc(i.target_value)}</div></td>
+              <td style="padding:4px 6px;border-bottom:1px solid #f1f5f9"><input class="de-ind-val" value="${esc(sv.value || "")}" placeholder="${esc(i.unit)}" style="width:100%;padding:4px 6px;font-size:12px"></td>
+              <td style="padding:4px 6px;border-bottom:1px solid #f1f5f9"><input class="de-ind-note" value="${esc(sv.note || "")}" placeholder="..." style="width:100%;padding:4px 6px;font-size:12px"></td>
+            </tr>`;
+          }).join("")}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+function onEvalActOrGroupChange(savedValues) {
+  const actSel = $("de-act");
+  const tgSel = $("de-tg");
+  if (actSel && tgSel && event && event.target === actSel) {
+    const chosen = (PP.activities || []).find(a => a.id === Number(actSel.value));
+    if (chosen && chosen.target_group_code) tgSel.value = chosen.target_group_code;
+  }
+  renderEvalIndicatorsBox(tgSel ? tgSel.value : "ALL", savedValues || []);
+}
+
 function openActivityEvalForm(activityId, editId) {
   const vi = ppIsVi();
   const ev = editId ? (PP.activityEvals || []).find(x => x.id === editId) : null;
   const act = (PP.activities || []).find(x => x.id === (ev ? ev.activity_id : activityId)) || {};
+  const initTg = ev ? ev.target_group_code : (act.target_group_code || "ALL");
+  const phases = ["Theo hoạt động kế hoạch", "Đầu kỳ (Baseline)", "Giữa kỳ (Midline)", "Cuối kỳ (Endline)"];
   const html = `
     <div class="modal-backdrop on" id="modal-pp-dynamic">
-      <div class="modal-box" style="max-width:620px">
-        <div class="modal-head"><h3>${editId ? (vi ? "Sửa Đánh giá Hoạt động" : "Edit Activity Evaluation") : (vi ? "Ghi nhận Giám sát & Đánh giá Hoạt động" : "Record Activity Evaluation")}</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
+      <div class="modal-box" style="max-width:860px;max-height:92vh;overflow-y:auto">
+        <div class="modal-head"><h3>${editId ? (vi ? "Sửa Đánh giá Hoạt động & Chỉ số" : "Edit Activity Evaluation") : (vi ? "Ghi nhận Giám sát & Đánh giá (Kế hoạch + Đầu/Giữa/Cuối kỳ)" : "Record Activity Evaluation")}</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
         <form onsubmit="submitActivityEval(event, ${editId || "null"})">
           <div class="form-grid">
-            <div class="full"><label class="fl">${vi ? "Hoạt động thuộc 04 chuyên đề" : "Activity"}</label>
-              <select id="de-act" required>
+            <div class="full"><label class="fl">${vi ? "1. Hoạt động theo kế hoạch (04 chuyên đề)" : "Planned Activity"}</label>
+              <select id="de-act" required onchange="onEvalActOrGroupChange()">
                 ${(PP.activities || []).map(a => `<option value="${a.id}" ${(ev ? ev.activity_id : activityId) === a.id ? "selected" : ""}>[${esc(a.target_group_code)}] ${esc(a.code)} — ${esc(a.title_vi)}</option>`).join("")}
               </select>
             </div>
             <div><label class="fl">${vi ? "Chuyên đề" : "Group"}</label>
-              <select id="de-tg">
-                ${["ALL", "THT", "HO", "NT", "MN"].map(c => `<option value="${c}" ${(ev ? ev.target_group_code : act.target_group_code) === c ? "selected" : ""}>${c}</option>`).join("")}
+              <select id="de-tg" onchange="onEvalActOrGroupChange()">
+                ${["ALL", "THT", "HO", "NT", "MN"].map(c => `<option value="${c}" ${initTg === c ? "selected" : ""}>${c}</option>`).join("")}
+              </select>
+            </div>
+            <div><label class="fl">${vi ? "2. Giai đoạn đánh giá" : "Evaluation Phase"}</label>
+              <select id="de-phase">
+                ${phases.map(ph => `<option value="${esc(ph)}" ${(ev && ev.eval_phase === ph) ? "selected" : ""}>${esc(ph)}</option>`).join("")}
               </select>
             </div>
             <div><label class="fl">${vi ? "Ngày đánh giá" : "Evaluation Date"}</label><input type="date" id="de-date" value="${esc(ev ? ev.eval_date : today())}" required></div>
@@ -621,14 +687,15 @@ function openActivityEvalForm(activityId, editId) {
                 ${["Đang triển khai", "Đạt yêu cầu", "Cần hỗ trợ", "Hoàn thành"].map(s => `<option value="${s}" ${ev && ev.status === s ? "selected" : ""}>${s}</option>`).join("")}
               </select>
             </div>
-            <div><label class="fl">${vi ? "Tọa độ GPS (Vĩ độ / Kinh độ)" : "GPS (Lat / Lng)"}</label>
+            <div class="full"><label class="fl">${vi ? "Tọa độ GPS (Vĩ độ / Kinh độ)" : "GPS (Lat / Lng)"}</label>
               <div style="display:flex;gap:6px">
                 <input id="de-lat" placeholder="Lat" value="${ev && ev.lat != null ? ev.lat : ""}">
                 <input id="de-lng" placeholder="Lng" value="${ev && ev.lng != null ? ev.lng : ""}">
                 <button type="button" class="btn ghost sm" onclick="captureEvalGps()">📍 GPS</button>
               </div>
             </div>
-            <div class="full"><label class="fl">${vi ? "Kết quả đánh giá / Ghi nhận thực tế" : "Result Summary"}</label><textarea id="de-res" rows="3" required>${esc(ev ? ev.result_summary : "")}</textarea></div>
+            <div class="full" id="de-ind-box" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px"></div>
+            <div class="full"><label class="fl">${vi ? "Kết quả đánh giá tổng hợp / Ghi nhận thực tế" : "Result Summary"}</label><textarea id="de-res" rows="2" required>${esc(ev ? ev.result_summary : "")}</textarea></div>
             <div class="full"><label class="fl">${vi ? "Khó khăn / Đề xuất" : "Issues / Recommendations"}</label><textarea id="de-iss" rows="2">${esc(ev ? ev.issues : "")}</textarea></div>
           </div>
           <div class="form-actions">
@@ -639,6 +706,7 @@ function openActivityEvalForm(activityId, editId) {
       </div>
     </div>`;
   document.body.insertAdjacentHTML("beforeend", html);
+  renderEvalIndicatorsBox(initTg, ev ? (ev.indicator_values || []) : []);
 }
 
 function captureEvalGps() {
@@ -658,12 +726,28 @@ async function submitActivityEval(e, editId) {
   e.preventDefault();
   const latV = val("de-lat").trim();
   const lngV = val("de-lng").trim();
+  const indicator_values = [];
+  document.querySelectorAll(".de-ind-row").forEach(tr => {
+    const v = tr.querySelector(".de-ind-val")?.value?.trim() || "";
+    const n = tr.querySelector(".de-ind-note")?.value?.trim() || "";
+    if (v || n) {
+      indicator_values.push({
+        code: tr.dataset.code,
+        name: tr.dataset.name,
+        unit: tr.dataset.unit,
+        value: v,
+        note: n,
+      });
+    }
+  });
   const body = {
     activity_id: Number(val("de-act")),
     target_group_code: val("de-tg"),
+    eval_phase: val("de-phase"),
     eval_date: val("de-date"),
     evaluator_name: val("de-name"),
     progress_pct: Number(val("de-pct") || 0),
+    indicator_values,
     status: val("de-st"),
     lat: latV ? Number(latV) : null,
     lng: lngV ? Number(lngV) : null,

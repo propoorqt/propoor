@@ -3,6 +3,7 @@
 indicators, periodic tracking, coordination board, activities/workplan, budget,
 village leaders (with photo upload), and consolidated 5-block Excel export."""
 import io
+import json
 import os
 import re
 from datetime import datetime
@@ -784,14 +785,26 @@ async def upload_leader_photo(
 class ActivityEvaluationIn(BaseModel):
     activity_id: int
     target_group_code: str = "ALL"
+    eval_phase: str = "Theo hoạt động kế hoạch"
     eval_date: str = ""
     evaluator_name: str = ""
     progress_pct: int = 0
+    indicator_values: Optional[list] = None
     result_summary: str = ""
     issues: str = ""
     status: str = "Đang triển khai"
     lat: Optional[float] = None
     lng: Optional[float] = None
+
+
+def _parse_ind_values(raw: Optional[str]) -> list:
+    if not raw:
+        return []
+    try:
+        v = json.loads(raw)
+        return v if isinstance(v, list) else []
+    except Exception:
+        return []
 
 
 @router.get("/activity-evaluations")
@@ -819,9 +832,11 @@ def list_activity_evaluations(
                 "activity_code": acts[r.activity_id].code if r.activity_id in acts else "",
                 "activity_title": acts[r.activity_id].title_vi if r.activity_id in acts else "",
                 "target_group_code": r.target_group_code,
+                "eval_phase": getattr(r, "eval_phase", None) or "Theo hoạt động kế hoạch",
                 "eval_date": r.eval_date,
                 "evaluator_name": r.evaluator_name,
                 "progress_pct": r.progress_pct,
+                "indicator_values": _parse_ind_values(getattr(r, "indicator_values_json", "")),
                 "result_summary": r.result_summary,
                 "issues": r.issues,
                 "status": r.status,
@@ -844,9 +859,11 @@ def create_activity_evaluation(payload: ActivityEvaluationIn, db: Session = Depe
     ev = ActivityEvaluation(
         activity_id=payload.activity_id,
         target_group_code=tg_code,
+        eval_phase=payload.eval_phase or "Theo hoạt động kế hoạch",
         eval_date=payload.eval_date,
         evaluator_name=payload.evaluator_name or user.full_name,
         progress_pct=max(0, min(100, payload.progress_pct)),
+        indicator_values_json=json.dumps(payload.indicator_values or [], ensure_ascii=False),
         result_summary=payload.result_summary,
         issues=payload.issues,
         status=payload.status,
@@ -856,7 +873,7 @@ def create_activity_evaluation(payload: ActivityEvaluationIn, db: Session = Depe
     )
     db.add(ev)
     db.flush()
-    audit(db, user, "create", "activity_evaluations", ev.id, f"Eval {act.code} ({ev.progress_pct}%)")
+    audit(db, user, "create", "activity_evaluations", ev.id, f"Eval {act.code} [{ev.eval_phase}] ({ev.progress_pct}%)")
     db.commit()
     return {"id": ev.id}
 
@@ -869,15 +886,17 @@ def update_activity_evaluation(eval_id: int, payload: ActivityEvaluationIn, db: 
         raise HTTPException(404, "Evaluation not found")
     ev.activity_id = payload.activity_id
     ev.target_group_code = payload.target_group_code
+    ev.eval_phase = payload.eval_phase or "Theo hoạt động kế hoạch"
     ev.eval_date = payload.eval_date
     ev.evaluator_name = payload.evaluator_name or ev.evaluator_name
     ev.progress_pct = max(0, min(100, payload.progress_pct))
+    ev.indicator_values_json = json.dumps(payload.indicator_values or [], ensure_ascii=False)
     ev.result_summary = payload.result_summary
     ev.issues = payload.issues
     ev.status = payload.status
     ev.lat = payload.lat
     ev.lng = payload.lng
-    audit(db, user, "update", "activity_evaluations", eval_id, f"Eval {eval_id} ({ev.progress_pct}%)")
+    audit(db, user, "update", "activity_evaluations", eval_id, f"Eval {eval_id} [{ev.eval_phase}] ({ev.progress_pct}%)")
     db.commit()
     return {"ok": True}
 

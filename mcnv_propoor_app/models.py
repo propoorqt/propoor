@@ -414,9 +414,11 @@ class ActivityEvaluation(Base):
     id = Column(Integer, primary_key=True, index=True)
     activity_id = Column(Integer, ForeignKey("project_activities.id"), nullable=False, index=True)
     target_group_code = Column(String(10), default="ALL", index=True)
+    eval_phase = Column(String(40), default="Theo hoạt động kế hoạch")  # Đầu kỳ (Baseline), Giữa kỳ (Midline), Cuối kỳ (Endline), Theo hoạt động kế hoạch
     eval_date = Column(String(20), default="")
     evaluator_name = Column(String(120), default="")
     progress_pct = Column(Integer, default=0)
+    indicator_values_json = Column(Text, default="")  # JSON list of recorded indicator values
     result_summary = Column(Text, default="")
     issues = Column(Text, default="")
     status = Column(String(30), default="Đang triển khai")
