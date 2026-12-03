@@ -2164,6 +2164,7 @@ function enhanceSingleTable(tbl) {
     <input type="search" class="excel-search" placeholder="${vi ? "🔍 Lọc nhanh dữ liệu trong bảng..." : "🔍 Quick filter table..."}">
     <div class="excel-meta">
       <span class="excel-count"></span>
+      <button type="button" class="btn ghost sm excel-mob-toggle" title="${vi ? "Đổi chế độ Thẻ / Bảng" : "Switch Card / Table view"}">${vi ? "📊 Bảng" : "📊 Table"}</button>
       <button type="button" class="btn ghost sm excel-clear" style="display:none">${vi ? "↺ Xóa lọc" : "↺ Clear"}</button>
     </div>
   `;
@@ -2171,6 +2172,19 @@ function enhanceSingleTable(tbl) {
   const inp = bar.querySelector(".excel-search");
   const cntEl = bar.querySelector(".excel-count");
   const clrBtn = bar.querySelector(".excel-clear");
+  const mobBtn = bar.querySelector(".excel-mob-toggle");
+  if (window.innerWidth <= 768) tbl.classList.add("pp-mob-cards");
+  if (mobBtn) {
+    const syncMobLbl = () => {
+      const isCard = tbl.classList.contains("pp-mob-cards");
+      mobBtn.textContent = isCard ? (vi ? "📊 Bảng" : "📊 Table") : (vi ? "📱 Thẻ" : "📱 Cards");
+    };
+    syncMobLbl();
+    mobBtn.addEventListener("click", () => {
+      tbl.classList.toggle("pp-mob-cards");
+      syncMobLbl();
+    });
+  }
 
   const applyFilter = () => {
     const q = fold(inp.value.trim());
@@ -2188,8 +2202,11 @@ function enhanceSingleTable(tbl) {
   clrBtn.addEventListener("click", () => { inp.value = ""; applyFilter(); });
   const autoAlignCols = () => {
     const numRe = /^-?[\d.,]+(\s*(%|₫|VNĐ|VND|USD|\$|L|ha|m²))?$/i;
+    const hdrs = [...thead.querySelectorAll("th")].map(x => (x.textContent || "").trim());
     [...tbody.querySelectorAll("tr")].forEach(r => {
-      [...r.cells].forEach(td => {
+      [...r.cells].forEach((td, idx) => {
+        if (hdrs[idx] && !td.dataset.lbl) td.dataset.lbl = hdrs[idx];
+        if (td.querySelector("button, .btn, a.btn")) td.classList.add("pp-mob-act");
         if (td.classList.contains("num") || td.classList.contains("ctr")) return;
         const txt = (td.innerText || td.textContent || "").trim();
         if (txt && numRe.test(txt)) td.classList.add("num");
