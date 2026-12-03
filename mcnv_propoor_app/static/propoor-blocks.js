@@ -170,7 +170,7 @@ function renderSidebar() {
   const blkLabel = blk ? (vi ? blk.name_vi : blk.name_en) : t("blk_all");
   const canV = id => (typeof canView === "function" ? canView(id) : true);
   const item = (id, icoKey, label) => canV(id)
-    ? `<button class="pp-sb-item${S.view === id ? " active" : ""}" onclick="go('${id}')">${SB_ICONS[icoKey] || ""}<span>${esc(label)}</span></button>`
+    ? `<button class="pp-sb-item${S.view === id ? " active" : ""}" onclick="go('${id}')"><span class="pp-sb-ico pp-ico-${id}">${SB_ICONS[icoKey] || ""}</span><span>${esc(label)}</span></button>`
     : "";
 
   sb.innerHTML = `
@@ -1210,18 +1210,20 @@ async function deleteCoord(id) {
 // ------------------------------------------------------------------------------
 // VILLAGE LEADERS (TRƯỞNG THÔN) + PHOTO UPLOAD
 // ------------------------------------------------------------------------------
-async function renderPropoorLeaders() {
+function setLeaderViewMode(mode) {
+  PP.leaderViewMode = mode === "list" ? "list" : "grid";
+  try { localStorage.setItem("pp_leader_view", PP.leaderViewMode); } catch (_) {}
+  drawPropoorLeaders();
+}
+
+function drawPropoorLeaders() {
   const host = $("v-propoor_leaders");
   if (!host) return;
-  host.innerHTML = `<div class="empty">${esc(t("common_loading"))}</div>`;
-  const res = await api("/api/propoor/village-leaders");
-  PP.leaders = res.leaders || [];
   const vi = ppIsVi();
+  const mode = PP.leaderViewMode || localStorage.getItem("pp_leader_view") || "grid";
+  PP.leaderViewMode = mode;
 
-  host.innerHTML = `
-    <div class="page-head">
-      <h2>🏡 ${vi ? "Danh sách Trưởng thôn (15 Thôn sau sáp nhập)" : "Village Leaders Directory (15 Merged Villages)"}</h2>
-    </div>
+  const gridHtml = `
     <div class="pp-leaders-grid">
       ${PP.leaders.map(v => `
         <div class="card pp-leader-card">
@@ -1254,8 +1256,81 @@ async function renderPropoorLeaders() {
           </div>
         </div>
       `).join("")}
+    </div>`;
+
+  const listHtml = `
+    <div class="card">
+      <table>
+        <thead>
+          <tr>
+            <th>${vi ? "Mã" : "Code"}</th>
+            <th>${vi ? "Thôn bản" : "Village"}</th>
+            <th>${vi ? "Xã" : "Commune"}</th>
+            <th>${vi ? "Trưởng thôn" : "Leader"}</th>
+            <th>${vi ? "Điện thoại" : "Phone"}</th>
+            <th>${vi ? "Thôn cũ gộp" : "Merged"}</th>
+            <th>${vi ? "Địa chỉ" : "Address"}</th>
+            <th class="num">${vi ? "Tổng hộ" : "HH"}</th>
+            <th class="num">${vi ? "Hộ nghèo" : "Poor"}</th>
+            <th>${vi ? "Thao tác" : "Actions"}</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${PP.leaders.map(v => `
+            <tr>
+              <td><span class="badge">${esc(v.code)}</span></td>
+              <td>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  ${v.leader_photo_url
+                    ? `<img src="${esc(v.leader_photo_url)}" alt="" style="width:26px;height:26px;border-radius:50%;object-fit:cover;flex-shrink:0;">`
+                    : `<span style="width:26px;height:26px;border-radius:50%;background:#E2E8F0;display:inline-flex;align-items:center;justify-content:center;font-size:13px;flex-shrink:0;">👤</span>`}
+                  <b>${esc(v.name_vi)}</b>
+                </div>
+              </td>
+              <td>${esc(v.commune_name)}</td>
+              <td style="font-weight:700;color:#1B5E20;">${esc(v.leader_name || (vi ? "Chưa cập nhật" : "Not set"))}</td>
+              <td>${esc(v.leader_phone || "—")}</td>
+              <td>${esc(v.old_villages)}</td>
+              <td>${esc(v.leader_address)}</td>
+              <td class="num">${ppFmt(v.total_households)}</td>
+              <td class="num">${ppFmt(v.poor_households)}</td>
+              <td>
+                <div style="display:flex;gap:4px;">
+                  ${can("view") ? `<button class="btn ghost sm" onclick="openVillageHouseholds('${esc(v.commune_code)}')">${vi ? "Đối tượng" : "Entities"}</button>` : ""}
+                  <button class="btn ghost sm" onclick="openVillageOnMap('${esc(v.commune_code)}')">${vi ? "Bản đồ" : "Map"}</button>
+                  ${can("edit") ? `<button class="btn ghost sm" onclick="openLeaderForm(${v.id})">${vi ? "Sửa" : "Edit"}</button>
+                    <label class="btn ghost sm" style="cursor:pointer;">
+                      ${vi ? "Ảnh" : "Photo"}
+                      <input type="file" accept="image/*" style="display:none" onchange="uploadLeaderPhoto(${v.id}, this)">
+                    </label>` : ""}
+                </div>
+              </td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table>
+    </div>`;
+
+  host.innerHTML = `
+    <div class="page-head" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <h2>🏡 ${vi ? "Danh sách Trưởng thôn (15 Thôn sau sáp nhập)" : "Village Leaders Directory (15 Merged Villages)"}</h2>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button type="button" class="btn sm ${mode === "grid" ? "" : "ghost"}" onclick="setLeaderViewMode('grid')">⊞ ${vi ? "Lưới (Grid)" : "Grid"}</button>
+        <button type="button" class="btn sm ${mode === "list" ? "" : "ghost"}" onclick="setLeaderViewMode('list')">☰ ${vi ? "Danh sách (List)" : "List"}</button>
+      </div>
     </div>
+    ${mode === "list" ? listHtml : gridHtml}
   `;
+  if (typeof enhanceExcelTables === "function") enhanceExcelTables();
+}
+
+async function renderPropoorLeaders() {
+  const host = $("v-propoor_leaders");
+  if (!host) return;
+  host.innerHTML = `<div class="empty">${esc(t("common_loading"))}</div>`;
+  const res = await api("/api/propoor/village-leaders");
+  PP.leaders = res.leaders || [];
+  drawPropoorLeaders();
 }
 
 function openLeaderForm(vid) {

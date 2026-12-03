@@ -2071,31 +2071,43 @@ async function boot() {
 // ---------------------------------------------------------------- Modern Excel quick filter + sort for all tables
 function parseExcelSortVal(text) {
   const s = String(text || "").trim();
-  const numStr = s.replace(/[₫,\s%]/g, "").replace(/\./g, (m, off, full) => (/^\d{1,3}(\.\d{3})+$/.test(full.replace(/[₫\s%]/g, "")) ? "" : "."));
-  if (/^-?\d+(\.\d+)?$/.test(numStr)) return { num: parseFloat(numStr), isNum: true };
+  const raw = s.replace(/[₫%\s]|VNĐ|VND|USD|\$/gi, "").trim();
+  let norm = "";
+  if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(raw)) norm = raw.replace(/\./g, "").replace(",", ".");
+  else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(raw)) norm = raw.replace(/,/g, "");
+  else if (/^-?\d+,\d+$/.test(raw)) norm = raw.replace(",", ".");
+  else if (/^-?\d+(\.\d+)?$/.test(raw)) norm = raw;
+  if (norm !== "") return { num: parseFloat(norm), isNum: true };
   return { str: s.toLowerCase(), isNum: false };
 }
 
 function enhanceSingleTable(tbl) {
-  if (!tbl || tbl.dataset.excelReady === "1") return;
+  if (!tbl) return;
   if (tbl.closest("#u-perm-matrix") || tbl.closest("#de-ind-box") || tbl.classList.contains("ftable")) return;
   const thead = tbl.tHead;
   const tbody = tbl.tBodies && tbl.tBodies[0];
   if (!thead || !tbody) return;
   const ths = [...thead.querySelectorAll("th")];
   if (!ths.length) return;
-  tbl.dataset.excelReady = "1";
 
-  // 1. Click-to-sort on every th
-  ths.forEach((th, colIdx) => {
+  // 1. Click-to-sort on every th (re-check whenever new/translated headers appear)
+  ths.forEach((th) => {
+    if (th.dataset.excelSortBound) return;
     const lbl = (th.textContent || "").trim();
-    if (!lbl || lbl === "Thao tác" || lbl === "Actions") return;
+    if (!lbl) return; // Wait until i18n or dynamic content populates the header
+    if (lbl === "Thao tác" || lbl === "Actions" || th.dataset.i18n === "th_actions") {
+      th.dataset.excelSortBound = "skip";
+      return;
+    }
+    th.dataset.excelSortBound = "1";
     th.classList.add("excel-sort");
-    th.title = "Bấm để sắp xếp tăng / giảm";
+    th.title = getLang() === "vi" ? "Bấm để sắp xếp tăng / giảm" : "Click to sort ascending / descending";
     th.addEventListener("click", () => {
+      const colIdx = th.cellIndex;
+      if (colIdx < 0) return;
       const curDir = th.dataset.dir || "";
       const nextDir = curDir === "asc" ? "desc" : "asc";
-      ths.forEach(x => { if (x !== th) delete x.dataset.dir; });
+      [...thead.querySelectorAll("th")].forEach(x => { if (x !== th) delete x.dataset.dir; });
       th.dataset.dir = nextDir;
       const rows = [...tbody.querySelectorAll("tr")];
       rows.sort((a, b) => {
@@ -2111,6 +2123,9 @@ function enhanceSingleTable(tbl) {
       rows.forEach(r => tbody.appendChild(r));
     });
   });
+
+  if (tbl.dataset.excelBarReady === "1") return;
+  tbl.dataset.excelBarReady = "1";
 
   // 2. Ensure table is wrapped in .tbl-wrap (for frozen sticky headers) and add quick filter bar
   let wrap = tbl.closest(".tbl-wrap");
