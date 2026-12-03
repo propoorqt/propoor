@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Sessions, roles, commune scoping, password policy and the audit trail, shared by every router."""
+import json
 import os
 import time
 from typing import Optional
@@ -43,8 +44,46 @@ def revoke_sessions(user_id: int, keep: Optional[str] = None):
             RESTRICTED_TOKENS.discard(tok)
 
 
+def user_custom_perms(user: User) -> Optional[dict]:
+    raw = (getattr(user, "custom_permissions_json", None) or "").strip()
+    if not raw:
+        return None
+    try:
+        data = json.loads(raw)
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def allowed_blocks_of(user: User) -> Optional[set]:
+    raw = (getattr(user, "allowed_blocks", None) or "ALL").strip()
+    if not raw or raw.upper() == "ALL":
+        return None
+    blocks = {b.strip().upper() for b in raw.split(",") if b.strip()}
+    return blocks or None
+
+
 def perms_of(user: User) -> set:
-    return {p.strip() for p in (user.role.permissions or "").split(",") if p.strip()}
+    base = {p.strip() for p in (user.role.permissions or "").split(",") if p.strip()}
+    cp = user_custom_perms(user)
+    if not cp:
+        return base
+    out = set()
+    actions_map = cp.get("actions") or {}
+    views_list = cp.get("views") or []
+    for scope_key, acts in actions_map.items():
+        if isinstance(acts, list):
+            for a in acts:
+                out.add(str(a).strip())
+    if "users" in views_list and any(a in (actions_map.get("users") or []) for a in ("view", "create", "edit", "delete")):
+        out.add("manage_users")
+    if "audit" in views_list and "view" in (actions_map.get("audit") or []):
+        out.add("view_audit")
+    if "safety" in views_list and any(a in (actions_map.get("safety") or []) for a in ("view", "export")):
+        out.add("backup")
+    if "view_summary" in base and "view" not in out:
+        out.add("view_summary")
+    return out
 
 
 def require(user: User, *needed: str):
@@ -60,6 +99,9 @@ def check_scope(user: User, hh: Household):
     sc = scope_commune(user)
     if sc and hh.village.commune.code != sc:
         raise HTTPException(status_code=403, detail="Household is outside your assigned commune")
+    blks = allowed_blocks_of(user)
+    if blks and getattr(hh, "target_group_code", None) and hh.target_group_code not in blks:
+        raise HTTPException(status_code=403, detail="Household is outside your assigned thematic groups")
 
 
 def get_current_user(
@@ -99,6 +141,8 @@ def user_payload(user: User, token: str = "") -> dict:
         "role_name_vi": user.role.name_vi,
         "role_name_en": user.role.name_en,
         "assigned_commune": user.assigned_commune,
+        "allowed_blocks": getattr(user, "allowed_blocks", None) or "ALL",
+        "custom_permissions": user_custom_perms(user),
         "permissions": sorted(perms_of(user)),
         "must_change_password": token in RESTRICTED_TOKENS,
     }

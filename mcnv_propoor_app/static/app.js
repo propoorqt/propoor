@@ -5,7 +5,28 @@
 let token = localStorage.getItem("mcnv_token") || "";
 let me = JSON.parse(localStorage.getItem("mcnv_user") || "{}");
 let PERMS = new Set(me.permissions || []);
-const can = (...p) => p.some(x => PERMS.has(x));
+const can = (...p) => {
+  const cp = me && me.custom_permissions;
+  const actionsMap = cp && cp.actions;
+  if (!actionsMap) return p.some(x => PERMS.has(x));
+  const globalOnly = new Set(["manage_users", "backup", "view_audit", "view_summary"]);
+  const curView = (typeof S !== "undefined" && S.view) ? S.view : "";
+  const curBlk = (typeof PP !== "undefined" && PP.activeBlock && PP.activeBlock !== "ALL") ? PP.activeBlock : "";
+  return p.some(x => {
+    if (!PERMS.has(x)) return false;
+    if (globalOnly.has(x)) return true;
+    if (curView && Array.isArray(actionsMap[curView]) && !actionsMap[curView].includes(x)) return false;
+    if (curBlk && Array.isArray(actionsMap[curBlk]) && !actionsMap[curBlk].includes(x)) return false;
+    return true;
+  });
+};
+const canView = (viewId) => {
+  const cp = me && me.custom_permissions;
+  if (cp && Array.isArray(cp.views) && cp.views.length > 0) {
+    return cp.views.includes(viewId);
+  }
+  return true;
+};
 
 const S = { meta: null, modelGroups: [], layerVisible: {}, hh: [], hhById: {}, gis: [], dash: null, view: null, profileId: null, profileDetail: null, editId: null, roles: [], users: [], editUserId: null, loadedAt: 0, dueTouched: false };
 const STALE_MS = 2 * 60 * 1000;  // lists older than this are refreshed in the background on navigation
@@ -135,7 +156,7 @@ const NAV = [
     ]
   }
 ];
-const allowedViews = () => NAV.flatMap(g => g.items).filter(i => !i.soon && can(...i.need)).map(i => i.id);
+const allowedViews = () => NAV.flatMap(g => g.items).filter(i => !i.soon && can(...i.need) && canView(i.id)).map(i => i.id);
 
 // ---------------------------------------------------------------- ribbon nav + dropdowns
 let openDropdownKey = null;
@@ -157,7 +178,7 @@ document.addEventListener("click", e => {
 function renderNav() {
   closeRibbonDropdown();
   $("ribbon").innerHTML = NAV.filter(g => g.g !== "nav_g_admin").map(g => {
-    const items = g.items.filter(i => can(...i.need));
+    const items = g.items.filter(i => can(...i.need) && canView(i.id));
     if (!items.length) return "";
     const active = items.some(i => i.id === S.view);
     if (items.length === 1) {
@@ -178,7 +199,7 @@ function renderNav() {
 
 function renderSettingsMenu() {
   const item = (ico, key, onclick, active) => `<button class="ribbon-dropdown-item${active ? " active" : ""}" onclick="${onclick}"><span class="ico">${ico}</span>${esc(t(key))}</button>`;
-  const admin = NAV.find(g => g.g === "nav_g_admin").items.filter(i => can(...i.need));
+  const admin = NAV.find(g => g.g === "nav_g_admin").items.filter(i => can(...i.need) && canView(i.id));
   $("rd-settings").innerHTML = item("🔑", "acc_change_pw", "openPasswordForm()") +
     admin.map(i => item(i.ico, i.k, `go('${i.id}')`, S.view === i.id)).join("") +
     (can("backup") ? item("💾", "acc_backup", "downloadBackup()") : "");
@@ -186,7 +207,7 @@ function renderSettingsMenu() {
 
 function renderMobileNav() {
   $("mobile-nav").innerHTML = NAV.map(g => {
-    const items = g.items.filter(i => can(...i.need));
+    const items = g.items.filter(i => can(...i.need) && canView(i.id));
     if (!items.length) return "";
     return `<div class="nav-group">${esc(t(g.g))}</div>` + items.map(i => i.soon
       ? `<button class="nav-item soon" disabled><span class="ico">${i.ico}</span>${esc(t(i.k))}<span class="soon-tag">${esc(t("nav_soon"))}</span></button>`
@@ -1592,11 +1613,135 @@ async function renderUsers() {
   S.roles = roles;
   S.users = users;
   fillSelect("u-role", roles.map(r => ({ v: r.code, l: nm(r, "name") })));
-  $("users-body").innerHTML = users.map(u => `<tr><td><b>${esc(u.username)}</b></td><td>${esc(u.full_name)}</td><td>${esc(nm(u, "role_name"))}</td>
-    <td>${esc(u.assigned_commune === "ALL" ? t("usr_scope_all") : u.assigned_commune)}</td><td>${yesNo(u.is_active)}</td>
-    <td><button class="btn ghost sm" onclick="openUserForm(${u.id})">${esc(t("btn_edit"))}</button></td></tr>`).join("");
+  $("users-body").innerHTML = users.map(u => {
+    const blkText = !u.allowed_blocks || u.allowed_blocks === "ALL" ? "Tất cả (04 CĐ)" : u.allowed_blocks;
+    const customBadge = u.custom_permissions ? `<span class="badge b-ok" style="margin-left:4px">Chi tiết (${(u.custom_permissions.views || []).length} view)</span>` : "";
+    return `<tr><td><b>${esc(u.username)}</b></td><td>${esc(u.full_name)}</td><td>${esc(nm(u, "role_name"))}${customBadge}</td>
+    <td>${esc(u.assigned_commune === "ALL" ? t("usr_scope_all") : u.assigned_commune)}<div class="muted" style="font-size:11px">CĐ: ${esc(blkText)}</div></td><td>${yesNo(u.is_active)}</td>
+    <td><button class="btn ghost sm" onclick="openUserForm(${u.id})">${esc(t("btn_edit"))}</button></td></tr>`;
+  }).join("");
   $("roles-body").innerHTML = roles.map(r => `<tr><td><b>${esc(nm(r, "name"))}</b><br><span class="muted">${esc(r.code)}</span></td>
     <td>${r.permissions.map(p => `<span class="perm-chip">${esc(p)}</span>`).join("")}</td><td>${esc(nm(r, "description"))}</td></tr>`).join("");
+}
+
+const PERM_BLOCKS = [
+  { code: "THT", label: "THT — Tổ hợp tác" },
+  { code: "HO", label: "HO — Hộ cá thể" },
+  { code: "NT", label: "NT — SXKD Nông Trại" },
+  { code: "MN", label: "MN — Trường Mầm non" },
+];
+const PERM_VIEWS = [
+  { id: "portal", label: "Trang chủ (Cổng 04 Chuyên đề)" },
+  { id: "dashboard", label: "Bảng điều khiển KPI" },
+  { id: "households", label: "Hồ sơ Hộ / Đối tượng" },
+  { id: "map", label: "Bản đồ WebGIS" },
+  { id: "forms", label: "Phiếu kế hoạch / Form" },
+  { id: "me", label: "Giám sát & Đánh giá (M&E)" },
+  { id: "quality", label: "Kiểm tra dữ liệu" },
+  { id: "propoor_indicators", label: "Chỉ số & Báo cáo tổng hợp" },
+  { id: "propoor_plan", label: "Kế hoạch & Đánh giá Hoạt động" },
+  { id: "propoor_budget", label: "Bảng Ngân sách" },
+  { id: "propoor_coord", label: "Tổ Điều phối & Phân quyền" },
+  { id: "propoor_leaders", label: "Danh sách Trưởng thôn" },
+  { id: "reports", label: "Báo cáo & Xuất dữ liệu" },
+  { id: "users", label: "Quản lý người dùng & Phân quyền" },
+  { id: "audit", label: "Nhật ký hệ thống" },
+  { id: "safety", label: "Sao lưu & An toàn dữ liệu" },
+];
+const PERM_ACTIONS = [
+  { code: "view", label: "Xem" },
+  { code: "create", label: "Thêm" },
+  { code: "edit", label: "Sửa" },
+  { code: "delete", label: "Xóa" },
+  { code: "print", label: "In ấn" },
+  { code: "export", label: "Xuất file" },
+];
+
+function renderUserPermMatrix(u) {
+  const host = $("u-perm-matrix");
+  if (!host) return;
+  const blkRaw = (u && u.allowed_blocks) ? u.allowed_blocks : "ALL";
+  const allBlk = blkRaw.toUpperCase() === "ALL";
+  const selBlks = new Set(allBlk ? PERM_BLOCKS.map(b => b.code) : blkRaw.split(",").map(s => s.trim().toUpperCase()).filter(Boolean));
+  const cp = (u && u.custom_permissions) || null;
+  const useCustom = !!cp;
+  const selViews = new Set((cp && cp.views) || PERM_VIEWS.map(v => v.id));
+  const actionsMap = (cp && cp.actions) || {};
+
+  const rowHtml = (scopeId, label, isView) => {
+    const acts = new Set(actionsMap[scopeId] || (isView ? ["view"] : ["view"]));
+    return `<tr>
+      <td style="font-weight:600;white-space:nowrap">${esc(label)}</td>
+      <td style="text-align:center">${isView ? `<input type="checkbox" class="pm-view-cb" data-view="${esc(scopeId)}" ${selViews.has(scopeId) ? "checked" : ""}>` : `<span class="muted">CĐ</span>`}</td>
+      ${PERM_ACTIONS.map(a => `<td style="text-align:center"><input type="checkbox" class="pm-act-cb" data-scope="${esc(scopeId)}" data-act="${a.code}" ${acts.has(a.code) ? "checked" : ""}></td>`).join("")}
+    </tr>`;
+  };
+
+  host.innerHTML = `
+    <div style="border:1px solid #d1d5db;border-radius:10px;padding:12px;background:#f8fafc;margin-top:6px">
+      <div style="font-weight:700;color:#1B5E20;margin-bottom:8px">1. Phạm vi 04 Chuyên đề được truy cập</div>
+      <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:12px">
+        <label style="font-weight:600"><input type="checkbox" id="pm-blk-all" ${allBlk ? "checked" : ""} onchange="toggleAllPermBlocks(this.checked)"> Tất cả (04 chuyên đề)</label>
+        ${PERM_BLOCKS.map(b => `<label><input type="checkbox" class="pm-blk-cb" value="${b.code}" ${selBlks.has(b.code) ? "checked" : ""} onchange="syncAllPermBlockToggle()"> ${esc(b.label)}</label>`).join("")}
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;border-top:1px solid #e5e7eb;padding-top:10px">
+        <label style="font-weight:700;color:#1B5E20"><input type="checkbox" id="pm-use-custom" ${useCustom ? "checked" : ""} onchange="$('pm-matrix-wrap').style.display=this.checked?'block':'none'"> 2. Phân quyền chi tiết theo từng Giao diện & Chuyên đề</label>
+        <div style="display:flex;gap:6px">
+          <button type="button" class="btn ghost sm" onclick="setAllPermMatrix(true)">Chọn tất cả</button>
+          <button type="button" class="btn ghost sm" onclick="setAllPermMatrix(false)">Bỏ chọn tất cả</button>
+        </div>
+      </div>
+      <div id="pm-matrix-wrap" style="display:${useCustom ? "block" : "none"};max-height:280px;overflow:auto;border:1px solid #e5e7eb;border-radius:8px;background:#fff">
+        <table style="width:100%;font-size:12px;border-collapse:collapse">
+          <thead style="position:sticky;top:0;background:#1B5E20;color:#fff">
+            <tr>
+              <th style="text-align:left;padding:6px 8px">Giao diện / Chuyên đề</th>
+              <th style="padding:6px">Vào View</th>
+              ${PERM_ACTIONS.map(a => `<th style="padding:6px">${esc(a.label)}</th>`).join("")}
+            </tr>
+          </thead>
+          <tbody>
+            ${PERM_VIEWS.map(v => rowHtml(v.id, v.label, true)).join("")}
+            <tr style="background:#eef6ee"><td colspan="8" style="padding:5px 8px;font-weight:700;color:#1B5E20">Quyền thao tác riêng theo từng Chuyên đề (04 Chuyên đề)</td></tr>
+            ${PERM_BLOCKS.map(b => rowHtml(b.code, b.label, false)).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function toggleAllPermBlocks(checked) {
+  document.querySelectorAll(".pm-blk-cb").forEach(cb => cb.checked = checked);
+}
+function syncAllPermBlockToggle() {
+  const cbs = [...document.querySelectorAll(".pm-blk-cb")];
+  const allCb = $("pm-blk-all");
+  if (allCb) allCb.checked = cbs.length > 0 && cbs.every(c => c.checked);
+}
+function setAllPermMatrix(checked) {
+  const uc = $("pm-use-custom");
+  if (uc && !uc.checked) { uc.checked = true; $("pm-matrix-wrap").style.display = "block"; }
+  document.querySelectorAll(".pm-view-cb, .pm-act-cb").forEach(cb => cb.checked = checked);
+}
+
+function collectUserPermPayload() {
+  const allBlk = chk("pm-blk-all");
+  const blkVals = [...document.querySelectorAll(".pm-blk-cb:checked")].map(c => c.value);
+  const allowed_blocks = (allBlk || blkVals.length === PERM_BLOCKS.length || blkVals.length === 0) ? "ALL" : blkVals.join(",");
+  let custom_permissions_json = "";
+  if (chk("pm-use-custom")) {
+    const views = [...document.querySelectorAll(".pm-view-cb:checked")].map(c => c.dataset.view);
+    const actions = {};
+    document.querySelectorAll(".pm-act-cb").forEach(cb => {
+      const sc = cb.dataset.scope;
+      if (!actions[sc]) actions[sc] = [];
+      if (cb.checked) actions[sc].push(cb.dataset.act);
+    });
+    custom_permissions_json = JSON.stringify({ views, actions });
+  }
+  return { allowed_blocks, custom_permissions_json };
 }
 
 function openUserForm(id) {
@@ -1614,6 +1759,7 @@ function openUserForm(id) {
     $("u-email").value = u.email || ""; $("u-phone").value = u.phone || "";
     $("u-role").value = u.role_code; $("u-scope").value = u.assigned_commune; $("u-active").checked = u.is_active;
   }
+  renderUserPermMatrix(u);
   $("modal-user").classList.add("on");
 }
 
@@ -1621,9 +1767,12 @@ async function submitUser(e) {
   e.preventDefault();
   await once(e.target, async () => {
     const id = S.editUserId;
+    const permData = collectUserPermPayload();
     const body = {
       full_name: val("u-fullname").trim(), email: val("u-email").trim(), phone: val("u-phone").trim(),
-      role_code: val("u-role"), assigned_commune: val("u-scope")
+      role_code: val("u-role"), assigned_commune: val("u-scope"),
+      allowed_blocks: permData.allowed_blocks,
+      custom_permissions_json: permData.custom_permissions_json,
     };
     if (id) {
       body.is_active = chk("u-active");

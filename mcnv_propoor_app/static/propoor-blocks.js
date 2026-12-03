@@ -133,8 +133,10 @@ function renderSidebar() {
   const vi = ppIsVi();
   const blk = PP.blocks.find(b => b.code === PP.activeBlock);
   const blkLabel = blk ? (vi ? blk.name_vi : blk.name_en) : t("blk_all");
-  const item = (id, icoKey, label) =>
-    `<button class="pp-sb-item${S.view === id ? " active" : ""}" onclick="go('${id}')">${SB_ICONS[icoKey] || ""}<span>${esc(label)}</span></button>`;
+  const canV = id => (typeof canView === "function" ? canView(id) : true);
+  const item = (id, icoKey, label) => canV(id)
+    ? `<button class="pp-sb-item${S.view === id ? " active" : ""}" onclick="go('${id}')">${SB_ICONS[icoKey] || ""}<span>${esc(label)}</span></button>`
+    : "";
 
   sb.innerHTML = `
     <div class="pp-sb-head">
@@ -171,6 +173,7 @@ function renderBlockTabs() {
   const el = $("pp-block-tabs");
   if (!el) return;
   const vi = ppIsVi();
+  const canV = id => (typeof canView === "function" ? canView(id) : true);
   const tabs = [
     ["dashboard", vi ? "Tổng quan KPI" : "KPI Dashboard"],
     ...(can("view") ? [["households", vi ? "Đối tượng" : "Members"]] : []),
@@ -179,7 +182,7 @@ function renderBlockTabs() {
     ["propoor_plan", vi ? "Kế hoạch" : "Workplan"],
     ["propoor_budget", vi ? "Ngân sách" : "Budget"],
     ["propoor_leaders", vi ? "Trưởng thôn" : "Leaders"],
-  ];
+  ].filter(([id]) => canV(id));
   el.innerHTML = tabs.map(([id, lbl]) =>
     `<button class="pp-tab-btn${S.view === id ? " active" : ""}" onclick="go('${id}')">${esc(lbl)}</button>`
   ).join("");

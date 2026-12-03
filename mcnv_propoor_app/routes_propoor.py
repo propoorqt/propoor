@@ -15,7 +15,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from auth import audit, get_current_user, perms_of, require
+from auth import allowed_blocks_of, audit, get_current_user, perms_of, require
 from database import get_db
 from models import (
     ActivityEvaluation, BudgetItem, Commune, CoordinationMember, GisFeature, Household,
@@ -49,7 +49,10 @@ def list_blocks(db: Session = Depends(get_db), user=Depends(get_current_user)):
         budget_by_hh[m.household_id] = budget_by_hh.get(m.household_id, 0) + (m.support_amount_vnd or 0)
 
     out = []
+    blks = allowed_blocks_of(user)
     for g in groups:
+        if blks and g.code not in blks:
+            continue
         ghh = [h for h in households if (h.target_group_code or "HO") == g.code]
         total_vnd = sum(budget_by_hh.get(h.id, 0) for h in ghh)
         out.append({
@@ -382,7 +385,7 @@ def update_periodic(rec_id: int, payload: PeriodicIn, db: Session = Depends(get_
 
 @router.delete("/periodic-records/{rec_id}")
 def delete_periodic(rec_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
-    require(user, "delete", "edit")
+    require(user, "delete")
     rec = db.query(MePeriodicRecord).filter(MePeriodicRecord.id == rec_id).first()
     if not rec:
         raise HTTPException(404, "Record not found")
@@ -566,7 +569,7 @@ def update_activity(act_id: int, payload: ActivityIn, db: Session = Depends(get_
 
 @router.delete("/activities/{act_id}")
 def delete_activity(act_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
-    require(user, "delete", "edit")
+    require(user, "delete")
     act = db.query(ProjectActivity).filter(ProjectActivity.id == act_id).first()
     if not act:
         raise HTTPException(404, "Activity not found")
@@ -635,7 +638,7 @@ def update_budget(item_id: int, payload: BudgetIn, db: Session = Depends(get_db)
 
 @router.delete("/budget/{item_id}")
 def delete_budget(item_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
-    require(user, "delete", "edit")
+    require(user, "delete")
     item = db.query(BudgetItem).filter(BudgetItem.id == item_id).first()
     if not item:
         raise HTTPException(404, "Not found")
@@ -799,6 +802,9 @@ def list_activity_evaluations(
     user=Depends(get_current_user),
 ):
     q = db.query(ActivityEvaluation)
+    blks = allowed_blocks_of(user)
+    if blks:
+        q = q.filter(ActivityEvaluation.target_group_code.in_(list(blks) + ["ALL"]))
     if target_group_code and target_group_code != "ALL":
         q = q.filter(ActivityEvaluation.target_group_code == target_group_code)
     if activity_id:
@@ -878,7 +884,7 @@ def update_activity_evaluation(eval_id: int, payload: ActivityEvaluationIn, db: 
 
 @router.delete("/activity-evaluations/{eval_id}")
 def delete_activity_evaluation(eval_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
-    require(user, "delete", "edit")
+    require(user, "delete")
     ev = db.query(ActivityEvaluation).filter(ActivityEvaluation.id == eval_id).first()
     if not ev:
         raise HTTPException(404, "Evaluation not found")

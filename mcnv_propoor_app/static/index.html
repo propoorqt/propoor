@@ -2809,7 +2809,7 @@
 
   <!-- Add user -->
   <div class="modal-backdrop" id="modal-user">
-    <div class="modal-box" style="max-width:520px">
+    <div class="modal-box" style="max-width:860px;max-height:92vh;overflow-y:auto">
       <div class="modal-head">
         <h3 id="user-form-title"></h3><button class="x-btn" onclick="closeModal('modal-user')">✕</button>
       </div>
@@ -2827,6 +2827,7 @@
           <div><label class="fl" data-i18n="usr_scope"></label><select id="u-scope"></select></div>
           <div class="full" id="u-active-wrap"><label><input type="checkbox" id="u-active" checked> <span
                 data-i18n="usr_active"></span></label></div>
+          <div class="full" id="u-perm-matrix"></div>
         </div>
         <div class="form-actions">
           <button type="button" class="btn ghost" onclick="closeModal('modal-user')" data-i18n="common_cancel"></button>
@@ -2838,8 +2839,8 @@
 
   <div class="toast-wrap" id="toasts"></div>
   <link rel="stylesheet" href="/static/ai/ai-copilot.css" />
-  <script src="/static/app.js?v=20261203-18"></script>
-  <script src="/static/propoor-blocks.js?v=20261203-18"></script>
+  <script src="/static/app.js?v=20261203-19"></script>
+  <script src="/static/propoor-blocks.js?v=20261203-19"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>

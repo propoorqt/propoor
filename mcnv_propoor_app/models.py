@@ -34,6 +34,8 @@ class User(Base):
     phone = Column(String(30), default="")
     role_id = Column(Integer, ForeignKey("roles.id"), nullable=False)
     assigned_commune = Column(String(20), default="ALL")  # ALL, HP, HL
+    allowed_blocks = Column(Text, default="ALL")  # ALL or comma-separated: THT,HO,NT,MN
+    custom_permissions_json = Column(Text, default="")  # JSON per-user views & per-view/block actions
     is_active = Column(Boolean, default=True)
     must_change_password = Column(Boolean, default=False, server_default="0")  # set by an administrator
     created_at = Column(DateTime, default=datetime.utcnow)

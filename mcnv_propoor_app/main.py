@@ -24,9 +24,9 @@ from sqlalchemy.orm import Session, selectinload
 
 import safety
 from auth import (
-    ACTIVE_TOKENS, DEFAULT_PASSWORD, MIN_PASSWORD, RESTRICTED_TOKENS, TOKEN_TTL_SECONDS, audit, check_scope,
-    get_current_user, password_problem, perms_of, require, revoke_sessions, scope_commune, strict_passwords,
-    token_from, user_payload,
+    ACTIVE_TOKENS, DEFAULT_PASSWORD, MIN_PASSWORD, RESTRICTED_TOKENS, TOKEN_TTL_SECONDS,
+    allowed_blocks_of, audit, check_scope, get_current_user, password_problem, perms_of, require,
+    revoke_sessions, scope_commune, strict_passwords, token_from, user_custom_perms, user_payload,
 )
 from database import engine, Base, get_db, SessionLocal, ensure_schema, pending_changes
 from integrity import apply_snapshot, claim, conflict, operation_id, remember, replayed, snapshot
@@ -282,6 +282,8 @@ class UserUpdate(BaseModel):
     phone: Optional[str] = None
     role_code: Optional[str] = None
     assigned_commune: Optional[Literal["ALL", "HP", "HL"]] = None
+    allowed_blocks: Optional[str] = None
+    custom_permissions_json: Optional[str] = None
     is_active: Optional[bool] = None
     new_password: Optional[str] = Field(None, min_length=MIN_PASSWORD)
 
@@ -294,6 +296,8 @@ class UserCreate(BaseModel):
     phone: str = ""
     role_code: str
     assigned_commune: Literal["ALL", "HP", "HL"] = "ALL"
+    allowed_blocks: str = "ALL"
+    custom_permissions_json: str = ""
 
 
 # --- HTML Routes ---
@@ -508,6 +512,9 @@ def scoped_households(user: User, db: Session, search=None, commune=None, model_
         q = q.filter(Commune.code == sc)
     elif commune and commune != "ALL":
         q = q.filter(Commune.code == commune)
+    blks = allowed_blocks_of(user)
+    if blks:
+        q = q.filter(Household.target_group_code.in_(list(blks)))
     if model_type and model_type != "ALL":
         q = q.filter(Household.model_type == model_type)
     if current_stage and current_stage != "ALL":
@@ -1553,6 +1560,8 @@ def list_users(
             "id": u.id, "username": u.username, "full_name": u.full_name, "email": u.email,
             "phone": u.phone, "role_code": u.role.code, "role_name_vi": u.role.name_vi,
             "role_name_en": u.role.name_en, "assigned_commune": u.assigned_commune,
+            "allowed_blocks": getattr(u, "allowed_blocks", None) or "ALL",
+            "custom_permissions": user_custom_perms(u),
             "is_active": u.is_active,
         }
         for u in db.query(User).order_by(User.id).all()
@@ -1578,6 +1587,8 @@ def create_user(
     new_u = User(
         username=username, password_hash=hash_password(req.password), full_name=req.full_name,
         email=req.email, phone=req.phone, role_id=role.id, assigned_commune=req.assigned_commune,
+        allowed_blocks=(req.allowed_blocks or "ALL").strip() or "ALL",
+        custom_permissions_json=(req.custom_permissions_json or "").strip(),
         must_change_password=True,  # the administrator knows it, so it is temporary
     )
     db.add(new_u)
