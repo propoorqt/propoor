@@ -149,6 +149,7 @@ const NAV = [
       { id: "propoor_budget", k: "nav_propoor_budget", ico: "💰", need: ["view", "view_summary"] },
       { id: "propoor_coord", k: "nav_propoor_coord", ico: "👥", need: ["view", "view_summary"] },
       { id: "propoor_leaders", k: "nav_propoor_leaders", ico: "🏡", need: ["view", "view_summary"] },
+      { id: "propoor_photos", k: "nav_propoor_photos", ico: "📷", need: ["view", "view_summary"] },
       { id: "mn_milk", k: "nav_mn_milk", ico: "🥛", need: ["view", "view_summary"] }
     ]
   },
@@ -1853,6 +1854,7 @@ const PERM_VIEWS = [
   { id: "propoor_budget", label: "Bảng Ngân sách" },
   { id: "propoor_coord", label: "Tổ Điều phối & Phân quyền" },
   { id: "propoor_leaders", label: "Danh sách Trưởng thôn" },
+  { id: "propoor_photos", label: "Nhật ký & Thư viện ảnh" },
   { id: "mn_milk", label: "Sữa hạt & Dị ứng (Mầm non)" },
   { id: "reports", label: "Báo cáo & Xuất dữ liệu" },
   { id: "users", label: "Quản lý người dùng & Phân quyền" },
