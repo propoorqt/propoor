@@ -1208,7 +1208,8 @@ function openRoundForm(hhId, roundNumber) {
   S.roundHhId = hhId;
   const rounds = roundForDisplay();
   const nextN = Math.min(4, (rounds.length ? Math.max(...rounds.map(r => r.round_number)) : 0) + 1);
-  fillSelect("rnd-number", [1, 2, 3, 4].map(n => ({ v: String(n), l: rounds.some(r => r.round_number === n) ? `${n} ${t("rnd_existing")}` : String(n) })));
+  const phaseLbl = { 1: "Đợt 1 (Đầu kỳ)", 2: "Đợt 2 (Giữa kỳ)", 3: "Đợt 3 (Theo dõi)", 4: "Đợt 4 (Cuối kỳ)" };
+  fillSelect("rnd-number", [1, 2, 3, 4].map(n => ({ v: String(n), l: rounds.some(r => r.round_number === n) ? `${phaseLbl[n]} ${t("rnd_existing")}` : phaseLbl[n] })));
   $("rnd-number").value = String(roundNumber || nextN);
   $("rnd-number").onchange = roundNumberChanged;
   roundNumberChanged();

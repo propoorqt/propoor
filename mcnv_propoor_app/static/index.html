@@ -2217,11 +2217,11 @@
             <div class="sec-t" data-i18n="map_filters"></div>
             <div class="fld"><label class="fl">Khối / Block</label><select id="mf-block"
                 onchange="PP.activeBlock=this.value||'ALL';if($('f-block'))$('f-block').value=this.value;renderMap();">
-                <option value="">Tất cả 05 Khối / All</option>
-                <option value="THT">THT — Tổ hợp tác</option>
-                <option value="HO">HO — Hộ cá thể</option>
-                <option value="NT">NT — Nông trại</option>
-                <option value="MN">MN — Trường Mầm non</option>
+                <option value="">Tất cả 04 Chuyên đề</option>
+                <option value="THT">Tổ hợp tác</option>
+                <option value="HO">Hộ cá thể (SXNN &amp; phi NN)</option>
+                <option value="NT">SX&amp;KD Nông Trại</option>
+                <option value="MN">Trường Mầm non</option>
                 
               </select></div>
             <div class="fld"><label class="fl" data-i18n="f_commune"></label><select id="mf-commune"
@@ -2355,11 +2355,11 @@
         <div class="filters">
           <input type="text" id="hl-q" data-i18n-ph="hh_search_ph" oninput="renderHouseholds()">
           <select id="f-block" onchange="PP.activeBlock=this.value||'ALL';renderBlocksBar();renderHouseholds()">
-            <option value="">Tất cả 05 Khối</option>
-            <option value="THT">THT — Tổ hợp tác</option>
-            <option value="HO">HO — Hộ cá thể</option>
-            <option value="NT">NT — Nông trại</option>
-            <option value="MN">MN — Trường Mầm non</option>
+            <option value="">Tất cả 04 Chuyên đề</option>
+            <option value="THT">Tổ hợp tác</option>
+            <option value="HO">Hộ cá thể (SXNN &amp; phi NN)</option>
+            <option value="NT">SX&amp;KD Nông Trại</option>
+            <option value="MN">Trường Mầm non</option>
             
           </select>
           <select id="hl-commune" data-all="f_commune" onchange="hlCommuneChanged()"></select>
@@ -2716,10 +2716,10 @@
           <div><label class="fl" data-i18n="fm_stage"></label><select id="f-stage"></select></div>
           <div><label class="fl" data-i18n="fm_hhstatus"></label><select id="f-hhstatus"></select></div>
           <div class="full"><label class="fl">Khối đối tượng / Target Block</label><select id="f-target-group">
-              <option value="THT">THT — Tổ hợp tác</option>
-              <option value="HO">HO — Hộ cá thể (SXNN &amp; phi NN)</option>
-              <option value="NT">NT — SX&amp;KD nông trại</option>
-              <option value="MN">MN — Trường Mầm non</option>
+              <option value="THT">Tổ hợp tác</option>
+              <option value="HO">Hộ cá thể (SXNN &amp; phi NN)</option>
+              <option value="NT">SX&amp;KD Nông Trại</option>
+              <option value="MN">Trường Mầm non</option>
               
             </select></div>
           <div class="full" id="f-support-wrap" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
@@ -2761,44 +2761,77 @@
 
   <!-- Record / correct a monitoring round -->
   <div class="modal-backdrop" id="modal-round">
-    <div class="modal-box" style="max-width:520px">
+    <div class="modal-box" style="max-width:600px;max-height:92vh;overflow-y:auto">
       <div class="modal-head">
         <h3 id="round-form-title" data-i18n="rnd_title"></h3><button class="x-btn"
           onclick="closeModal('modal-round')">✕</button>
       </div>
+      <div style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:13px;color:#14532D">
+        <b>Ý nghĩa:</b> Ghi nhận nhanh tình trạng phát triển, tiến độ (%) và tọa độ GPS tại thực địa cho riêng hộ/đối tượng này qua 4 đợt (Đầu kỳ → Giữa kỳ → Theo dõi → Cuối kỳ). Để đánh giá theo bộ chỉ số đầy đủ của cả chuyên đề, vào tab <b>Kế hoạch → + Đánh giá</b>.
+      </div>
       <form onsubmit="submitRoundForm(event)">
         <div class="form-grid">
           <div><label class="fl" data-i18n="rnd_number"></label><select id="rnd-number">
-              <option value="1">1</option>
-              <option value="2">2</option>
-              <option value="3">3</option>
-              <option value="4">4</option>
+              <option value="1">Đợt 1 (Đầu kỳ)</option>
+              <option value="2">Đợt 2 (Giữa kỳ)</option>
+              <option value="3">Đợt 3 (Theo dõi)</option>
+              <option value="4">Đợt 4 (Cuối kỳ)</option>
             </select></div>
           <div><label class="fl" data-i18n="rnd_date"></label><input type="date" id="rnd-date" required onchange="suggestDue()"></div>
           <div><label class="fl" data-i18n="rnd_officer"></label><input type="text" id="rnd-officer" maxlength="120" required></div>
-          <div><label class="fl" data-i18n="rnd_progress"></label><input type="number" id="rnd-progress" min="0"
-              max="100" value="0" required></div>
-          <div class="full"><label class="fl" data-i18n="rnd_health"></label><input type="text" id="rnd-health" maxlength="80"
-              list="rnd-health-list" required>
-            <datalist id="rnd-health-list">
-              <option value="Phát triển tốt"></option>
-              <option value="Ổn định"></option>
-              <option value="Bình thường"></option>
-              <option value="Chậm phát triển"></option>
-              <option value="Có dấu hiệu bệnh"></option>
-              <option value="Cảnh báo thiếu nước"></option>
-            </datalist>
+          <div><label class="fl" data-i18n="rnd_progress"></label>
+            <input type="number" id="rnd-progress" min="0" max="100" value="0" required>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">
+              <button type="button" class="btn ghost sm" onclick="$('rnd-progress').value=25">25%</button>
+              <button type="button" class="btn ghost sm" onclick="$('rnd-progress').value=50">50%</button>
+              <button type="button" class="btn ghost sm" onclick="$('rnd-progress').value=75">75%</button>
+              <button type="button" class="btn ghost sm" onclick="$('rnd-progress').value=90">90%</button>
+              <button type="button" class="btn ghost sm" onclick="$('rnd-progress').value=100">100%</button>
+            </div>
+          </div>
+          <div class="full"><label class="fl" data-i18n="rnd_health"></label>
+            <select id="rnd-health" required>
+              <option value="Phát triển tốt">Phát triển tốt</option>
+              <option value="Ổn định">Ổn định</option>
+              <option value="Bình thường">Bình thường</option>
+              <option value="Chậm phát triển">Chậm phát triển</option>
+              <option value="Có dấu hiệu bệnh">Có dấu hiệu bệnh</option>
+              <option value="Cảnh báo thiếu nước">Cảnh báo thiếu nước</option>
+              <option value="Ngừng / Rủi ro">Ngừng / Rủi ro</option>
+            </select>
           </div>
           <div><label class="fl" data-i18n="rnd_frequency"></label><select id="rnd-frequency" onchange="suggestDue()"></select></div>
           <div><label class="fl" data-i18n="rnd_due"></label><input type="date" id="rnd-due" oninput="S.dueTouched=true"></div>
           <div class="full"><label><input type="checkbox" id="rnd-risk"> <span data-i18n="rnd_risk"></span></label>
           </div>
-          <div class="full"><label class="fl" data-i18n="rnd_notes"></label><textarea id="rnd-notes" rows="2"
-              maxlength="2000"></textarea></div>
-          <div class="full"><label class="fl" data-i18n="rnd_difficulties"></label><textarea id="rnd-difficulties" rows="2"
-              maxlength="2000"></textarea></div>
-          <div class="full"><label class="fl" data-i18n="rnd_needs"></label><textarea id="rnd-needs" rows="2"
-              maxlength="2000"></textarea></div>
+          <div class="full"><label class="fl" data-i18n="rnd_notes"></label>
+            <textarea id="rnd-notes" rows="2" maxlength="2000"></textarea>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">
+              <button type="button" class="btn ghost sm" onclick="$('rnd-notes').value='Mô hình phát triển đúng tiến độ'">+ Đúng tiến độ</button>
+              <button type="button" class="btn ghost sm" onclick="$('rnd-notes').value='Hộ tuân thủ tốt kỹ thuật'">+ Tuân thủ kỹ thuật</button>
+              <button type="button" class="btn ghost sm" onclick="$('rnd-notes').value='Cần cán bộ kỹ thuật thăm lại'">+ Cần thăm lại</button>
+            </div>
+          </div>
+          <div class="full"><label class="fl" data-i18n="rnd_difficulties"></label>
+            <textarea id="rnd-difficulties" rows="2" maxlength="2000"></textarea>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">
+              <button type="button" class="btn ghost sm" onclick="$('rnd-difficulties').value='Không có khó khăn'">+ Không có</button>
+              <button type="button" class="btn ghost sm" onclick="$('rnd-difficulties').value='Thời tiết / Mưa bão'">+ Thời tiết</button>
+              <button type="button" class="btn ghost sm" onclick="$('rnd-difficulties').value='Dịch bệnh vật nuôi / cây trồng'">+ Dịch bệnh</button>
+              <button type="button" class="btn ghost sm" onclick="$('rnd-difficulties').value='Thiếu nước tưới'">+ Thiếu nước</button>
+              <button type="button" class="btn ghost sm" onclick="$('rnd-difficulties').value='Thiếu vốn đối ứng'">+ Thiếu vốn</button>
+            </div>
+          </div>
+          <div class="full"><label class="fl" data-i18n="rnd_needs"></label>
+            <select id="rnd-needs">
+              <option value="Không">Không cần hỗ trợ thêm</option>
+              <option value="Tập huấn kỹ thuật">Tập huấn kỹ thuật</option>
+              <option value="Vắc-xin / Thú y">Vắc-xin / Thú y</option>
+              <option value="Bổ sung giống / Vật tư">Bổ sung giống / Vật tư</option>
+              <option value="Kết nối đầu ra / Tiêu thụ">Kết nối đầu ra / Tiêu thụ</option>
+              <option value="Hỗ trợ vốn / Khác">Hỗ trợ vốn / Khác</option>
+            </select>
+          </div>
           <div class="full" id="rnd-overwrite" style="color:var(--warn);font-size:12.5px" data-i18n="rnd_overwrite_hint"></div>
         </div>
         <div class="form-actions">
@@ -2929,8 +2962,8 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <script src="/static/app.js?v=20261203-23"></script>
-  <script src="/static/propoor-blocks.js?v=20261203-23"></script>
+  <script src="/static/app.js?v=20261203-24"></script>
+  <script src="/static/propoor-blocks.js?v=20261203-24"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>

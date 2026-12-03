@@ -16,6 +16,21 @@ const PP = {
 
 const VND_PER_USD = 25000;  // Standard conversion rate: 1 USD = 25,000 VND
 
+function ppGroupLabel(code) {
+  const vi = ppIsVi();
+  const mapVi = { ALL: "Tất cả (04 Chuyên đề)", THT: "Tổ hợp tác", HO: "Hộ cá thể (SXNN & phi NN)", NT: "SX&KD Nông Trại", MN: "Trường Mầm non" };
+  const mapEn = { ALL: "All (4 Thematic Groups)", THT: "Cooperative Groups", HO: "Individual Households", NT: "Smallholder Farms", MN: "Kindergartens" };
+  return (vi ? mapVi[code] : mapEn[code]) || code;
+}
+function ppCommuneLabel(code) {
+  const map = { ALL: "Tất cả (2 xã)", HP: "Xã Hướng Phùng", HL: "Xã Hướng Lập" };
+  return map[code] || code;
+}
+function ppActStatusLabel(code) {
+  const map = { planned: "Kế hoạch (Chưa triển khai)", in_progress: "Đang triển khai", completed: "Hoàn thành" };
+  return map[code] || code;
+}
+
 function ppIsVi() { return getLang() === "vi"; }
 function ppFmt(n) { return Number(n || 0).toLocaleString(ppIsVi() ? "vi-VN" : "en-US"); }
 function ppMoney(vnd) {
@@ -45,11 +60,27 @@ async function loadBlocksBar() {
   }
   renderPortal();
   renderSidebar();
+  const allowed = new Set(allowedBlockCodes());
+  ["f-block", "mf-block"].forEach(id => {
+    const sel = $(id);
+    if (!sel) return;
+    [...sel.options].forEach(opt => {
+      if (opt.value && !allowed.has(opt.value)) opt.style.display = "none";
+    });
+  });
 }
 
 function renderBlocksBar() {
   renderPortal();
   renderSidebar();
+  const allowed = new Set(allowedBlockCodes());
+  ["f-block", "mf-block"].forEach(id => {
+    const sel = $(id);
+    if (!sel) return;
+    [...sel.options].forEach(opt => {
+      if (opt.value && !allowed.has(opt.value)) opt.style.display = "none";
+    });
+  });
 }
 
 function renderPortal() {
@@ -331,8 +362,8 @@ async function renderPropoorIndicators() {
             <option value="Riêng">${vi ? "Chỉ số Riêng" : "Specific"}</option>
           </select>
           <select id="pp-ind-grp" onchange="filterPropoorIndicators()">
-            <option value="">${vi ? "Tất cả 05 khối" : "All 5 blocks"}</option>
-            ${["THT", "HO", "NT", "MN"].map(c => `<option value="${c}" ${blkFilter === c ? "selected" : ""}>${c}</option>`).join("")}
+            <option value="">${vi ? "Tất cả 04 Chuyên đề" : "All 4 Groups"}</option>
+            ${allowedBlockCodes().map(c => `<option value="${c}" ${blkFilter === c ? "selected" : ""}>${esc(ppGroupLabel(c))}</option>`).join("")}
           </select>
         </div>
       </div>
@@ -599,6 +630,15 @@ async function renderPropoorPlan() {
   `;
 }
 
+function allowedBlockCodes() {
+  const all = ["THT", "HO", "NT", "MN"];
+  const raw = (typeof me !== "undefined" && me && me.allowed_blocks) ? me.allowed_blocks : "ALL";
+  if (!raw || raw.toUpperCase() === "ALL") return all;
+  const set = new Set(raw.split(",").map(s => s.trim().toUpperCase()).filter(Boolean));
+  const res = all.filter(c => set.has(c));
+  return res.length ? res : all;
+}
+
 function renderEvalIndicatorsBox(tgCode, savedValues) {
   const box = $("de-ind-box");
   if (!box) return;
@@ -615,14 +655,19 @@ function renderEvalIndicatorsBox(tgCode, savedValues) {
     return;
   }
   box.innerHTML = `
-    <div style="font-weight:700;color:#1B5E20;margin-bottom:6px">${vi ? `Bộ chỉ số Giám sát & Đánh giá chuyên đề [${esc(tgCode)}] (${inds.length} chỉ số)` : `Indicators for [${esc(tgCode)}] (${inds.length})`}</div>
+    <datalist id="de-ind-presets">
+      <option value="Đạt"></option><option value="Chưa đạt"></option><option value="Có"></option><option value="Không"></option>
+      <option value="80%"></option><option value="85%"></option><option value="90%"></option><option value="95%"></option><option value="100%"></option>
+      <option value="4/5 điểm"></option><option value="5/5 điểm"></option><option value="Tăng >= 20%"></option><option value="Ổn định"></option>
+    </datalist>
+    <div style="font-weight:700;color:#1B5E20;margin-bottom:6px">${vi ? `Bộ chỉ số Giám sát & Đánh giá chuyên đề [${esc(tgCode)}] (${inds.length} chỉ số — chọn đáp án gợi ý hoặc nhập số)` : `Indicators for [${esc(tgCode)}] (${inds.length})`}</div>
     <div style="max-height:260px;overflow:auto;border:1px solid #d1d5db;border-radius:8px;background:#fff">
-      <table style="width:100%;font-size:12px;border-collapse:collapse">
+      <table style="width:100%;font-size:13px;border-collapse:collapse">
         <thead style="position:sticky;top:0;background:#1B5E20;color:#fff">
           <tr>
             <th style="text-align:left;padding:6px">Mã / Chỉ số</th>
             <th style="text-align:left;padding:6px">ĐVT & Mục tiêu</th>
-            <th style="text-align:left;padding:6px;width:150px">Giá trị ghi nhận</th>
+            <th style="text-align:left;padding:6px;width:165px">Giá trị (Droplist / Nhập)</th>
             <th style="text-align:left;padding:6px;width:150px">Ghi chú</th>
           </tr>
         </thead>
@@ -632,8 +677,8 @@ function renderEvalIndicatorsBox(tgCode, savedValues) {
             return `<tr class="de-ind-row" data-code="${esc(i.code)}" data-name="${esc(i.name_vi)}" data-unit="${esc(i.unit)}">
               <td style="padding:5px 6px;border-bottom:1px solid #f1f5f9"><b>${esc(i.code)}</b> — ${esc(vi ? i.name_vi : (i.name_en || i.name_vi))}<div class="muted" style="font-size:11px">${esc(i.frequency)}</div></td>
               <td style="padding:5px 6px;border-bottom:1px solid #f1f5f9">${esc(i.unit)}<div class="muted" style="font-size:11px">MT: ${esc(i.target_value)}</div></td>
-              <td style="padding:4px 6px;border-bottom:1px solid #f1f5f9"><input class="de-ind-val" value="${esc(sv.value || "")}" placeholder="${esc(i.unit)}" style="width:100%;padding:4px 6px;font-size:12px"></td>
-              <td style="padding:4px 6px;border-bottom:1px solid #f1f5f9"><input class="de-ind-note" value="${esc(sv.note || "")}" placeholder="..." style="width:100%;padding:4px 6px;font-size:12px"></td>
+              <td style="padding:4px 6px;border-bottom:1px solid #f1f5f9"><input class="de-ind-val" list="de-ind-presets" value="${esc(sv.value || "")}" placeholder="${esc(i.unit)}" style="width:100%;padding:4px 6px;font-size:13px"></td>
+              <td style="padding:4px 6px;border-bottom:1px solid #f1f5f9"><input class="de-ind-note" value="${esc(sv.note || "")}" placeholder="..." style="width:100%;padding:4px 6px;font-size:13px"></td>
             </tr>`;
           }).join("")}
         </tbody>
@@ -656,7 +701,9 @@ function openActivityEvalForm(activityId, editId) {
   const vi = ppIsVi();
   const ev = editId ? (PP.activityEvals || []).find(x => x.id === editId) : null;
   const act = (PP.activities || []).find(x => x.id === (ev ? ev.activity_id : activityId)) || {};
-  const initTg = ev ? ev.target_group_code : (act.target_group_code || "ALL");
+  const blkOpts = allowedBlockCodes();
+  const tgChoices = blkOpts.length === 4 ? ["ALL", ...blkOpts] : blkOpts;
+  const initTg = ev ? ev.target_group_code : (act.target_group_code && tgChoices.includes(act.target_group_code) ? act.target_group_code : tgChoices[0]);
   const phases = ["Theo hoạt động kế hoạch", "Đầu kỳ (Baseline)", "Giữa kỳ (Midline)", "Cuối kỳ (Endline)"];
   const html = `
     <div class="modal-backdrop on" id="modal-pp-dynamic">
@@ -671,7 +718,7 @@ function openActivityEvalForm(activityId, editId) {
             </div>
             <div><label class="fl">${vi ? "Chuyên đề" : "Group"}</label>
               <select id="de-tg" onchange="onEvalActOrGroupChange()">
-                ${["ALL", "THT", "HO", "NT", "MN"].map(c => `<option value="${c}" ${initTg === c ? "selected" : ""}>${c}</option>`).join("")}
+                ${tgChoices.map(c => `<option value="${c}" ${initTg === c ? "selected" : ""}>${esc(ppGroupLabel(c))}</option>`).join("")}
               </select>
             </div>
             <div><label class="fl">${vi ? "2. Giai đoạn đánh giá" : "Evaluation Phase"}</label>
@@ -681,7 +728,16 @@ function openActivityEvalForm(activityId, editId) {
             </div>
             <div><label class="fl">${vi ? "Ngày đánh giá" : "Evaluation Date"}</label><input type="date" id="de-date" value="${esc(ev ? ev.eval_date : today())}" required></div>
             <div><label class="fl">${vi ? "Người đánh giá" : "Evaluator"}</label><input id="de-name" value="${esc(ev ? ev.evaluator_name : (S.user ? S.user.full_name : ""))}" required></div>
-            <div><label class="fl">${vi ? "Tiến độ (%)" : "Progress (%)"}</label><input type="number" min="0" max="100" id="de-pct" value="${ev ? ev.progress_pct : 50}" required></div>
+            <div><label class="fl">${vi ? "Tiến độ (%)" : "Progress (%)"}</label>
+              <input type="number" min="0" max="100" id="de-pct" value="${ev ? ev.progress_pct : 50}" required>
+              <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">
+                <button type="button" class="btn ghost sm" onclick="$('de-pct').value=25">25%</button>
+                <button type="button" class="btn ghost sm" onclick="$('de-pct').value=50">50%</button>
+                <button type="button" class="btn ghost sm" onclick="$('de-pct').value=75">75%</button>
+                <button type="button" class="btn ghost sm" onclick="$('de-pct').value=90">90%</button>
+                <button type="button" class="btn ghost sm" onclick="$('de-pct').value=100">100%</button>
+              </div>
+            </div>
             <div><label class="fl">${vi ? "Trạng thái" : "Status"}</label>
               <select id="de-st">
                 ${["Đang triển khai", "Đạt yêu cầu", "Cần hỗ trợ", "Hoàn thành"].map(s => `<option value="${s}" ${ev && ev.status === s ? "selected" : ""}>${s}</option>`).join("")}
@@ -695,8 +751,24 @@ function openActivityEvalForm(activityId, editId) {
               </div>
             </div>
             <div class="full" id="de-ind-box" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px"></div>
-            <div class="full"><label class="fl">${vi ? "Kết quả đánh giá tổng hợp / Ghi nhận thực tế" : "Result Summary"}</label><textarea id="de-res" rows="2" required>${esc(ev ? ev.result_summary : "")}</textarea></div>
-            <div class="full"><label class="fl">${vi ? "Khó khăn / Đề xuất" : "Issues / Recommendations"}</label><textarea id="de-iss" rows="2">${esc(ev ? ev.issues : "")}</textarea></div>
+            <div class="full"><label class="fl">${vi ? "Kết quả đánh giá tổng hợp / Ghi nhận thực tế" : "Result Summary"}</label>
+              <textarea id="de-res" rows="2" required>${esc(ev ? ev.result_summary : "")}</textarea>
+              <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">
+                <button type="button" class="btn ghost sm" onclick="$('de-res').value='Đạt tiến độ theo kế hoạch'">+ Đạt tiến độ</button>
+                <button type="button" class="btn ghost sm" onclick="$('de-res').value='Hoàn thành 100% mục tiêu đề ra'">+ Hoàn thành 100%</button>
+                <button type="button" class="btn ghost sm" onclick="$('de-res').value='Đang triển khai đúng hướng, hộ dân tích cực'">+ Đúng hướng</button>
+                <button type="button" class="btn ghost sm" onclick="$('de-res').value='Cần đôn đốc và hỗ trợ kỹ thuật thêm'">+ Cần đôn đốc</button>
+              </div>
+            </div>
+            <div class="full"><label class="fl">${vi ? "Khó khăn / Đề xuất" : "Issues / Recommendations"}</label>
+              <textarea id="de-iss" rows="2">${esc(ev ? ev.issues : "")}</textarea>
+              <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">
+                <button type="button" class="btn ghost sm" onclick="$('de-iss').value='Không có khó khăn'">+ Không có</button>
+                <button type="button" class="btn ghost sm" onclick="$('de-iss').value='Thời tiết bất lợi ảnh hưởng tiến độ'">+ Thời tiết</button>
+                <button type="button" class="btn ghost sm" onclick="$('de-iss').value='Cần tập huấn kỹ thuật bổ sung'">+ Tập huấn</button>
+                <button type="button" class="btn ghost sm" onclick="$('de-iss').value='Đẩy nhanh giải ngân vật tư/giống'">+ Giải ngân</button>
+              </div>
+            </div>
           </div>
           <div class="form-actions">
             <button type="button" class="btn ghost" onclick="closeDynModal()">${esc(t("common_cancel"))}</button>
@@ -782,14 +854,14 @@ function openActivityForm(editId) {
           <div class="form-grid">
             <div class="full"><label class="fl">${vi ? "Tên hoạt động (Tiếng Việt)" : "Activity Title (VI)"}</label><input id="da-tvi" value="${esc(a.title_vi || "")}" required></div>
             <div class="full"><label class="fl">${vi ? "Tên hoạt động (Tiếng Anh)" : "Activity Title (EN)"}</label><input id="da-ten" value="${esc(a.title_en || "")}"></div>
-            <div><label class="fl">${vi ? "Khối đối tượng" : "Target Block"}</label>
+            <div><label class="fl">${vi ? "Chuyên đề" : "Target Group"}</label>
               <select id="da-tg">
-                ${["ALL", "THT", "HO", "NT", "MN"].map(c => `<option value="${c}" ${a.target_group_code === c ? "selected" : ""}>${c}</option>`).join("")}
+                ${(allowedBlockCodes().length === 4 ? ["ALL", ...allowedBlockCodes()] : allowedBlockCodes()).map(c => `<option value="${c}" ${a.target_group_code === c ? "selected" : ""}>${esc(ppGroupLabel(c))}</option>`).join("")}
               </select>
             </div>
             <div><label class="fl">${vi ? "Xã" : "Commune"}</label>
               <select id="da-com">
-                ${["ALL", "HP", "HL"].map(c => `<option value="${c}" ${a.commune_code === c ? "selected" : ""}>${c}</option>`).join("")}
+                ${["ALL", "HP", "HL"].map(c => `<option value="${c}" ${a.commune_code === c ? "selected" : ""}>${esc(ppCommuneLabel(c))}</option>`).join("")}
               </select>
             </div>
             <div><label class="fl">${vi ? "Từ ngày" : "Start Date"}</label><input type="date" id="da-sd" value="${esc(a.start_date || today())}"></div>
@@ -802,7 +874,7 @@ function openActivityForm(editId) {
             <div><label class="fl">${vi ? "Thực chi (VNĐ)" : "Actual (VND)"}</label><input type="number" id="da-bact" value="${a.budget_actual || 0}"></div>
             <div><label class="fl">${vi ? "Trạng thái" : "Status"}</label>
               <select id="da-st">
-                ${["planned", "in_progress", "completed"].map(s => `<option value="${s}" ${a.status === s ? "selected" : ""}>${s}</option>`).join("")}
+                ${["planned", "in_progress", "completed"].map(s => `<option value="${s}" ${a.status === s ? "selected" : ""}>${esc(ppActStatusLabel(s))}</option>`).join("")}
               </select>
             </div>
             <div class="full"><label class="fl">${vi ? "Ghi chú" : "Notes"}</label><textarea id="da-note">${esc(a.notes || "")}</textarea></div>
@@ -905,7 +977,7 @@ function openBudgetForm(editId) {
         <form onsubmit="submitBudget(event, ${editId || "null"})">
           <div class="form-grid">
             <div class="full"><label class="fl">${vi ? "Hạng mục chi" : "Category"}</label><input id="db-cat" value="${esc(b.category || "")}" required></div>
-            <div><label class="fl">${vi ? "Khối" : "Block"}</label><select id="db-tg">${["ALL", "THT", "HO", "NT", "MN"].map(c => `<option value="${c}" ${b.target_group_code === c ? "selected" : ""}>${c}</option>`).join("")}</select></div>
+            <div><label class="fl">${vi ? "Chuyên đề" : "Group"}</label><select id="db-tg">${(allowedBlockCodes().length === 4 ? ["ALL", ...allowedBlockCodes()] : allowedBlockCodes()).map(c => `<option value="${c}" ${b.target_group_code === c ? "selected" : ""}>${esc(ppGroupLabel(c))}</option>`).join("")}</select></div>
             <div><label class="fl">${vi ? "Nguồn vốn" : "Source"}</label><select id="db-src">${["MCNV", "Hộ/THT đối ứng", "Khác"].map(s => `<option value="${s}" ${b.source === s ? "selected" : ""}>${s}</option>`).join("")}</select></div>
             <div><label class="fl">${vi ? "Dự toán (VNĐ)" : "Planned (VND)"}</label><input type="number" id="db-plan" value="${b.planned_vnd || 0}" required></div>
             <div><label class="fl">${vi ? "Đã giải ngân (VNĐ)" : "Disbursed (VND)"}</label><input type="number" id="db-disb" value="${b.disbursed_vnd || 0}"></div>

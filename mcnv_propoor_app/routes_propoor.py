@@ -260,6 +260,13 @@ def list_indicators(
     if scope:
         q = q.filter(MeIndicator.scope == scope)
     rows = q.order_by(MeIndicator.id).all()
+    blks = allowed_blocks_of(user)
+    if blks:
+        rows = [
+            r for r in rows
+            if r.applicable_groups == "ALL"
+            or any(b in (r.applicable_groups or "").split(",") for b in blks)
+        ]
     if group_code and group_code != "ALL":
         rows = [r for r in rows if group_code in (r.applicable_groups or "") or r.applicable_groups == "ALL"]
     return {
@@ -504,6 +511,9 @@ class ActivityIn(BaseModel):
 @router.get("/activities")
 def list_activities(target_group_code: Optional[str] = None, db: Session = Depends(get_db), user=Depends(get_current_user)):
     q = db.query(ProjectActivity)
+    blks = allowed_blocks_of(user)
+    if blks:
+        q = q.filter(ProjectActivity.target_group_code.in_(list(blks) + ["ALL"]))
     if target_group_code and target_group_code != "ALL":
         q = q.filter((ProjectActivity.target_group_code == target_group_code) | (ProjectActivity.target_group_code == "ALL"))
     rows = q.order_by(ProjectActivity.start_date.desc(), ProjectActivity.id.desc()).all()
@@ -594,7 +604,11 @@ class BudgetIn(BaseModel):
 
 @router.get("/budget")
 def list_budget(db: Session = Depends(get_db), user=Depends(get_current_user)):
-    rows = db.query(BudgetItem).order_by(BudgetItem.id.desc()).all()
+    q = db.query(BudgetItem)
+    blks = allowed_blocks_of(user)
+    if blks:
+        q = q.filter(BudgetItem.target_group_code.in_(list(blks) + ["ALL"]))
+    rows = q.order_by(BudgetItem.id.desc()).all()
     total_planned = sum(r.planned_vnd or 0 for r in rows)
     total_disbursed = sum(r.disbursed_vnd or 0 for r in rows)
     return {
