@@ -931,6 +931,7 @@ function showBar(info, o = {}) {
   $("bar-finish").style.display = o.finish ? "" : "none";
   $("bar-finish").textContent = o.finishLabel || t("tool_finish");
   $("bar-gps").style.display = o.gps ? "" : "none";
+  if ($("bar-undo")) $("bar-undo").style.display = o.undo ? "" : "none";
 }
 function hideBar() { $("map-bar").classList.remove("on"); }
 
@@ -966,12 +967,30 @@ function startPick(text, cb, onCancel, withGps = true) {
 }
 
 function pickGps() {
-  if (!M.pick) return;
   navigator.geolocation.getCurrentPosition(pos => {
-    const cb = M.pick; M.pick = null; M.pickCancel = null; hideBar();
-    M.map.getContainer().style.cursor = "";
-    cb(L.latLng(pos.coords.latitude, pos.coords.longitude));
+    const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
+    if (M.pick) {
+      const cb = M.pick; M.pick = null; M.pickCancel = null; hideBar();
+      M.map.getContainer().style.cursor = "";
+      cb(ll);
+      return;
+    }
+    if (M.tool === "point") {
+      M.map.panTo(ll);
+      openFeatureDialog("Point", [ll]);
+    } else if (["line", "poly", "dist", "area"].includes(M.tool)) {
+      M.pts.push(ll);
+      M.map.panTo(ll);
+      redrawTmp();
+      toast(`📍 +1 điểm GPS (${M.pts.length})`);
+    }
   }, () => toast(t("gps_unavailable"), true), { enableHighAccuracy: true, timeout: 15000 });
+}
+
+function undoDrawPoint() {
+  if (!M.pts.length) return;
+  M.pts.pop();
+  redrawTmp();
 }
 
 function ringAreaM2(ll) {
@@ -1000,7 +1019,13 @@ function updateBar() {
   const hint = t("hint_" + tool);
   const measure = tool === "dist" || tool === "area";
   const hasFinish = tool === "line" || tool === "poly" || measure;
-  showBar(M.pts.length ? `${hint} — ${metricsText()}` : hint, { finish: hasFinish, finishLabel: measure ? t("tool_clear") : t("tool_finish") });
+  const canGps = ["point", "line", "poly", "dist", "area"].includes(tool);
+  showBar(M.pts.length ? `${hint} — ${metricsText()}` : hint, {
+    finish: hasFinish,
+    finishLabel: measure ? t("tool_clear") : t("tool_finish"),
+    gps: canGps,
+    undo: M.pts.length > 0,
+  });
 }
 
 function redrawTmp() {

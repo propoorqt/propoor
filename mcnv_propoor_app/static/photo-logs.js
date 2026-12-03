@@ -198,50 +198,50 @@
                 </div>
               </div>`;
 
+    const lastVil = (function () { try { return localStorage.getItem("pp_last_photo_village") || ""; } catch (_) { return ""; } })();
     const html = `
       <div class="modal-backdrop on" id="modal-pp-dynamic">
-        <div class="modal-box" style="max-width:580px;max-height:92vh;overflow-y:auto;">
+        <div class="modal-box" style="max-width:560px;max-height:92vh;overflow-y:auto;">
           <div class="modal-head">
-            <h3>${isUpload ? (vi ? "📤 Tải ảnh lên (Tự động gắn Watermark)" : "📤 Upload Photo (Auto Watermark)") : (vi ? "📷 Chụp ảnh Nhật ký Hiện trường" : "📷 Capture Field Photo")}</h3>
+            <div>
+              <h3 style="margin:0;">${isUpload ? (vi ? "📤 Tải ảnh lên (Auto Watermark)" : "📤 Upload Photo") : (vi ? "📷 Chụp ảnh nhanh Hiện trường" : "📷 Quick Field Photo")}</h3>
+              <div class="muted" style="font-size:11.5px;margin-top:2px;">👤 ${esc(u.full_name || u.username || "")} • <span id="dph-gps-status">📍 ${vi ? "Đang lấy GPS..." : "Getting GPS..."}</span></div>
+            </div>
             <button class="x-btn" onclick="closePhotoModal()">✕</button>
           </div>
           <form onsubmit="submitPhotoLog(event, '${isUpload ? "upload" : "camera"}')">
             <div class="form-grid">
               ${cameraBlock}
-              <div><label class="fl">${vi ? "Chuyên đề" : "Thematic Group"}</label>
-                <select id="dph-tg" required>
+              <div><label class="fl">${vi ? "Chuyên đề" : "Group"}</label>
+                <select id="dph-tg">
                   ${blks.map(c => `<option value="${c}" ${blk === c ? "selected" : ""}>${esc(typeof ppGroupLabel === "function" ? ppGroupLabel(c) : c)}</option>`).join("")}
                 </select>
               </div>
               <div><label class="fl">${vi ? "Thôn bản" : "Village"}</label>
-                <select id="dph-vil" required>
-                  <option value="">${vi ? "-- Chọn thôn --" : "-- Select village --"}</option>
-                  ${vils.map(v => `<option value="${esc(v.code || v.short_code || "")}" data-name="${esc(v.name_vi)}" data-com="${esc(v.commune_code || "")}">${esc(v.name_vi)} (${esc(v.commune_code || "")})</option>`).join("")}
+                <select id="dph-vil">
+                  <option value="">${vi ? "-- Chọn thôn (tùy chọn) --" : "-- Optional village --"}</option>
+                  ${vils.map(v => {
+                    const vc = v.code || v.short_code || "";
+                    return `<option value="${esc(vc)}" data-name="${esc(v.name_vi)}" data-com="${esc(v.commune_code || "")}" ${lastVil && lastVil === vc ? "selected" : ""}>${esc(v.name_vi)} (${esc(v.commune_code || "")})</option>`;
+                  }).join("")}
                 </select>
               </div>
-              <div class="full"><label class="fl">${vi ? "Địa danh / Điểm chụp cụ thể" : "Specific Location"}</label>
-                <input id="dph-loc" placeholder="${vi ? "VD: Vườn ươm THT, Hộ bà Hồ Thị..., Điểm trường..." : "Specific site name"}" required>
-              </div>
-              <div><label class="fl">${vi ? "Người thực hiện" : "User"}</label>
-                <input value="${esc(u.full_name || u.username || "")}" disabled style="background:#F1F5F9;">
-              </div>
-              <div><label class="fl">${vi ? "Nguồn ảnh" : "Source"}</label>
-                <input value="${isUpload ? (vi ? "Tải lên (sẽ ghi chú & gắn watermark)" : "Upload (auto-noted & watermarked)") : (vi ? "Chụp trực tiếp tại hiện trường" : "Direct camera capture")}" disabled style="background:#F1F5F9;">
-              </div>
-              <div class="full"><label class="fl">${vi ? "Tọa độ GPS (Tự động hoặc nhập)" : "GPS Coordinates"}</label>
-                <div style="display:flex;gap:6px;">
-                  <input id="dph-lat" data-num="coord" placeholder="Lat (VD: 16.65432)" style="flex:1">
-                  <input id="dph-lng" data-num="coord" placeholder="Lng (VD: 106.54321)" style="flex:1">
-                  <button type="button" class="btn ghost sm" onclick="capturePhotoGps()">📍 GPS</button>
+              <div class="full">
+                <label class="fl">${vi ? "Sự kiện / Ghi chú nhanh (Bấm 1 chạm hoặc bỏ trống)" : "Quick Event / Caption (Optional)"}</label>
+                <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px;">
+                  ${["Tập huấn", "Cấp phát giống", "Kiểm tra mô hình", "Thu hoạch / Đầu ra", "Sữa học đường", "Họp thôn"].map(tag =>
+                    `<button type="button" class="btn ghost sm" onclick="var c=$('dph-cap');if(c){c.value=c.value?(c.value+', ${tag}'):'${tag}';}">+ ${tag}</button>`
+                  ).join("")}
                 </div>
-              </div>
-              <div class="full"><label class="fl">${vi ? "Nội dung nhật ký hiện trường" : "Field Log Caption"}</label>
-                <textarea id="dph-cap" rows="2" placeholder="${vi ? "Mô tả hoạt động, hiện trạng..." : "Describe activity..."}"></textarea>
+                <input id="dph-cap" placeholder="${vi ? "Ghi chú sự kiện (nếu cần)..." : "Optional caption..."}">
+                <input type="hidden" id="dph-loc" value="">
+                <input type="hidden" id="dph-lat" value="">
+                <input type="hidden" id="dph-lng" value="">
               </div>
             </div>
             <div class="form-actions">
               <button type="button" class="btn ghost" onclick="closePhotoModal()">${esc(t("common_cancel"))}</button>
-              <button type="submit" class="btn">${vi ? "Lưu & Đóng Watermark" : "Save & Watermark"}</button>
+              <button type="submit" class="btn">${vi ? "💾 Lưu ảnh" : "💾 Save Photo"}</button>
             </div>
           </form>
         </div>
@@ -252,17 +252,25 @@
   };
 
   window.capturePhotoGps = function (silent) {
+    const st = $("dph-gps-status");
     if (!navigator.geolocation) {
+      if (st) st.textContent = "📍 GPS không khả dụng";
       if (!silent && typeof toast === "function") toast("Trình duyệt không hỗ trợ GPS", true);
       return;
     }
     navigator.geolocation.getCurrentPosition(
       pos => {
-        if ($("dph-lat")) $("dph-lat").value = pos.coords.latitude.toFixed(6);
-        if ($("dph-lng")) $("dph-lng").value = pos.coords.longitude.toFixed(6);
+        const lat = pos.coords.latitude.toFixed(6);
+        const lng = pos.coords.longitude.toFixed(6);
+        if ($("dph-lat")) $("dph-lat").value = lat;
+        if ($("dph-lng")) $("dph-lng").value = lng;
+        if (st) st.textContent = `📍 GPS: ${lat}, ${lng}`;
         if (!silent && typeof toast === "function") toast("Đã lấy tọa độ GPS");
       },
-      err => { if (!silent && typeof toast === "function") toast("Không lấy được GPS: " + err.message, true); },
+      err => {
+        if (st) st.textContent = "📍 Chưa có GPS";
+        if (!silent && typeof toast === "function") toast("Không lấy được GPS: " + err.message, true);
+      },
       { enableHighAccuracy: true, timeout: 8000 }
     );
   };
@@ -278,12 +286,14 @@
     }
     const vilSel = $("dph-vil");
     const opt = vilSel && vilSel.options[vilSel.selectedIndex];
+    const vilCode = val("dph-vil") || "";
+    if (vilCode) { try { localStorage.setItem("pp_last_photo_village", vilCode); } catch (_) {} }
     const fd = new FormData();
     fd.append("file", fileToSend, fileToSend.name || "camera_capture.jpg");
     fd.append("target_group_code", val("dph-tg") || "ALL");
-    fd.append("village_code", val("dph-vil") || "");
-    fd.append("village_name", opt ? (opt.dataset.name || opt.textContent) : "");
-    fd.append("commune_code", opt ? (opt.dataset.com || "") : "");
+    fd.append("village_code", vilCode);
+    fd.append("village_name", (vilCode && opt) ? (opt.dataset.name || opt.textContent) : "Chưa phân thôn");
+    fd.append("commune_code", (vilCode && opt) ? (opt.dataset.com || "") : "");
     fd.append("location_label", val("dph-loc") || "");
     fd.append("caption", val("dph-cap") || "");
     fd.append("capture_source", srcMode);
