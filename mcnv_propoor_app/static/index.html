@@ -2303,6 +2303,25 @@
     .pp-alert-txt { display: flex; flex-direction: column; min-width: 0; }
     .pp-alert-txt b { font-size: 12.5px; color: #0F172A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .pp-alert-txt small { font-size: 11.5px; color: #64748B; }
+    @media (max-width: 720px) {
+      .modal-box.pp-eval-modal { width: 97vw !important; max-width: 97vw !important; padding: 12px !important; margin: 6px auto !important; }
+      .modal-box.pp-eval-modal .form-grid { grid-template-columns: 1fr !important; }
+      .de-ind-scroll { max-height: 50vh !important; }
+      #de-ind-tbl thead { display: none; }
+      #de-ind-tbl, #de-ind-tbl tbody, #de-ind-tbl tr, #de-ind-tbl td { display: block; width: 100% !important; }
+      #de-ind-tbl tr.de-ind-row {
+        margin: 8px; width: calc(100% - 16px) !important;
+        border: 1px solid #CBD5E1; border-radius: 6px; padding: 8px; background: #F8FAFC;
+      }
+      #de-ind-tbl td { border-bottom: none !important; padding: 4px 2px !important; }
+      #de-ind-tbl td[data-lbl="Giá trị"]::before,
+      #de-ind-tbl td[data-lbl="Value"]::before,
+      #de-ind-tbl td[data-lbl="Ghi chú"]::before,
+      #de-ind-tbl td[data-lbl="Note"]::before {
+        content: attr(data-lbl); display: block; font-size: 11.5px; font-weight: 700; color: #475569; margin-bottom: 2px;
+      }
+      #de-ind-tbl input { font-size: 15px !important; padding: 7px 8px !important; background: #FFFFFF; }
+    }
   </style>
 </head>
 
@@ -3139,17 +3158,17 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261203-53" />
-  <script src="/static/app.js?v=20261203-53"></script>
-  <script src="/static/validation-alerts.js?v=20261203-53"></script>
-  <script src="/static/propoor-blocks.js?v=20261203-53"></script>
-  <script src="/static/mn-kindergarten.js?v=20261203-53"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261203-54" />
+  <script src="/static/app.js?v=20261203-54"></script>
+  <script src="/static/validation-alerts.js?v=20261203-54"></script>
+  <script src="/static/propoor-blocks.js?v=20261203-54"></script>
+  <script src="/static/mn-kindergarten.js?v=20261203-54"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>
   <script src="/static/ai/ai-knowledge.js"></script>
-  <script src="/static/ai/ai-copilot.js?v=20261203-53"></script>
-  <script src="/static/ai/mcnv-ai.js?v=20261203-53"></script>
+  <script src="/static/ai/ai-copilot.js?v=20261203-54"></script>
+  <script src="/static/ai/mcnv-ai.js?v=20261203-54"></script>
 </body>
 
 </html>

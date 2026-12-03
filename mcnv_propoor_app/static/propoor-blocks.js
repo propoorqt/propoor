@@ -773,24 +773,24 @@ function renderEvalIndicatorsBox(tgCode, savedValues) {
       <option value="4/5 điểm"></option><option value="5/5 điểm"></option><option value="Tăng >= 20%"></option><option value="Ổn định"></option>
     </datalist>
     <div style="font-weight:700;color:#1B5E20;margin-bottom:6px">${vi ? `Bộ chỉ số Giám sát & Đánh giá chuyên đề [${esc(tgCode)}] (${inds.length} chỉ số — chọn đáp án gợi ý hoặc nhập số)` : `Indicators for [${esc(tgCode)}] (${inds.length})`}</div>
-    <div style="max-height:260px;overflow:auto;border:1px solid #d1d5db;border-radius:8px;background:#fff">
-      <table style="width:100%;font-size:13px;border-collapse:collapse">
-        <thead style="position:sticky;top:0;background:#1B5E20;color:#fff">
+    <div class="de-ind-scroll" style="max-height:340px;overflow:auto;border:1px solid #d1d5db;border-radius:8px;background:#fff">
+      <table id="de-ind-tbl" style="width:100%;font-size:13px;border-collapse:collapse">
+        <thead style="position:sticky;top:0;background:#1B5E20;color:#fff;z-index:2">
           <tr>
-            <th style="text-align:left;padding:6px">Mã / Chỉ số</th>
-            <th style="text-align:left;padding:6px">ĐVT & Mục tiêu</th>
-            <th style="text-align:left;padding:6px;width:165px">Giá trị (Droplist / Nhập)</th>
-            <th style="text-align:left;padding:6px;width:150px">Ghi chú</th>
+            <th style="text-align:left;padding:7px 8px;width:36%">${vi ? "Mã / Chỉ số" : "Code / Indicator"}</th>
+            <th style="text-align:left;padding:7px 8px;width:20%">${vi ? "ĐVT & Mục tiêu" : "Unit & Target"}</th>
+            <th style="text-align:left;padding:7px 8px;width:22%">${vi ? "Giá trị (Droplist / Nhập)" : "Value"}</th>
+            <th style="text-align:left;padding:7px 8px;width:22%">${vi ? "Ghi chú" : "Note"}</th>
           </tr>
         </thead>
         <tbody>
           ${inds.map(i => {
             const sv = savedMap[i.code] || {};
             return `<tr class="de-ind-row" data-code="${esc(i.code)}" data-name="${esc(i.name_vi)}" data-unit="${esc(i.unit)}">
-              <td style="padding:5px 6px;border-bottom:1px solid #f1f5f9"><b>${esc(i.code)}</b> — ${esc(vi ? i.name_vi : (i.name_en || i.name_vi))}<div class="muted" style="font-size:11px">${esc(i.frequency)}</div></td>
-              <td style="padding:5px 6px;border-bottom:1px solid #f1f5f9">${esc(i.unit)}<div class="muted" style="font-size:11px">MT: ${esc(i.target_value)}</div></td>
-              <td style="padding:4px 6px;border-bottom:1px solid #f1f5f9"><input class="de-ind-val" list="de-ind-presets" value="${esc(sv.value || "")}" placeholder="${esc(i.unit)}" style="width:100%;padding:4px 6px;font-size:13px"></td>
-              <td style="padding:4px 6px;border-bottom:1px solid #f1f5f9"><input class="de-ind-note" value="${esc(sv.note || "")}" placeholder="..." style="width:100%;padding:4px 6px;font-size:13px"></td>
+              <td data-lbl="${vi ? "Chỉ số" : "Indicator"}" style="padding:6px 8px;border-bottom:1px solid #f1f5f9"><b>${esc(i.code)}</b> — ${esc(vi ? i.name_vi : (i.name_en || i.name_vi))}<div class="muted" style="font-size:11px">${esc(i.frequency)}</div></td>
+              <td data-lbl="${vi ? "ĐVT & Mục tiêu" : "Unit & Target"}" style="padding:6px 8px;border-bottom:1px solid #f1f5f9">${esc(i.unit)}<div class="muted" style="font-size:11px">MT: ${esc(i.target_value)}</div></td>
+              <td data-lbl="${vi ? "Giá trị" : "Value"}" style="padding:5px 8px;border-bottom:1px solid #f1f5f9"><input class="de-ind-val" list="de-ind-presets" value="${esc(sv.value || "")}" placeholder="${esc(i.unit)}" style="width:100%;padding:6px 8px;font-size:13.5px;border:1px solid #CBD5E1;border-radius:4px"></td>
+              <td data-lbl="${vi ? "Ghi chú" : "Note"}" style="padding:5px 8px;border-bottom:1px solid #f1f5f9"><input class="de-ind-note" value="${esc(sv.note || "")}" placeholder="${vi ? "Nhập ghi chú..." : "Note..."}" style="width:100%;padding:6px 8px;font-size:13.5px;border:1px solid #CBD5E1;border-radius:4px"></td>
             </tr>`;
           }).join("")}
         </tbody>
@@ -819,7 +819,7 @@ function openActivityEvalForm(activityId, editId) {
   const phases = ["Theo hoạt động kế hoạch", "Đầu kỳ (Baseline)", "Giữa kỳ (Midline)", "Cuối kỳ (Endline)"];
   const html = `
     <div class="modal-backdrop on" id="modal-pp-dynamic">
-      <div class="modal-box" style="max-width:860px;max-height:92vh;overflow-y:auto">
+      <div class="modal-box pp-eval-modal" style="width:min(1140px, 96vw);max-width:1140px;max-height:92vh;overflow-y:auto">
         <div class="modal-head"><h3>${editId ? (vi ? "Sửa Đánh giá Hoạt động & Chỉ số" : "Edit Activity Evaluation") : (vi ? "Ghi nhận Giám sát & Đánh giá (Kế hoạch + Đầu/Giữa/Cuối kỳ)" : "Record Activity Evaluation")}</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
         <form onsubmit="submitActivityEval(event, ${editId || "null"})">
           <div class="form-grid">
