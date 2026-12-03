@@ -223,11 +223,8 @@ function renderMobileNav() {
 
 function toggleNav() {
   closeRibbonDropdown();
-  if (document.body.classList.contains("in-workspace")) {
-    document.body.classList.toggle("sb-open");
-  } else {
-    $("mobile-nav").classList.toggle("on");
-  }
+  if (typeof renderSidebar === "function") renderSidebar();
+  document.body.classList.toggle("sb-open");
 }
 
 // Auto-hide mobile sidebar/nav when tapping middle of screen (outside menu & toggle button)
