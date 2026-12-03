@@ -43,7 +43,9 @@
       height: 100%;
       background: var(--bg);
       color: var(--tx);
-      font-size: 14px;
+      font-size: 15px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
     }
 
     button {
@@ -52,12 +54,15 @@
     }
 
     h2 {
-      font-size: 20px;
+      font-size: 22px;
+      font-weight: 800;
       color: var(--g);
+      letter-spacing: -0.2px;
     }
 
     h3 {
-      font-size: 15px;
+      font-size: 16.5px;
+      font-weight: 700;
       color: var(--tx);
     }
 
@@ -470,32 +475,49 @@
 
     .tbl-wrap {
       overflow: auto;
-      border: 1px solid var(--bd);
+      -webkit-overflow-scrolling: touch;
+      border: 1px solid #CBD5E1;
       border-radius: 8px;
-      background: #fff;
+      background: #FFFFFF;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
     }
 
     table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 13px;
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+      background: #FFFFFF;
     }
 
     th {
-      background: var(--g);
-      color: #fff;
-      padding: 8px 10px;
+      background: #1B5E20;
+      color: #FFFFFF;
+      font-size: 13.5px;
+      font-weight: 700;
+      padding: 10px 12px;
       text-align: left;
+      border: 1px solid #14532D;
       position: sticky;
       top: 0;
       white-space: nowrap;
-      z-index: 1;
+      z-index: 2;
     }
 
     td {
-      padding: 7px 10px;
-      border-bottom: 1px solid var(--bd-soft);
-      vertical-align: top;
+      padding: 9px 12px;
+      border: 1px solid #E2E8F0;
+      vertical-align: middle;
+      color: #1E293B;
+      line-height: 1.45;
+    }
+
+    tbody tr:nth-child(even) {
+      background: #F8FAFC;
+    }
+
+    tbody tr:hover {
+      background: #ECFDF5 !important;
     }
 
     tbody tr.clickable {
@@ -504,7 +526,17 @@
 
     tbody tr.clickable:hover,
     tbody tr.sel {
-      background: var(--g-soft);
+      background: #DCFCE7 !important;
+    }
+
+    @media (max-width: 768px) {
+      html, body { font-size: 13.5px; }
+      h2 { font-size: 18px; }
+      h3 { font-size: 15px; }
+      table { font-size: 13px; }
+      th { font-size: 12.5px; padding: 8px 9px; }
+      td { padding: 7px 9px; }
+      input, select, textarea, .btn { font-size: 14px; }
     }
 
     td.num,
@@ -1833,11 +1865,11 @@
     .pp-portal-bg > * { position: relative; z-index: 1; }
     .pp-portal-hero {
       text-align: center; max-width: 920px; margin-bottom: 26px;
-      background: rgba(255, 255, 255, 0.78);
-      backdrop-filter: blur(6px);
+      background: rgba(255, 255, 255, 0.94);
       padding: 14px 28px;
-      border-radius: 14px;
-      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+      border-radius: 12px;
+      border: 1px solid #CBD5E1;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
     }
     .pp-portal-hero h1 { font-size: 28px; font-weight: 800; color: #1B5E20; margin-bottom: 6px; }
     .pp-portal-hero .pp-full-name { font-size: 15px; font-weight: 600; color: #334155; line-height: 1.45; }
@@ -1921,8 +1953,8 @@
     }
     .pp-sb-item {
       width: 100%; display: flex; align-items: center; gap: 10px;
-      padding: 8px 10px; border-radius: 6px; border: none; border-left: 3px solid transparent;
-      background: transparent; color: #334155; font-size: 13px; font-weight: 600; text-align: left;
+      padding: 9px 10px; border-radius: 6px; border: none; border-left: 3px solid transparent;
+      background: transparent; color: #334155; font-size: 14px; font-weight: 600; text-align: left;
       margin-bottom: 2px; transition: background .12s ease, color .12s ease;
     }
     .pp-sb-item svg { width: 16px; height: 16px; stroke: #64748B; flex-shrink: 0; }
@@ -2838,15 +2870,11 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css" />
-  <script src="/static/app.js?v=20261203-20"></script>
-  <script src="/static/propoor-blocks.js?v=20261203-20"></script>
+  <script src="/static/app.js?v=20261203-21"></script>
+  <script src="/static/propoor-blocks.js?v=20261203-21"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>
-  <script src="/static/ai/ai-knowledge.js"></script>
-  <script src="/static/ai/ai-copilot.js"></script>
-  <script src="/static/ai/mcnv-ai.js"></script>
 </body>
 
 </html>
