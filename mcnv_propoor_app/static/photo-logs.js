@@ -58,22 +58,148 @@
     document.body.insertAdjacentHTML("beforeend", html);
   };
 
+  let _camStream = null;
+  let _camFacing = "environment";
+  let _capturedBlob = null;
+
+  window.stopPhotoCamera = function () {
+    if (_camStream) {
+      try { _camStream.getTracks().forEach(t => t.stop()); } catch (_) {}
+      _camStream = null;
+    }
+  };
+
+  window.closePhotoModal = function () {
+    window.stopPhotoCamera();
+    _capturedBlob = null;
+    if (typeof closeDynModal === "function") closeDynModal();
+  };
+
+  window.startPhotoCamera = async function () {
+    const vi = isVi();
+    window.stopPhotoCamera();
+    const vid = $("dph-video");
+    const prev = $("dph-preview");
+    const capBtn = $("dph-btn-snap");
+    const retakeBtn = $("dph-btn-retake");
+    const fallbackBox = $("dph-cam-fallback");
+    if (!vid) return;
+    _capturedBlob = null;
+    if (prev) prev.style.display = "none";
+    vid.style.display = "block";
+    if (capBtn) capBtn.style.display = "inline-flex";
+    if (retakeBtn) retakeBtn.style.display = "none";
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      vid.style.display = "none";
+      if (capBtn) capBtn.style.display = "none";
+      if (fallbackBox) fallbackBox.style.display = "block";
+      return;
+    }
+    try {
+      _camStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: _camFacing }, width: { ideal: 1280 }, height: { ideal: 960 } },
+        audio: false,
+      });
+      vid.srcObject = _camStream;
+      await vid.play().catch(() => {});
+      if (fallbackBox) fallbackBox.style.display = "none";
+    } catch (err) {
+      vid.style.display = "none";
+      if (capBtn) capBtn.style.display = "none";
+      if (fallbackBox) {
+        fallbackBox.style.display = "block";
+        const msgEl = $("dph-cam-err");
+        if (msgEl) msgEl.textContent = vi ? "Không mở được camera trực tiếp trong trình duyệt — hãy bấm nút bên dưới để chụp bằng Camera của máy:" : "Browser camera unavailable — tap below to open device Camera:";
+      }
+    }
+  };
+
+  window.switchPhotoCamera = function () {
+    _camFacing = _camFacing === "environment" ? "user" : "environment";
+    window.startPhotoCamera();
+  };
+
+  window.snapPhotoFrame = function () {
+    const vid = $("dph-video");
+    const prev = $("dph-preview");
+    const capBtn = $("dph-btn-snap");
+    const retakeBtn = $("dph-btn-retake");
+    if (!vid || !vid.videoWidth) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = vid.videoWidth;
+    canvas.height = vid.videoHeight;
+    canvas.getContext("2d").drawImage(vid, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(blob => {
+      if (!blob) return;
+      _capturedBlob = blob;
+      if (prev) {
+        prev.src = URL.createObjectURL(blob);
+        prev.style.display = "block";
+      }
+      vid.style.display = "none";
+      if (capBtn) capBtn.style.display = "none";
+      if (retakeBtn) retakeBtn.style.display = "inline-flex";
+      window.stopPhotoCamera();
+    }, "image/jpeg", 0.9);
+  };
+
+  window.onNativeCamFilePicked = function (inp) {
+    const f = inp && inp.files && inp.files[0];
+    const prev = $("dph-preview");
+    const vid = $("dph-video");
+    if (!f) return;
+    _capturedBlob = f;
+    window.stopPhotoCamera();
+    if (vid) vid.style.display = "none";
+    if (prev) {
+      prev.src = URL.createObjectURL(f);
+      prev.style.display = "block";
+    }
+  };
+
   window.openPhotoCaptureModal = function (sourceMode) {
     const vi = isVi();
     const isUpload = sourceMode === "upload";
+    _capturedBlob = null;
+    window.stopPhotoCamera();
     const u = currentUserInfo();
     const blk = (window.PP && PP.activeBlock && PP.activeBlock !== "ALL") ? PP.activeBlock : "HO";
     const blks = typeof allowedBlockCodes === "function" ? allowedBlockCodes() : ["THT", "HO", "NT", "MN"];
     const vils = villagesList();
+    const cameraBlock = isUpload ? `
+              <div class="full"><label class="fl">${vi ? "Chọn tệp ảnh (Mọi định dạng, tự thu gọn Max 500px)" : "Select Image (Max 500px)"}</label>
+                <input type="file" id="dph-file" accept="image/*" required>
+              </div>` : `
+              <div class="full" style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:8px;padding:10px;">
+                <label class="fl" style="margin-bottom:6px;display:block;">${vi ? "📷 Camera chụp ảnh trực tiếp (Max 500px)" : "📷 Live Camera Capture (Max 500px)"}</label>
+                <video id="dph-video" autoplay playsinline muted style="width:100%;max-height:260px;border-radius:6px;background:#0F172A;object-fit:cover;"></video>
+                <img id="dph-preview" style="display:none;width:100%;max-height:260px;border-radius:6px;object-fit:contain;background:#0F172A;">
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center;">
+                  <button type="button" id="dph-btn-snap" class="btn" onclick="snapPhotoFrame()">📸 ${vi ? "Chụp ảnh ngay" : "Snap Photo"}</button>
+                  <button type="button" id="dph-btn-retake" class="btn ghost" style="display:none" onclick="startPhotoCamera()">🔄 ${vi ? "Chụp lại" : "Retake"}</button>
+                  <button type="button" class="btn ghost sm" onclick="switchPhotoCamera()">🔁 ${vi ? "Đổi camera" : "Flip"}</button>
+                  <label class="btn ghost sm" style="cursor:pointer;margin:0;">
+                    📱 ${vi ? "Mở Camera gốc" : "Device Camera"}
+                    <input type="file" id="dph-file" accept="image/*" capture="environment" style="display:none" onchange="onNativeCamFilePicked(this)">
+                  </label>
+                </div>
+                <div id="dph-cam-fallback" style="display:none;margin-top:8px;">
+                  <div id="dph-cam-err" class="muted" style="font-size:12px;margin-bottom:6px;"></div>
+                  <label for="dph-file" class="btn" style="cursor:pointer;display:inline-flex;">📷 ${vi ? "Bấm để chụp bằng Camera điện thoại" : "Tap to open Phone Camera"}</label>
+                </div>
+              </div>`;
+
     const html = `
       <div class="modal-backdrop on" id="modal-pp-dynamic">
-        <div class="modal-box" style="max-width:560px">
+        <div class="modal-box" style="max-width:580px;max-height:92vh;overflow-y:auto;">
           <div class="modal-head">
             <h3>${isUpload ? (vi ? "📤 Tải ảnh lên (Tự động gắn Watermark)" : "📤 Upload Photo (Auto Watermark)") : (vi ? "📷 Chụp ảnh Nhật ký Hiện trường" : "📷 Capture Field Photo")}</h3>
-            <button class="x-btn" onclick="closeDynModal()">✕</button>
+            <button class="x-btn" onclick="closePhotoModal()">✕</button>
           </div>
           <form onsubmit="submitPhotoLog(event, '${isUpload ? "upload" : "camera"}')">
             <div class="form-grid">
+              ${cameraBlock}
               <div><label class="fl">${vi ? "Chuyên đề" : "Thematic Group"}</label>
                 <select id="dph-tg" required>
                   ${blks.map(c => `<option value="${c}" ${blk === c ? "selected" : ""}>${esc(typeof ppGroupLabel === "function" ? ppGroupLabel(c) : c)}</option>`).join("")}
@@ -101,15 +227,12 @@
                   <button type="button" class="btn ghost sm" onclick="capturePhotoGps()">📍 GPS</button>
                 </div>
               </div>
-              <div class="full"><label class="fl">${isUpload ? (vi ? "Chọn tệp ảnh (Mọi định dạng, tự thu gọn Max 500px)" : "Select Image (Max 500px)") : (vi ? "Chụp / Chọn ảnh từ Camera (Max 500px)" : "Capture Photo (Max 500px)")}</label>
-                <input type="file" id="dph-file" accept="image/*" ${isUpload ? "" : 'capture="environment"'} required>
-              </div>
               <div class="full"><label class="fl">${vi ? "Nội dung nhật ký hiện trường" : "Field Log Caption"}</label>
                 <textarea id="dph-cap" rows="2" placeholder="${vi ? "Mô tả hoạt động, hiện trạng..." : "Describe activity..."}"></textarea>
               </div>
             </div>
             <div class="form-actions">
-              <button type="button" class="btn ghost" onclick="closeDynModal()">${esc(t("common_cancel"))}</button>
+              <button type="button" class="btn ghost" onclick="closePhotoModal()">${esc(t("common_cancel"))}</button>
               <button type="submit" class="btn">${vi ? "Lưu & Đóng Watermark" : "Save & Watermark"}</button>
             </div>
           </form>
@@ -117,6 +240,7 @@
       </div>`;
     document.body.insertAdjacentHTML("beforeend", html);
     capturePhotoGps(true);
+    if (!isUpload) window.startPhotoCamera();
   };
 
   window.capturePhotoGps = function (silent) {
@@ -138,12 +262,16 @@
   window.submitPhotoLog = async function (e, srcMode) {
     e.preventDefault();
     const fileInput = $("dph-file");
-    const file = fileInput && fileInput.files && fileInput.files[0];
-    if (!file) { toast(isVi() ? "Vui lòng chọn hoặc chụp một bức ảnh" : "Select an image", true); return; }
+    const pickedFile = fileInput && fileInput.files && fileInput.files[0];
+    const fileToSend = _capturedBlob || pickedFile;
+    if (!fileToSend) {
+      toast(isVi() ? "Vui lòng bấm 'Chụp ảnh ngay' hoặc chọn ảnh trước khi lưu" : "Capture or select an image first", true);
+      return;
+    }
     const vilSel = $("dph-vil");
     const opt = vilSel && vilSel.options[vilSel.selectedIndex];
     const fd = new FormData();
-    fd.append("file", file);
+    fd.append("file", fileToSend, fileToSend.name || "camera_capture.jpg");
     fd.append("target_group_code", val("dph-tg") || "ALL");
     fd.append("village_code", val("dph-vil") || "");
     fd.append("village_name", opt ? (opt.dataset.name || opt.textContent) : "");
@@ -164,7 +292,7 @@
         const err = await res.json().catch(() => ({}));
         throw new Error(err.detail || t("err_generic"));
       }
-      closeDynModal();
+      window.closePhotoModal();
       toast(isVi() ? "Đã lưu ảnh (Max 500px) & đóng dấu Watermark!" : "Photo saved & watermarked!");
       if (window.S && S.view === "portal") await renderPortalGallery();
       else await renderPropoorPhotos();
