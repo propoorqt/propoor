@@ -284,6 +284,7 @@ def list_indicators(
 
 
 class IndicatorIn(BaseModel):
+    code: Optional[str] = ""
     scope: str = "Chung"
     applicable_groups: str = "ALL"
     frequency: str = "Theo giai đoạn"
@@ -301,9 +302,52 @@ def update_indicator(ind_id: int, payload: IndicatorIn, db: Session = Depends(ge
     ind = db.query(MeIndicator).filter(MeIndicator.id == ind_id).first()
     if not ind:
         raise HTTPException(404, "Indicator not found")
-    for k, v in payload.model_dump().items():
+    for k, v in payload.model_dump(exclude={"code"}).items():
         setattr(ind, k, v)
     audit(db, user, "update", "me_indicators", ind_id, ind.code)
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/indicators")
+def create_indicator(payload: IndicatorIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    if not _is_privileged(user):
+        raise HTTPException(403, "Only Admins can create M&E indicators")
+    code = (payload.code or "").strip().upper()
+    if not code:
+        raise HTTPException(400, "Indicator code is required")
+    if db.query(MeIndicator).filter(MeIndicator.code == code).first():
+        raise HTTPException(400, f"Indicator code '{code}' already exists")
+    ind = MeIndicator(
+        code=code,
+        scope=payload.scope,
+        applicable_groups=payload.applicable_groups,
+        frequency=payload.frequency,
+        name_vi=payload.name_vi,
+        name_en=payload.name_en,
+        unit=payload.unit,
+        baseline_value=payload.baseline_value,
+        target_value=payload.target_value,
+        storage_level="Bảng Chắt",
+        source_ref="Quản trị viên PRO-POOR",
+    )
+    db.add(ind)
+    db.flush()
+    audit(db, user, "create", "me_indicators", ind.id, ind.code)
+    db.commit()
+    return {"id": ind.id, "code": ind.code}
+
+
+@router.delete("/indicators/{ind_id}")
+def delete_indicator(ind_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    if not _is_privileged(user):
+        raise HTTPException(403, "Only Admins can delete M&E indicators")
+    ind = db.query(MeIndicator).filter(MeIndicator.id == ind_id).first()
+    if not ind:
+        raise HTTPException(404, "Indicator not found")
+    code = ind.code
+    db.delete(ind)
+    audit(db, user, "delete", "me_indicators", ind_id, code)
     db.commit()
     return {"ok": True}
 

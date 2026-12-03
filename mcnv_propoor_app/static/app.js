@@ -1628,22 +1628,23 @@ async function renderUsers() {
   S.users = users;
   fillSelect("u-role", roles.map(r => ({ v: r.code, l: nm(r, "name") })));
   $("users-body").innerHTML = users.map(u => {
-    const blkText = !u.allowed_blocks || u.allowed_blocks === "ALL" ? "Tất cả (04 CĐ)" : u.allowed_blocks;
-    const customBadge = u.custom_permissions ? `<span class="badge b-ok" style="margin-left:4px">Chi tiết (${(u.custom_permissions.views || []).length} view)</span>` : "";
+    const vi = getLang() === "vi";
+    const blkText = !u.allowed_blocks || u.allowed_blocks === "ALL" ? (vi ? "Tất cả (04 Chuyên đề)" : "All (4 Groups)") : u.allowed_blocks;
+    const customBadge = u.custom_permissions ? `<span class="badge b-ok" style="margin-left:4px">${vi ? "Chi tiết" : "Custom"} (${(u.custom_permissions.views || []).length})</span>` : "";
     const isSelf = u.id === me.id;
     const statusBadge = u.is_active
-      ? `<span class="badge b-ok">Active</span>`
-      : `<span class="badge b-bad">Ngừng HĐ</span>`;
+      ? `<span class="badge b-ok">${vi ? "Hoạt động" : "Active"}</span>`
+      : `<span class="badge b-bad">${vi ? "Ngừng hoạt động" : "Inactive"}</span>`;
     return `<tr>
       <td><b>${esc(u.username)}</b></td>
       <td>${esc(u.full_name)}</td>
       <td>${esc(nm(u, "role_name"))}${customBadge}</td>
-      <td>${esc(u.assigned_commune === "ALL" ? t("usr_scope_all") : u.assigned_commune)}<div class="muted" style="font-size:11px">CĐ: ${esc(blkText)}</div></td>
+      <td>${esc(u.assigned_commune === "ALL" ? t("usr_scope_all") : u.assigned_commune)}<div class="muted" style="font-size:11px">${vi ? "Chuyên đề" : "Groups"}: ${esc(blkText)}</div></td>
       <td>${statusBadge}</td>
       <td style="white-space:nowrap">
-        <button class="btn ghost sm" onclick="openUserForm(${u.id})">🔐 Phân quyền</button>
-        ${!isSelf ? `<button class="btn ghost sm" onclick="toggleUserActive(${u.id}, ${!u.is_active})">${u.is_active ? "⏸️ Ngừng HĐ" : "▶️ Active"}</button>` : ""}
-        ${!isSelf ? `<button class="btn danger sm" onclick="deleteUser(${u.id}, '${esc(u.username)}')">🗑️ Xóa</button>` : ""}
+        <button class="btn ghost sm" onclick="openUserForm(${u.id})">🔐 ${vi ? "Phân quyền" : "Permissions"}</button>
+        ${!isSelf ? `<button class="btn ghost sm" onclick="toggleUserActive(${u.id}, ${!u.is_active})">${u.is_active ? (vi ? "⏸️ Ngừng hoạt động" : "⏸️ Deactivate") : (vi ? "▶️ Kích hoạt" : "▶️ Activate")}</button>` : ""}
+        ${!isSelf ? `<button class="btn danger sm" onclick="deleteUser(${u.id}, '${esc(u.username)}')">🗑️ ${vi ? "Xóa" : "Delete"}</button>` : ""}
       </td>
     </tr>`;
   }).join("");
@@ -1743,7 +1744,7 @@ function renderUserPermMatrix(u) {
           <thead style="position:sticky;top:0;background:#1B5E20;color:#fff">
             <tr>
               <th style="text-align:left;padding:6px 8px">Giao diện / Chuyên đề</th>
-              <th style="padding:6px">Vào View</th>
+              <th style="padding:6px">Mở trang</th>
               ${PERM_ACTIONS.map(a => `<th style="padding:6px">${esc(a.label)}</th>`).join("")}
             </tr>
           </thead>
@@ -1959,11 +1960,12 @@ function enhanceSingleTable(tbl) {
     const vis = all.filter(r => r.style.display !== "none");
     return { total: all.length, vis: vis.length };
   };
+  const vi = getLang() === "vi";
   bar.innerHTML = `
-    <input type="search" class="excel-search" placeholder="🔍 Lọc nhanh dữ liệu trong bảng...">
+    <input type="search" class="excel-search" placeholder="${vi ? "🔍 Lọc nhanh dữ liệu trong bảng..." : "🔍 Quick filter table..."}">
     <div class="excel-meta">
       <span class="excel-count"></span>
-      <button type="button" class="btn ghost sm excel-clear" style="display:none">↺ Xóa lọc</button>
+      <button type="button" class="btn ghost sm excel-clear" style="display:none">${vi ? "↺ Xóa lọc" : "↺ Clear"}</button>
     </div>
   `;
   anchor.parentNode.insertBefore(bar, anchor);

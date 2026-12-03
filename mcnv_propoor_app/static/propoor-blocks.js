@@ -311,12 +311,12 @@ async function renderPropoorIndicators() {
     <div class="page-head">
       <h2>${blkFilter ? `[${esc(blkFilter)}] ` : ""}${vi ? "Báo cáo Hợp nhất & Hệ thống Chỉ số Chuẩn hóa" : "Consolidated Report & M&E Indicators"}</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <a class="btn" href="/api/propoor/export-consolidated" onclick="downloadConsolidatedExcel(event)">${vi ? "Xuất Excel Hợp nhất (5 Khối)" : "Export Consolidated Excel"}</a>
+        <a class="btn" href="/api/propoor/export-consolidated" onclick="downloadConsolidatedExcel(event)">${vi ? "Xuất Excel Hợp nhất (04 Chuyên đề)" : "Export Consolidated Excel (4 Groups)"}</a>
       </div>
     </div>
 
     <div class="kpi-grid" style="margin-bottom:14px;">
-      <div class="kpi clickable" onclick="openProjectWide('${can("view") ? "households" : "propoor_indicators"}')"><div class="lbl">${vi ? "Tổng đối tượng (Bảng Cha)" : "Total Entities"}</div><div class="val">${ppFmt(tot.entities)}</div></div>
+      <div class="kpi clickable" onclick="openProjectWide('${can("view") ? "households" : "propoor_indicators"}')"><div class="lbl">${vi ? "Tổng đối tượng hưởng lợi" : "Total Entities"}</div><div class="val">${ppFmt(tot.entities)}</div></div>
       <div class="kpi clickable" onclick="go('propoor_leaders')"><div class="lbl">${vi ? "Thôn chuẩn sau sáp nhập" : "Merged Villages"}</div><div class="val">${ppFmt(tot.villages)}</div></div>
       <div class="kpi clickable" onclick="go('propoor_budget')"><div class="lbl">${vi ? `Ngân sách MCNV (${cur})` : `MCNV Budget (${cur})`}</div><div class="val">${ppMoney(tot.budget_mcnv_vnd)}</div></div>
       <div class="kpi clickable" onclick="go('propoor_budget')"><div class="lbl">${vi ? `Vốn đối ứng (${cur})` : `Counterpart (${cur})`}</div><div class="val">${ppMoney(tot.budget_counterpart_vnd)}</div></div>
@@ -324,11 +324,11 @@ async function renderPropoorIndicators() {
     </div>
 
     <div class="card" style="margin-bottom:14px;">
-      <h3 style="margin-bottom:8px;">1. ${vi ? "Tổng hợp 05 Khối đối tượng toàn Dự án Pro Poor" : "Summary of All 5 Target Blocks"}</h3>
+      <h3 style="margin-bottom:8px;">1. ${vi ? "Tổng hợp 04 Chuyên đề toàn Dự án PRO-POOR" : "Summary of All 4 Thematic Groups (PRO-POOR)"}</h3>
       <div class="tbl-wrap"><table>
         <thead><tr>
-          <th>${vi ? "Mã Khối" : "Code"}</th>
-          <th>${vi ? "Tên Khối" : "Block Name"}</th>
+          <th>${vi ? "Mã Chuyên đề" : "Code"}</th>
+          <th>${vi ? "Tên Chuyên đề" : "Group Name"}</th>
           <th>${vi ? "Tổng đối tượng" : "Total"}</th>
           <th>${vi ? "Hướng Phùng" : "Huong Phung"}</th>
           <th>${vi ? "Hướng Lập" : "Huong Lap"}</th>
@@ -355,7 +355,7 @@ async function renderPropoorIndicators() {
     <div class="card" style="margin-bottom:14px;">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
         <h3>2. ${vi ? "Danh mục Chỉ số Chuẩn hóa (Chung / Riêng & 1 lần / Theo giai đoạn)" : "Standardized Indicators (Common/Specific & Frequency)"}</h3>
-        <div style="display:flex;gap:6px;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
           <select id="pp-ind-scope" onchange="filterPropoorIndicators()">
             <option value="">${vi ? "Tất cả phạm vi" : "All scopes"}</option>
             <option value="Chung">${vi ? "Chỉ số Chung" : "Common"}</option>
@@ -365,6 +365,7 @@ async function renderPropoorIndicators() {
             <option value="">${vi ? "Tất cả 04 Chuyên đề" : "All 4 Groups"}</option>
             ${allowedBlockCodes().map(c => `<option value="${c}" ${blkFilter === c ? "selected" : ""}>${esc(ppGroupLabel(c))}</option>`).join("")}
           </select>
+          ${(me.role_code === "admin" || me.role_code === "project_manager" || can("manage_users")) ? `<button class="btn sm" onclick="openIndicatorForm()">+ ${vi ? "Thêm chỉ số" : "Add Indicator"}</button>` : ""}
         </div>
       </div>
       <div class="tbl-wrap" id="pp-ind-table"></div>
@@ -377,7 +378,7 @@ async function renderPropoorIndicators() {
       </div>
       <div class="tbl-wrap"><table>
         <thead><tr>
-          <th>Chat_ID</th><th>Cha_ID</th><th>${vi ? "Mã Chỉ Số" : "Indicator"}</th><th>${vi ? "Kỳ báo cáo" : "Period"}</th>
+          <th>${vi ? "Mã bản ghi" : "Record ID"}</th><th>${vi ? "Mã đối tượng" : "Entity ID"}</th><th>${vi ? "Mã Chỉ Số" : "Indicator"}</th><th>${vi ? "Kỳ báo cáo" : "Period"}</th>
           <th>${vi ? "Ngày" : "Date"}</th><th>${vi ? "Giá trị" : "Value"}</th><th>GPS</th><th>${vi ? "Ghi chú" : "Note"}</th>
           ${can("edit") ? `<th>${esc(t("common_actions"))}</th>` : ""}
         </tr></thead>
@@ -407,6 +408,7 @@ function filterPropoorIndicators() {
   const sc = val("pp-ind-scope");
   const gr = val("pp-ind-grp");
   const vi = ppIsVi();
+  const isPriv = me && (me.role_code === "admin" || me.role_code === "project_manager" || can("manage_users"));
   const rows = PP.indicators.filter(i =>
     (!sc || i.scope === sc) &&
     (!gr || (i.applicable_groups || "").includes(gr) || i.applicable_groups === "ALL")
@@ -415,13 +417,14 @@ function filterPropoorIndicators() {
   if (!el) return;
   el.innerHTML = `<table>
     <thead><tr>
-      <th>${vi ? "Mã" : "Code"}</th><th>${vi ? "Phạm vi" : "Scope"}</th><th>${vi ? "Nhóm" : "Groups"}</th>
+      <th>${vi ? "Mã" : "Code"}</th><th>${vi ? "Phạm vi" : "Scope"}</th><th>${vi ? "Chuyên đề" : "Groups"}</th>
       <th>${vi ? "Chu kỳ" : "Frequency"}</th><th>${vi ? "Tên chỉ số" : "Indicator"}</th>
-      <th>${vi ? "ĐVT" : "Unit"}</th><th>Baseline</th><th>${vi ? "Mục tiêu" : "Target"}</th>
+      <th>${vi ? "ĐVT" : "Unit"}</th><th>${vi ? "Đầu kỳ" : "Baseline"}</th><th>${vi ? "Mục tiêu" : "Target"}</th>
+      ${isPriv ? `<th>${esc(t("common_actions"))}</th>` : ""}
     </tr></thead>
     <tbody>${rows.map(r => {
       const grpBadges = (r.applicable_groups || "").split(",").map(g => g.trim()).filter(Boolean)
-        .map(g => `<span class="badge clickable" onclick="selectPropoorBlock('${esc(g)}')">${esc(g)}</span>`).join(" ");
+        .map(g => `<span class="badge clickable" onclick="selectPropoorBlock('${esc(g)}')">${esc(ppGroupLabel(g))}</span>`).join(" ");
       return `<tr>
         <td><b class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="go('propoor_plan')">${esc(r.code)}</b></td>
         <td><span class="badge ${r.scope === "Chung" ? "ok" : "warn"}">${esc(r.scope)}</span></td>
@@ -431,9 +434,91 @@ function filterPropoorIndicators() {
         <td>${esc(r.unit)}</td>
         <td>${esc(r.baseline_value)}</td>
         <td>${esc(r.target_value)}</td>
+        ${isPriv ? `<td style="white-space:nowrap">
+          <button class="btn ghost sm" onclick="openIndicatorForm(${r.id})">✏️</button>
+          <button class="btn danger sm" onclick="deleteIndicator(${r.id}, '${esc(r.code)}')">🗑️</button>
+        </td>` : ""}
       </tr>`;
     }).join("")}</tbody>
   </table>`;
+}
+
+function openIndicatorForm(editId) {
+  const vi = ppIsVi();
+  const ind = editId ? PP.indicators.find(x => x.id === editId) : {};
+  const grps = new Set((ind.applicable_groups || "ALL").split(",").map(s => s.trim()).filter(Boolean));
+  const freqOpts = ["1 lần (Đầu kỳ)", "1 lần (Thành lập)", "1 lần (Đăng ký)", "1 lần (Thiết lập)", "1 lần (Theo đợt)", "Theo giai đoạn (Quý/6T)", "Theo giai đoạn (BL/ML/EL)", "Theo giai đoạn (Học kỳ)", "Theo giai đoạn (Năm)"];
+  const html = `
+    <div class="modal-backdrop on" id="modal-pp-dynamic">
+      <div class="modal-box" style="max-width:680px">
+        <div class="modal-head"><h3>${editId ? (vi ? "Cập nhật Chỉ số Báo cáo" : "Edit Indicator") : (vi ? "Thêm Chỉ số Báo cáo Mới" : "Add New Indicator")}</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
+        <form onsubmit="submitIndicator(event, ${editId || "null"})">
+          <div class="form-grid">
+            <div><label class="fl">${vi ? "Mã chỉ số (VD: CS-HO06)" : "Code"}</label><input id="di-code" value="${esc(ind.code || "")}" ${editId ? "readonly" : ""} required></div>
+            <div><label class="fl">${vi ? "Phạm vi" : "Scope"}</label>
+              <select id="di-scope">
+                <option value="Chung" ${ind.scope === "Chung" ? "selected" : ""}>${vi ? "Chỉ số Chung" : "Common"}</option>
+                <option value="Riêng" ${ind.scope === "Riêng" ? "selected" : ""}>${vi ? "Chỉ số Riêng" : "Specific"}</option>
+              </select>
+            </div>
+            <div class="full"><label class="fl">${vi ? "Chuyên đề áp dụng" : "Applicable Groups"}</label>
+              <div style="display:flex;gap:12px;flex-wrap:wrap;padding:6px 0">
+                <label><input type="checkbox" id="di-grp-all" ${grps.has("ALL") ? "checked" : ""} onchange="document.querySelectorAll('.di-grp-cb').forEach(c=>c.checked=this.checked)"> ${esc(ppGroupLabel("ALL"))}</label>
+                ${["THT", "HO", "NT", "MN"].map(c => `<label><input type="checkbox" class="di-grp-cb" value="${c}" ${(grps.has("ALL") || grps.has(c)) ? "checked" : ""}> ${esc(ppGroupLabel(c))}</label>`).join("")}
+              </div>
+            </div>
+            <div><label class="fl">${vi ? "Chu kỳ theo dõi" : "Frequency"}</label>
+              <select id="di-freq">
+                ${freqOpts.map(f => `<option value="${esc(f)}" ${ind.frequency === f ? "selected" : ""}>${esc(f)}</option>`).join("")}
+              </select>
+            </div>
+            <div><label class="fl">${vi ? "Đơn vị tính" : "Unit"}</label><input id="di-unit" value="${esc(ind.unit || "")}" required></div>
+            <div class="full"><label class="fl">${vi ? "Tên chỉ số (Tiếng Việt)" : "Name (VI)"}</label><input id="di-nvi" value="${esc(ind.name_vi || "")}" required></div>
+            <div class="full"><label class="fl">${vi ? "Tên chỉ số (Tiếng Anh)" : "Name (EN)"}</label><input id="di-nen" value="${esc(ind.name_en || "")}"></div>
+            <div><label class="fl">${vi ? "Giá trị đầu kỳ" : "Baseline"}</label><input id="di-bl" value="${esc(ind.baseline_value || "0")}"></div>
+            <div><label class="fl">${vi ? "Mục tiêu" : "Target"}</label><input id="di-tgt" value="${esc(ind.target_value || "")}"></div>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn ghost" onclick="closeDynModal()">${esc(t("common_cancel"))}</button>
+            <button type="submit" class="btn">${esc(t("common_save"))}</button>
+          </div>
+        </form>
+      </div>
+    </div>`;
+  document.body.insertAdjacentHTML("beforeend", html);
+}
+
+async function submitIndicator(e, editId) {
+  e.preventDefault();
+  const checked = [...document.querySelectorAll(".di-grp-cb:checked")].map(c => c.value);
+  const applicable_groups = (chk("di-grp-all") || checked.length === 4 || checked.length === 0) ? "ALL" : checked.join(",");
+  const body = {
+    code: val("di-code").trim().toUpperCase(),
+    scope: val("di-scope"),
+    applicable_groups,
+    frequency: val("di-freq"),
+    name_vi: val("di-nvi").trim(),
+    name_en: val("di-nen").trim(),
+    unit: val("di-unit").trim(),
+    baseline_value: val("di-bl").trim(),
+    target_value: val("di-tgt").trim(),
+  };
+  try {
+    if (editId) await api(`/api/propoor/indicators/${editId}`, { method: "PUT", body });
+    else await api("/api/propoor/indicators", { method: "POST", body });
+    closeDynModal();
+    toast(t("saved_ok"));
+    await renderPropoorIndicators();
+  } catch (err) { toast(err.message, true); }
+}
+
+async function deleteIndicator(id, code) {
+  if (!confirm(ppIsVi() ? `Xóa chỉ số "${code}"?` : `Delete indicator "${code}"?`)) return;
+  try {
+    await api(`/api/propoor/indicators/${id}`, { method: "DELETE" });
+    toast(t("saved_ok"));
+    await renderPropoorIndicators();
+  } catch (err) { toast(err.message, true); }
 }
 
 async function downloadConsolidatedExcel(e) {
@@ -465,13 +550,13 @@ function openPeriodicForm(editId) {
         <form onsubmit="submitPeriodic(event, ${editId || "null"})">
           <div class="form-grid">
             <div class="full"><label class="fl">${vi ? "Chỉ số M&E" : "Indicator"}</label><select id="dp-ind" required>${indOpts}</select></div>
-            <div class="full"><label class="fl">${vi ? "Đối tượng (Cha_ID)" : "Entity (Cha_ID)"}</label><select id="dp-cha">${chaOpts}</select></div>
+            <div class="full"><label class="fl">${vi ? "Đối tượng hưởng lợi" : "Beneficiary Entity"}</label><select id="dp-cha">${chaOpts}</select></div>
             <div><label class="fl">${vi ? "Kỳ báo cáo" : "Period"}</label><input id="dp-period" value="${esc(p.period_code || "2026-Q4")}" required></div>
             <div><label class="fl">${vi ? "Ngày thu thập" : "Date"}</label><input type="date" id="dp-date" value="${esc(p.collected_date || today())}"></div>
             <div><label class="fl">${vi ? "Giá trị số" : "Numeric Value"}</label><input type="number" step="any" id="dp-vnum" value="${p.value_num != null ? p.value_num : ""}"></div>
             <div><label class="fl">${vi ? "Giá trị chữ / Mô tả" : "Text Value"}</label><input id="dp-vtxt" value="${esc(p.value_text || "")}"></div>
-            <div><label class="fl">GPS Lat</label><input type="number" step="any" id="dp-lat" value="${p.lat != null ? p.lat : ""}"></div>
-            <div><label class="fl">GPS Lng</label><input type="number" step="any" id="dp-lng" value="${p.lng != null ? p.lng : ""}"></div>
+            <div><label class="fl">${vi ? "Vĩ độ GPS" : "GPS Latitude"}</label><input type="number" step="any" id="dp-lat" value="${p.lat != null ? p.lat : ""}"></div>
+            <div><label class="fl">${vi ? "Kinh độ GPS" : "GPS Longitude"}</label><input type="number" step="any" id="dp-lng" value="${p.lng != null ? p.lng : ""}"></div>
             <div class="full"><button type="button" class="btn ghost sm" onclick="periodicUseGps()">📍 ${vi ? "Lấy GPS hiện tại" : "Use Current GPS"}</button></div>
             <div class="full"><label class="fl">${vi ? "Ghi chú" : "Note"}</label><textarea id="dp-note">${esc(p.note || "")}</textarea></div>
           </div>
