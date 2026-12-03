@@ -95,7 +95,6 @@ function renderPortal() {
   const vi = ppIsVi();
   const cards = PP.blocks.map(b => {
     const title = vi ? b.name_vi : b.name_en;
-    const desc = vi ? b.description_vi : b.description_en;
     const unit = vi ? b.unit_vi : b.unit_en;
     const mc = ppMoneyCompact(b.budget_vnd);
     return `
@@ -105,7 +104,6 @@ function renderPortal() {
         </div>
         <div class="pp-portal-body">
           <div class="pp-portal-title">${esc(title)}</div>
-          <div class="pp-portal-desc">${esc(desc)}</div>
           <div class="pp-portal-stats">
             <div><b>${ppFmt(b.entity_count)}</b><span>${esc(unit)}</span></div>
             <div><b>${esc(mc.num)}</b><span>${esc(mc.unit)}</span></div>

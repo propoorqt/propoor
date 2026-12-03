@@ -2055,22 +2055,23 @@
       border-color: #1B5E20;
       box-shadow: 0 32px 62px rgba(27, 94, 32, 0.38), 0 14px 28px rgba(15, 23, 42, 0.22);
     }
-    .pp-portal-cover { position: relative; height: clamp(160px, 26vh, 220px); background: #E2E8F0; overflow: hidden; }
-    .pp-portal-cover img { width: 100%; height: 100%; object-fit: cover; object-position: center 20%; }
+    .pp-portal-cover { position: relative; height: clamp(185px, 28vh, 235px); background: #E2E8F0; overflow: hidden; }
+    .pp-portal-cover img { width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
     .pp-portal-badge {
       position: absolute; right: 10px; bottom: 10px;
       background: rgba(27, 94, 32, 0.88); color: #fff;
       font-weight: 800; font-size: 12px; padding: 3px 10px; border-radius: 6px;
     }
-    .pp-portal-body { padding: 9px 11px; display: flex; flex-direction: column; flex: 1; gap: 5px; }
-    .pp-portal-title { font-size: 14px; font-weight: 800; color: #0F172A; line-height: 1.25; }
+    .pp-portal-body { padding: 12px 12px 12px; display: flex; flex-direction: column; flex: 1; gap: 10px; justify-content: space-between; }
+    .pp-portal-title { font-size: 15.5px; font-weight: 800; color: #0F172A; line-height: 1.25; text-align: center; }
     .pp-portal-desc { font-size: 11.5px; color: #64748B; line-height: 1.3; flex: 1; }
     .pp-portal-stats {
-      display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px;
-      background: #F7F5F0; border-radius: 7px; padding: 5px 6px; text-align: center;
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px;
+      background: #F0FDF4; border: 1px solid #C6D6CC; border-radius: 7px; padding: 7px 6px; text-align: center;
     }
-    .pp-portal-stats b { display: block; font-size: 13px; color: #1B5E20; }
-    .pp-portal-stats span { font-size: 9.5px; color: #64748B; text-transform: uppercase; }
+    .pp-portal-stats > div:first-child { border-right: 1px solid #D1E3D7; }
+    .pp-portal-stats b { display: block; font-size: 17px; font-weight: 800; color: #107C41; line-height: 1.15; }
+    .pp-portal-stats span { font-size: 10.5px; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: 0.02em; }
     .pp-portal-btn {
       width: 100%; padding: 9px 12px; border-radius: 8px; border: none;
       background: #1B5E20; color: #fff; font-weight: 700; font-size: 13px;
@@ -3051,16 +3052,16 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261203-48" />
-  <script src="/static/app.js?v=20261203-48"></script>
-  <script src="/static/propoor-blocks.js?v=20261203-48"></script>
-  <script src="/static/mn-kindergarten.js?v=20261203-48"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261203-49" />
+  <script src="/static/app.js?v=20261203-49"></script>
+  <script src="/static/propoor-blocks.js?v=20261203-49"></script>
+  <script src="/static/mn-kindergarten.js?v=20261203-49"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>
   <script src="/static/ai/ai-knowledge.js"></script>
-  <script src="/static/ai/ai-copilot.js?v=20261203-48"></script>
-  <script src="/static/ai/mcnv-ai.js?v=20261203-48"></script>
+  <script src="/static/ai/ai-copilot.js?v=20261203-49"></script>
+  <script src="/static/ai/mcnv-ai.js?v=20261203-49"></script>
 </body>
 
 </html>
