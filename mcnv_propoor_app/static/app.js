@@ -546,7 +546,9 @@ async function loadDash() {
     const vi = getLang() === "vi";
     cards.push(card("", `${num(mk.total_sessions)} (${num(mk.total_liters, 1)} L)`, vi ? "Mầm non: Buổi uống sữa hạt" : "Kindergarten: Milk Sessions", "", "if(typeof MN!=='undefined')MN.tab='milk';go('mn_milk')"));
     cards.push(card("", `${num(mk.full_rate, 1)}% / ${num(mk.hygiene_rate, 1)}%`, vi ? "Mầm non: Uống hết / Đạt VS" : "Kindergarten: Full / Hygiene", "", "if(typeof MN!=='undefined')MN.tab='milk';go('mn_milk')"));
-    cards.push(card((mk.active_allergies || mk.total_incidents) ? "warn" : "", `${num(mk.active_allergies)} / ${num(mk.total_incidents)}`, vi ? "Mầm non: Trẻ dị ứng / Sự cố" : "Kindergarten: Allergies / Incidents", "", "if(typeof MN!=='undefined')MN.tab='allergy';go('mn_milk')"));
+    if (typeof PP !== "undefined" && PP.activeBlock === "MN") {
+      cards.push(card((mk.active_allergies || mk.total_incidents) ? "warn" : "", `${num(mk.active_allergies)} / ${num(mk.total_incidents)}`, vi ? "Mầm non: Trẻ dị ứng / Sự cố" : "Kindergarten: Allergies / Incidents", "", "if(typeof MN!=='undefined')MN.tab='allergy';go('mn_milk')"));
+    }
   }
   $("kpi-grid").innerHTML = cards.join("");
 
