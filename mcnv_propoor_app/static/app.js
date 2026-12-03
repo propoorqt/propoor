@@ -37,7 +37,10 @@ const val = id => $(id) ? $(id).value : "";
 const chk = id => $(id) ? $(id).checked : false;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const nm = (o, base) => (getLang() === "vi" ? o[base + "_vi"] : o[base + "_en"]) ?? "";
-const num = n => Number(n || 0).toLocaleString(getLang() === "vi" ? "vi-VN" : "en-US");
+const num = (n, dec) => Number(n || 0).toLocaleString(
+  getLang() === "en" ? "en-US" : "vi-VN",
+  dec != null ? { minimumFractionDigits: dec, maximumFractionDigits: dec } : undefined
+);
 // the device's calendar date; toISOString() alone is UTC and gives "yesterday" before 07:00 in Vietnam
 const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 const fold = s => String(s ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d");
@@ -541,9 +544,9 @@ async function loadDash() {
   if (mnRes && mnRes.kpis && (typeof canView !== "function" || canView("mn_milk"))) {
     const mk = mnRes.kpis;
     const vi = getLang() === "vi";
-    cards.push(card("", `${mk.total_sessions || 0} (${mk.total_liters || 0}L)`, vi ? "Mầm non: Buổi uống sữa hạt" : "Kindergarten: Milk Sessions", "", "if(typeof MN!=='undefined')MN.tab='milk';go('mn_milk')"));
-    cards.push(card("", `${mk.full_rate || 0}% / ${mk.hygiene_rate || 0}%`, vi ? "Mầm non: Uống hết / Đạt VS" : "Kindergarten: Full / Hygiene", "", "if(typeof MN!=='undefined')MN.tab='milk';go('mn_milk')"));
-    cards.push(card((mk.active_allergies || mk.total_incidents) ? "warn" : "", `${mk.active_allergies || 0} / ${mk.total_incidents || 0}`, vi ? "Mầm non: Trẻ dị ứng / Sự cố" : "Kindergarten: Allergies / Incidents", "", "if(typeof MN!=='undefined')MN.tab='allergy';go('mn_milk')"));
+    cards.push(card("", `${num(mk.total_sessions)} (${num(mk.total_liters, 1)} L)`, vi ? "Mầm non: Buổi uống sữa hạt" : "Kindergarten: Milk Sessions", "", "if(typeof MN!=='undefined')MN.tab='milk';go('mn_milk')"));
+    cards.push(card("", `${num(mk.full_rate, 1)}% / ${num(mk.hygiene_rate, 1)}%`, vi ? "Mầm non: Uống hết / Đạt VS" : "Kindergarten: Full / Hygiene", "", "if(typeof MN!=='undefined')MN.tab='milk';go('mn_milk')"));
+    cards.push(card((mk.active_allergies || mk.total_incidents) ? "warn" : "", `${num(mk.active_allergies)} / ${num(mk.total_incidents)}`, vi ? "Mầm non: Trẻ dị ứng / Sự cố" : "Kindergarten: Allergies / Incidents", "", "if(typeof MN!=='undefined')MN.tab='allergy';go('mn_milk')"));
   }
   $("kpi-grid").innerHTML = cards.join("");
 
@@ -2137,8 +2140,19 @@ function enhanceSingleTable(tbl) {
   };
   inp.addEventListener("input", applyFilter);
   clrBtn.addEventListener("click", () => { inp.value = ""; applyFilter(); });
-  // Update count when tbody rows change dynamically
-  new MutationObserver(() => applyFilter()).observe(tbody, { childList: true });
+  const autoAlignCols = () => {
+    const numRe = /^-?[\d.,]+(\s*(%|₫|VNĐ|VND|USD|\$|L|ha|m²))?$/i;
+    [...tbody.querySelectorAll("tr")].forEach(r => {
+      [...r.cells].forEach(td => {
+        if (td.classList.contains("num") || td.classList.contains("ctr")) return;
+        const txt = (td.innerText || td.textContent || "").trim();
+        if (txt && numRe.test(txt)) td.classList.add("num");
+      });
+    });
+  };
+  // Update count & alignment when tbody rows change dynamically
+  new MutationObserver(() => { autoAlignCols(); applyFilter(); }).observe(tbody, { childList: true });
+  autoAlignCols();
   applyFilter();
 }
 

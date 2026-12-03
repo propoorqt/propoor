@@ -70,27 +70,27 @@ async function renderMnMilk() {
 
     <div class="kpi-grid" style="margin-bottom:14px">
       <div class="kpi clickable" onclick="MN.tab='milk';renderMnTabContent()">
-        <div class="kpi-val">${k.total_sessions || 0}</div>
+        <div class="kpi-val">${num(k.total_sessions)}</div>
         <div class="kpi-lbl">${vi ? "Số buổi uống sữa" : "Milk Sessions"}</div>
       </div>
       <div class="kpi clickable" onclick="MN.tab='milk';renderMnTabContent()">
-        <div class="kpi-val">${k.total_liters || 0} L</div>
+        <div class="kpi-val">${num(k.total_liters, 1)} L</div>
         <div class="kpi-lbl">${vi ? "Tổng lượng sữa thành phẩm" : "Total Milk Output"}</div>
       </div>
       <div class="kpi clickable" onclick="MN.tab='milk';renderMnTabContent()">
-        <div class="kpi-val">${k.hygiene_rate || 0}%</div>
+        <div class="kpi-val">${num(k.hygiene_rate, 1)}%</div>
         <div class="kpi-lbl">${vi ? "Tỷ lệ đạt cảm quan & vệ sinh" : "Hygiene Pass Rate"}</div>
       </div>
       <div class="kpi clickable" onclick="MN.tab='milk';renderMnTabContent()">
-        <div class="kpi-val">${k.full_rate || 0}%</div>
+        <div class="kpi-val">${num(k.full_rate, 1)}%</div>
         <div class="kpi-lbl">${vi ? "Tỷ lệ trẻ uống hết (150ml)" : "Full Serving Rate (150ml)"}</div>
       </div>
       <div class="kpi ${k.active_allergies ? "warn" : ""} clickable" onclick="MN.tab='allergy';renderMnTabContent()">
-        <div class="kpi-val">${k.active_allergies || 0}</div>
+        <div class="kpi-val">${num(k.active_allergies)}</div>
         <div class="kpi-lbl">${vi ? "Trẻ có nguy cơ dị ứng" : "Children with Allergies"}</div>
       </div>
       <div class="kpi ${k.total_incidents ? "bad" : ""} clickable" onclick="MN.tab='incident';renderMnTabContent()">
-        <div class="kpi-val">${k.total_incidents || 0}</div>
+        <div class="kpi-val">${num(k.total_incidents)}</div>
         <div class="kpi-lbl">${vi ? "Sự cố phát sinh" : "Incidents Logged"}</div>
       </div>
     </div>
@@ -145,14 +145,14 @@ function renderMnTabContent() {
               <td>${esc(r.school_name)}<div class="muted" style="font-size:12px">${esc(r.site_name)}</div></td>
               <td><span class="badge">${esc(mnFormulaLabel(r.formula_code))}</span></td>
               <td>${esc(r.weighed_correctly)}</td>
-              <td class="num">${r.batches}</td>
-              <td class="num"><b>${r.output_liters}</b></td>
+              <td class="num">${num(r.batches)}</td>
+              <td class="num"><b>${num(r.output_liters, 1)}</b></td>
               <td><span class="badge ${r.hygiene_ok === "Đạt" ? "ok" : "bad"}">${esc(r.hygiene_ok)}</span></td>
-              <td class="num"><b>${r.children_present}</b></td>
-              <td class="num">${r.drank_full}</td>
-              <td class="num">${r.drank_partial}</td>
-              <td class="num">${r.refused}</td>
-              <td class="num">${r.leftover_liters}</td>
+              <td class="num"><b>${num(r.children_present)}</b></td>
+              <td class="num">${num(r.drank_full)}</td>
+              <td class="num">${num(r.drank_partial)}</td>
+              <td class="num">${num(r.refused)}</td>
+              <td class="num">${num(r.leftover_liters, 1)}</td>
               <td>${esc(r.recorded_by)}${r.notes ? `<div class="muted" style="font-size:11px">${esc(r.notes)}</div>` : ""}</td>
               ${can("edit") ? `<td style="white-space:nowrap">
                 <button class="btn ghost sm" onclick="openMnMilkForm(${r.id})">✏️</button>
