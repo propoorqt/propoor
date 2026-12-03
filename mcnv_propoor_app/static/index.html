@@ -2308,6 +2308,22 @@
       body.in-portal .pp-footer { font-size: 11px; padding: 8px 10px 56px; }
       .pp-sidebar { position: fixed; left: 0; top: 48px; bottom: 0; z-index: 1300; display: none !important; }
       body.in-workspace.sb-open .pp-sidebar { display: flex !important; }
+      body.in-workspace .pp-block-tabs {
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+        padding: 8px 10px;
+      }
+      .pp-tab-btn {
+        padding: 7px 4px;
+        font-size: 11px;
+        line-height: 1.2;
+        text-align: center;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .pp-tab-btn.active { transform: translateY(-1px); }
     }
 
     /* Validation & Schedule Alert Styles */
@@ -2387,13 +2403,21 @@
     <div class="brand" style="min-width:220px;">
       <button class="btn-top" id="nav-toggle" onclick="toggleNav()">☰</button>
       <img src="/static/mcnv_logo.png" alt="MCNV"
-        style="height:48px;background:#fff;padding:4px 10px;border-radius:6px;object-fit:contain;">
-      <div class="pp-dofa-badge" style="display:inline-flex;flex-direction:column;justify-content:center;min-height:48px;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.38);padding:4px 14px;border-radius:6px;line-height:1.2;color:#FFFFFF;">
+        onclick="if(typeof openPortal==='function')openPortal();else go('portal');"
+        title="Về Trang chủ / Back to Home"
+        style="height:48px;background:#fff;padding:4px 10px;border-radius:6px;object-fit:contain;cursor:pointer;">
+      <div class="pp-dofa-badge"
+        onclick="if(typeof openPortal==='function')openPortal();else go('portal');"
+        title="Về Trang chủ / Back to Home"
+        style="display:inline-flex;flex-direction:column;justify-content:center;min-height:48px;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.38);padding:4px 14px;border-radius:6px;line-height:1.2;color:#FFFFFF;cursor:pointer;">
         <span data-i18n="partner_dofa_l1" style="font-size:14.5px;font-weight:800;white-space:nowrap;">Sở Ngoại vụ</span>
         <span data-i18n="partner_dofa_l2" style="font-size:14.5px;font-weight:800;white-space:nowrap;">Tỉnh Quảng Trị</span>
       </div>
     </div>
-    <div class="brand-center" style="text-align:center;flex:1;padding:0 12px;">
+    <div class="brand-center"
+      onclick="if(typeof openPortal==='function')openPortal();else go('portal');"
+      title="Về Trang chủ / Back to Home"
+      style="text-align:center;flex:1;padding:0 12px;cursor:pointer;">
       <div class="brand-title" data-i18n="brand_title" style="font-size:20px;font-weight:800;letter-spacing:0.6px;line-height:1.15;">PRO-POOR</div>
       <div class="pp-full-title-top" data-i18n="project_full_name" style="font-size:12.5px;font-weight:600;opacity:0.96;line-height:1.25;margin-top:2px;"></div>
       <small data-i18n="brand_sub" style="font-size:11.5px;opacity:0.85;"></small>
@@ -3216,18 +3240,18 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261203-62" />
-  <script src="/static/app.js?v=20261203-62"></script>
-  <script src="/static/validation-alerts.js?v=20261203-62"></script>
-  <script src="/static/photo-logs.js?v=20261203-62"></script>
-  <script src="/static/propoor-blocks.js?v=20261203-62"></script>
-  <script src="/static/mn-kindergarten.js?v=20261203-62"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261203-63" />
+  <script src="/static/app.js?v=20261203-63"></script>
+  <script src="/static/validation-alerts.js?v=20261203-63"></script>
+  <script src="/static/photo-logs.js?v=20261203-63"></script>
+  <script src="/static/propoor-blocks.js?v=20261203-63"></script>
+  <script src="/static/mn-kindergarten.js?v=20261203-63"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>
   <script src="/static/ai/ai-knowledge.js"></script>
-  <script src="/static/ai/ai-copilot.js?v=20261203-62"></script>
-  <script src="/static/ai/mcnv-ai.js?v=20261203-62"></script>
+  <script src="/static/ai/ai-copilot.js?v=20261203-63"></script>
+  <script src="/static/ai/mcnv-ai.js?v=20261203-63"></script>
 </body>
 
 </html>
