@@ -2173,11 +2173,10 @@ function enhanceSingleTable(tbl) {
   const cntEl = bar.querySelector(".excel-count");
   const clrBtn = bar.querySelector(".excel-clear");
   const mobBtn = bar.querySelector(".excel-mob-toggle");
-  if (window.innerWidth <= 768) tbl.classList.add("pp-mob-cards");
   if (mobBtn) {
     const syncMobLbl = () => {
       const isCard = tbl.classList.contains("pp-mob-cards");
-      mobBtn.textContent = isCard ? (vi ? "📊 Bảng" : "📊 Table") : (vi ? "📱 Thẻ" : "📱 Cards");
+      mobBtn.textContent = isCard ? (vi ? "📊 Bảng 1 dòng" : "📊 1-line Table") : (vi ? "📱 Thẻ" : "📱 Cards");
     };
     syncMobLbl();
     mobBtn.addEventListener("click", () => {
