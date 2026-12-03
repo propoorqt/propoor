@@ -168,8 +168,14 @@
     const blks = typeof allowedBlockCodes === "function" ? allowedBlockCodes() : ["THT", "HO", "NT", "MN"];
     const vils = villagesList();
     const cameraBlock = isUpload ? `
-              <div class="full"><label class="fl">${vi ? "Chọn tệp ảnh (Mọi định dạng, tự thu gọn Max 500px)" : "Select Image (Max 500px)"}</label>
-                <input type="file" id="dph-file" accept="image/*" required>
+              <div class="full" style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:8px;padding:10px;">
+                <label class="fl" style="margin-bottom:6px;display:block;">${vi ? "🖼️ Ảnh tải lên (Mọi định dạng, tự thu gọn Max 500px)" : "🖼️ Upload Image (Max 500px)"}</label>
+                <img id="dph-preview" style="display:none;width:100%;max-height:240px;border-radius:6px;object-fit:contain;background:#0F172A;margin-bottom:8px;">
+                <label for="dph-file" class="btn" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
+                  📷 ${vi ? "Chọn ảnh / Tải lên" : "Select Photo"}
+                </label>
+                <span id="dph-fname" class="muted" style="font-size:12px;margin-left:8px;"></span>
+                <input type="file" id="dph-file" accept="image/*" style="display:none" onchange="onNativeCamFilePicked(this);var fn=$('dph-fname');if(fn&&this.files&&this.files[0])fn.textContent=this.files[0].name;">
               </div>` : `
               <div class="full" style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:8px;padding:10px;">
                 <label class="fl" style="margin-bottom:6px;display:block;">${vi ? "📷 Camera chụp ảnh trực tiếp (Max 500px)" : "📷 Live Camera Capture (Max 500px)"}</label>
