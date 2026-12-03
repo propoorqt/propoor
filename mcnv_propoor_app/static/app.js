@@ -145,7 +145,8 @@ const NAV = [
       { id: "propoor_plan", k: "nav_propoor_plan", ico: "🗓️", need: ["view", "view_summary"] },
       { id: "propoor_budget", k: "nav_propoor_budget", ico: "💰", need: ["view", "view_summary"] },
       { id: "propoor_coord", k: "nav_propoor_coord", ico: "👥", need: ["view", "view_summary"] },
-      { id: "propoor_leaders", k: "nav_propoor_leaders", ico: "🏡", need: ["view", "view_summary"] }
+      { id: "propoor_leaders", k: "nav_propoor_leaders", ico: "🏡", need: ["view", "view_summary"] },
+      { id: "mn_milk", k: "nav_mn_milk", ico: "🥛", need: ["view", "view_summary"] }
     ]
   },
   {
@@ -290,6 +291,7 @@ async function renderView(id) {
   else if (id === "propoor_budget") await renderPropoorBudget();
   else if (id === "propoor_coord") await renderPropoorCoord();
   else if (id === "propoor_leaders") await renderPropoorLeaders();
+  else if (id === "mn_milk") { if (typeof renderMnMilk === "function") await renderMnMilk(); }
 }
 
 // ---------------------------------------------------------------- i18n + selects
@@ -1823,6 +1825,7 @@ const PERM_VIEWS = [
   { id: "propoor_budget", label: "Bảng Ngân sách" },
   { id: "propoor_coord", label: "Tổ Điều phối & Phân quyền" },
   { id: "propoor_leaders", label: "Danh sách Trưởng thôn" },
+  { id: "mn_milk", label: "Sữa hạt & Dị ứng (Mầm non)" },
   { id: "reports", label: "Báo cáo & Xuất dữ liệu" },
   { id: "users", label: "Quản lý người dùng & Phân quyền" },
   { id: "audit", label: "Nhật ký hệ thống" },

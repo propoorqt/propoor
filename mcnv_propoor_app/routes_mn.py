@@ -1,0 +1,487 @@
+# -*- coding: utf-8 -*-
+"""Kindergarten (Trường Mầm non - MN) nut milk preparation, food allergy registry,
+incident tracking (Forms 01 & 02), summary analytics, and Excel export."""
+import io
+from typing import Optional
+
+import openpyxl
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from auth import allowed_blocks_of, audit, get_current_user, require
+from database import get_db
+from models import Household, MnChildAllergy, MnIncident, MnMilkLog
+
+router = APIRouter(prefix="/api/mn", tags=["kindergarten"])
+
+MN_FORMULAS = [
+    {"code": "CT01", "vi": "Đậu nành + Óc chó + Ngô tươi", "en": "Soybean + Walnut + Sweet Corn"},
+    {"code": "CT02", "vi": "Đậu đỏ + Hạt điều + Bí ngô", "en": "Red Bean + Cashew + Pumpkin"},
+    {"code": "CT03", "vi": "Đậu xanh + Lạc + Ngô tươi", "en": "Mung Bean + Peanut + Sweet Corn"},
+    {"code": "CT04", "vi": "Đậu đen + Lạc + Cà rốt", "en": "Black Bean + Peanut + Carrot"},
+    {"code": "CT05", "vi": "Đậu nành + Lạc + Khoai lang", "en": "Soybean + Peanut + Sweet Potato"},
+]
+
+
+def _check_mn_access(user):
+    blks = allowed_blocks_of(user)
+    if blks and "MN" not in blks:
+        raise HTTPException(403, "Kindergarten (MN) module is outside your assigned thematic groups")
+
+
+def _school_map(db: Session) -> dict:
+    schools = db.query(Household).filter(
+        Household.target_group_code == "MN",
+        Household.archived_at.is_(None),
+    ).order_by(Household.id).all()
+    return {s.id: s for s in schools}
+
+
+class MilkLogIn(BaseModel):
+    school_id: int
+    site_name: str = ""
+    log_date: str
+    formula_code: str
+    weighed_correctly: str = "Đúng"
+    batches: int = 1
+    output_liters: float = 0.0
+    hygiene_ok: str = "Đạt"
+    children_present: int = 0
+    drank_full: int = 0
+    drank_partial: int = 0
+    refused: int = 0
+    leftover_liters: float = 0.0
+    registered_children: int = 0
+    active_machines: int = 1
+    main_in_charge: str = ""
+    recorded_by: str = ""
+    notes: str = ""
+
+
+class AllergyIn(BaseModel):
+    school_id: int
+    site_name: str = ""
+    school_year: str = "2026 - 2027"
+    child_name: str
+    class_age: str = ""
+    allergens: str = ""
+    avoid_formulas: str = ""
+    alternative_plan: str = ""
+    in_charge_teacher: str = ""
+    is_active: bool = True
+
+
+class IncidentIn(BaseModel):
+    school_id: int
+    site_name: str = ""
+    incident_date: str
+    detected_time: str = ""
+    incident_group: str = "Sức khỏe"
+    formula_code: str = ""
+    description: str = ""
+    action_taken: str = ""
+    outcome: str = ""
+    reported_by: str = ""
+
+
+@router.get("/summary")
+def mn_summary(
+    school_id: Optional[int] = Query(None),
+    month: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    _check_mn_access(user)
+    schools = _school_map(db)
+    q_logs = db.query(MnMilkLog)
+    q_all = db.query(MnChildAllergy).filter(MnChildAllergy.is_active == True)  # noqa: E712
+    q_inc = db.query(MnIncident)
+    if school_id:
+        q_logs = q_logs.filter(MnMilkLog.school_id == school_id)
+        q_all = q_all.filter(MnChildAllergy.school_id == school_id)
+        q_inc = q_inc.filter(MnIncident.school_id == school_id)
+    if month:
+        q_logs = q_logs.filter(MnMilkLog.log_date.startswith(month))
+        q_inc = q_inc.filter(MnIncident.incident_date.startswith(month))
+
+    logs = q_logs.all()
+    total_sessions = len(logs)
+    hygiene_pass = sum(1 for r in logs if r.hygiene_ok == "Đạt")
+    total_liters = round(sum(r.output_liters or 0 for r in logs), 2)
+    total_present = sum(r.children_present or 0 for r in logs)
+    total_full = sum(r.drank_full or 0 for r in logs)
+    full_rate = round((total_full * 100.0 / total_present), 1) if total_present > 0 else 0.0
+    hygiene_rate = round((hygiene_pass * 100.0 / total_sessions), 1) if total_sessions > 0 else 0.0
+
+    return {
+        "schools": [
+            {"id": s.id, "smart_id": s.smart_id, "name": s.head_name, "commune": s.village.commune.code if s.village and s.village.commune else ""}
+            for s in schools.values()
+        ],
+        "formulas": MN_FORMULAS,
+        "kpis": {
+            "total_sessions": total_sessions,
+            "hygiene_pass": hygiene_pass,
+            "hygiene_rate": hygiene_rate,
+            "total_liters": total_liters,
+            "total_present": total_present,
+            "total_full": total_full,
+            "full_rate": full_rate,
+            "active_allergies": q_all.count(),
+            "total_incidents": q_inc.count(),
+        },
+    }
+
+
+@router.get("/milk-logs")
+def list_milk_logs(
+    school_id: Optional[int] = Query(None),
+    month: Optional[str] = Query(None),
+    formula_code: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    _check_mn_access(user)
+    schools = _school_map(db)
+    q = db.query(MnMilkLog)
+    if school_id:
+        q = q.filter(MnMilkLog.school_id == school_id)
+    if month:
+        q = q.filter(MnMilkLog.log_date.startswith(month))
+    if formula_code:
+        q = q.filter(MnMilkLog.formula_code == formula_code)
+    rows = q.order_by(MnMilkLog.log_date.desc(), MnMilkLog.id.desc()).all()
+    return {
+        "items": [
+            {
+                "id": r.id,
+                "school_id": r.school_id,
+                "school_name": schools[r.school_id].head_name if r.school_id in schools else "",
+                "site_name": r.site_name,
+                "log_date": r.log_date,
+                "formula_code": r.formula_code,
+                "weighed_correctly": r.weighed_correctly,
+                "batches": r.batches,
+                "output_liters": r.output_liters,
+                "hygiene_ok": r.hygiene_ok,
+                "children_present": r.children_present,
+                "drank_full": r.drank_full,
+                "drank_partial": r.drank_partial,
+                "refused": r.refused,
+                "leftover_liters": r.leftover_liters,
+                "registered_children": r.registered_children,
+                "active_machines": r.active_machines,
+                "main_in_charge": r.main_in_charge,
+                "recorded_by": r.recorded_by,
+                "notes": r.notes,
+            }
+            for r in rows
+        ]
+    }
+
+
+@router.post("/milk-logs")
+def create_milk_log(payload: MilkLogIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    _check_mn_access(user)
+    require(user, "create", "edit")
+    if payload.drank_full + payload.drank_partial + payload.refused != payload.children_present:
+        raise HTTPException(
+            400,
+            "Kiểm tra số trẻ: Uống hết + Uống 1 phần + Từ chối phải bằng Số trẻ có mặt / "
+            "Full + Partial + Refused must equal Children Present",
+        )
+    row = MnMilkLog(**payload.model_dump(), created_by=user.id)
+    if not row.recorded_by:
+        row.recorded_by = user.full_name
+    db.add(row)
+    db.flush()
+    audit(db, user, "create", "mn_milk_logs", row.id, f"{row.log_date} {row.formula_code} ({row.output_liters}L)")
+    db.commit()
+    return {"id": row.id}
+
+
+@router.put("/milk-logs/{item_id}")
+def update_milk_log(item_id: int, payload: MilkLogIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    _check_mn_access(user)
+    require(user, "edit")
+    if payload.drank_full + payload.drank_partial + payload.refused != payload.children_present:
+        raise HTTPException(
+            400,
+            "Kiểm tra số trẻ: Uống hết + Uống 1 phần + Từ chối phải bằng Số trẻ có mặt / "
+            "Full + Partial + Refused must equal Children Present",
+        )
+    row = db.query(MnMilkLog).filter(MnMilkLog.id == item_id).first()
+    if not row:
+        raise HTTPException(404, "Not found")
+    for k, v in payload.model_dump().items():
+        setattr(row, k, v)
+    audit(db, user, "update", "mn_milk_logs", item_id, f"{row.log_date} {row.formula_code}")
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/milk-logs/{item_id}")
+def delete_milk_log(item_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    _check_mn_access(user)
+    require(user, "delete")
+    row = db.query(MnMilkLog).filter(MnMilkLog.id == item_id).first()
+    if not row:
+        raise HTTPException(404, "Not found")
+    db.delete(row)
+    audit(db, user, "delete", "mn_milk_logs", item_id, f"Deleted milk log {item_id}")
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/allergies")
+def list_allergies(school_id: Optional[int] = Query(None), db: Session = Depends(get_db), user=Depends(get_current_user)):
+    _check_mn_access(user)
+    schools = _school_map(db)
+    q = db.query(MnChildAllergy)
+    if school_id:
+        q = q.filter(MnChildAllergy.school_id == school_id)
+    rows = q.order_by(MnChildAllergy.id.desc()).all()
+    return {
+        "items": [
+            {
+                "id": r.id,
+                "school_id": r.school_id,
+                "school_name": schools[r.school_id].head_name if r.school_id in schools else "",
+                "site_name": r.site_name,
+                "school_year": r.school_year,
+                "child_name": r.child_name,
+                "class_age": r.class_age,
+                "allergens": r.allergens,
+                "avoid_formulas": r.avoid_formulas,
+                "alternative_plan": r.alternative_plan,
+                "in_charge_teacher": r.in_charge_teacher,
+                "is_active": r.is_active,
+            }
+            for r in rows
+        ]
+    }
+
+
+@router.post("/allergies")
+def create_allergy(payload: AllergyIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    _check_mn_access(user)
+    require(user, "create", "edit")
+    row = MnChildAllergy(**payload.model_dump(), created_by=user.id)
+    db.add(row)
+    db.flush()
+    audit(db, user, "create", "mn_child_allergies", row.id, f"{row.child_name} ({row.avoid_formulas})")
+    db.commit()
+    return {"id": row.id}
+
+
+@router.put("/allergies/{item_id}")
+def update_allergy(item_id: int, payload: AllergyIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    _check_mn_access(user)
+    require(user, "edit")
+    row = db.query(MnChildAllergy).filter(MnChildAllergy.id == item_id).first()
+    if not row:
+        raise HTTPException(404, "Not found")
+    for k, v in payload.model_dump().items():
+        setattr(row, k, v)
+    audit(db, user, "update", "mn_child_allergies", item_id, row.child_name)
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/allergies/{item_id}")
+def delete_allergy(item_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    _check_mn_access(user)
+    require(user, "delete")
+    row = db.query(MnChildAllergy).filter(MnChildAllergy.id == item_id).first()
+    if not row:
+        raise HTTPException(404, "Not found")
+    db.delete(row)
+    audit(db, user, "delete", "mn_child_allergies", item_id, f"Deleted allergy {item_id}")
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/incidents")
+def list_incidents(school_id: Optional[int] = Query(None), db: Session = Depends(get_db), user=Depends(get_current_user)):
+    _check_mn_access(user)
+    schools = _school_map(db)
+    q = db.query(MnIncident)
+    if school_id:
+        q = q.filter(MnIncident.school_id == school_id)
+    rows = q.order_by(MnIncident.incident_date.desc(), MnIncident.id.desc()).all()
+    return {
+        "items": [
+            {
+                "id": r.id,
+                "school_id": r.school_id,
+                "school_name": schools[r.school_id].head_name if r.school_id in schools else "",
+                "site_name": r.site_name,
+                "incident_date": r.incident_date,
+                "detected_time": r.detected_time,
+                "incident_group": r.incident_group,
+                "formula_code": r.formula_code,
+                "description": r.description,
+                "action_taken": r.action_taken,
+                "outcome": r.outcome,
+                "reported_by": r.reported_by,
+            }
+            for r in rows
+        ]
+    }
+
+
+@router.post("/incidents")
+def create_incident(payload: IncidentIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    _check_mn_access(user)
+    require(user, "create", "edit")
+    row = MnIncident(**payload.model_dump(), created_by=user.id)
+    if not row.reported_by:
+        row.reported_by = user.full_name
+    db.add(row)
+    db.flush()
+    audit(db, user, "create", "mn_incidents", row.id, f"{row.incident_date} {row.incident_group}")
+    db.commit()
+    return {"id": row.id}
+
+
+@router.put("/incidents/{item_id}")
+def update_incident(item_id: int, payload: IncidentIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    _check_mn_access(user)
+    require(user, "edit")
+    row = db.query(MnIncident).filter(MnIncident.id == item_id).first()
+    if not row:
+        raise HTTPException(404, "Not found")
+    for k, v in payload.model_dump().items():
+        setattr(row, k, v)
+    audit(db, user, "update", "mn_incidents", item_id, f"{row.incident_date} {row.incident_group}")
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/incidents/{item_id}")
+def delete_incident(item_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    _check_mn_access(user)
+    require(user, "delete")
+    row = db.query(MnIncident).filter(MnIncident.id == item_id).first()
+    if not row:
+        raise HTTPException(404, "Not found")
+    db.delete(row)
+    audit(db, user, "delete", "mn_incidents", item_id, f"Deleted incident {item_id}")
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/export-excel")
+def export_mn_excel(db: Session = Depends(get_db), user=Depends(get_current_user)):
+    _check_mn_access(user)
+    schools = _school_map(db)
+    logs = db.query(MnMilkLog).order_by(MnMilkLog.log_date, MnMilkLog.id).all()
+    allergies = db.query(MnChildAllergy).order_by(MnChildAllergy.id).all()
+    incidents = db.query(MnIncident).order_by(MnIncident.incident_date, MnIncident.id).all()
+
+    wb = openpyxl.Workbook()
+    wb.properties.creator = "Lộc Vũ Trung"
+    wb.properties.lastModifiedBy = "Lộc Vũ Trung"
+
+    hdr_fill = PatternFill("solid", fgColor="1B5E20")
+    hdr_font = Font(name="Arial", size=10, bold=True, color="FFFFFF")
+    thin = Border(*(Side(style="thin", color="D0D7DE"),) * 4)
+
+    def _style_sheet(ws, headers):
+        ws.append(headers)
+        for c in ws[1]:
+            c.fill = hdr_fill
+            c.font = hdr_font
+            c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            c.border = thin
+
+    # Sheet 1: Summary using live formulas
+    ws0 = wb.active
+    ws0.title = "01_TongHop_MamNon"
+    _style_sheet(ws0, ["Chỉ tiêu tổng hợp", "Giá trị", "Ghi chú"])
+    n_logs = max(2, len(logs) + 1)
+    n_all = max(2, len(allergies) + 1)
+    n_inc = max(2, len(incidents) + 1)
+    summary_rows = [
+        ("Tổng số buổi chế biến & uống sữa (Mẫu 01)", f"=COUNTA('02_SuaHat_Mau01'!A2:A{n_logs})" if logs else 0, "Đếm theo nhật ký Mẫu 01"),
+        ("Tổng số mẻ nấu", f"=SUM('02_SuaHat_Mau01'!F2:F{n_logs})" if logs else 0, "Tổng hợp cột Số mẻ nấu"),
+        ("Tổng sản lượng sữa thành phẩm (Lít)", f"=SUM('02_SuaHat_Mau01'!G2:G{n_logs})" if logs else 0, "Tổng hợp cột Thành phẩm (Lít)"),
+        ("Số buổi đạt cảm quan & vệ sinh", f"=COUNTIF('02_SuaHat_Mau01'!H2:H{n_logs},\"Đạt\")" if logs else 0, "Đếm trạng thái Đạt"),
+        ("Tổng lượt trẻ uống hết (150 ml)", f"=SUM('02_SuaHat_Mau01'!J2:J{n_logs})" if logs else 0, "Tổng hợp cột Uống hết"),
+        ("Tổng lượng sữa thừa (Lít)", f"=SUM('02_SuaHat_Mau01'!M2:M{n_logs})" if logs else 0, "Tổng hợp cột Sữa thừa"),
+        ("Số trẻ có tiền sử dị ứng (Mẫu 02 - P1)", f"=COUNTA('03_TreDiUng_Mau02'!A2:A{n_all})" if allergies else 0, "Danh sách trẻ cần theo dõi"),
+        ("Số sự cố phát sinh (Mẫu 02 - P2)", f"=COUNTA('04_NhatKySuCo_Mau02'!A2:A{n_inc})" if incidents else 0, "Nhật ký sự cố bất lợi"),
+    ]
+    for r in summary_rows:
+        ws0.append(list(r))
+
+    # Sheet 2: Form 01
+    ws1 = wb.create_sheet("02_SuaHat_Mau01")
+    _style_sheet(ws1, [
+        "Ngày", "Trường Mầm non", "Điểm trường", "Mã CT", "Cân đúng định mức",
+        "Số mẻ nấu", "Thành phẩm (Lít)", "Cảm quan & Vệ sinh", "Số trẻ có mặt",
+        "Uống hết (150ml)", "Uống 1 phần", "Từ chối uống", "Sữa thừa (Lít)", "Người điền", "Ghi chú",
+    ])
+    for r in logs:
+        ws1.append([
+            r.log_date, schools[r.school_id].head_name if r.school_id in schools else "",
+            r.site_name, r.formula_code, r.weighed_correctly, r.batches, r.output_liters,
+            r.hygiene_ok, r.children_present, r.drank_full, r.drank_partial, r.refused,
+            r.leftover_liters, r.recorded_by, r.notes,
+        ])
+    if logs:
+        end_r = len(logs) + 1
+        ws1.append([
+            "TỔNG CỘNG", "", "", "", "",
+            f"=SUM(F2:F{end_r})", f"=SUM(G2:G{end_r})", "", f"=SUM(I2:I{end_r})",
+            f"=SUM(J2:J{end_r})", f"=SUM(K2:K{end_r})", f"=SUM(L2:L{end_r})",
+            f"=SUM(M2:M{end_r})", "", "",
+        ])
+
+    # Sheet 3: Form 02 Part 1
+    ws2 = wb.create_sheet("03_TreDiUng_Mau02")
+    _style_sheet(ws2, [
+        "Họ và tên trẻ", "Trường Mầm non", "Điểm trường", "Năm học", "Lớp / Tuổi",
+        "Thành phần gây dị ứng", "Mã CT cần tránh", "Biện pháp thay thế", "Giáo viên phụ trách",
+    ])
+    for r in allergies:
+        ws2.append([
+            r.child_name, schools[r.school_id].head_name if r.school_id in schools else "",
+            r.site_name, r.school_year, r.class_age, r.allergens, r.avoid_formulas,
+            r.alternative_plan, r.in_charge_teacher,
+        ])
+
+    # Sheet 4: Form 02 Part 2
+    ws3 = wb.create_sheet("04_NhatKySuCo_Mau02")
+    _style_sheet(ws3, [
+        "Ngày", "Giờ", "Trường Mầm non", "Điểm trường", "Nhóm sự cố",
+        "Mã CT liên quan", "Diễn biến cụ thể", "Biện pháp xử trí", "Kết quả", "Người báo cáo",
+    ])
+    for r in incidents:
+        ws3.append([
+            r.incident_date, r.detected_time, schools[r.school_id].head_name if r.school_id in schools else "",
+            r.site_name, r.incident_group, r.formula_code, r.description, r.action_taken,
+            r.outcome, r.reported_by,
+        ])
+
+    for ws in wb.worksheets:
+        for row in ws.iter_rows(min_row=2):
+            for cell in row:
+                cell.font = Font(name="Arial", size=10)
+                cell.border = thin
+                cell.alignment = Alignment(vertical="center")
+        for col in ws.columns:
+            max_len = max((len(str(c.value or "")) for c in col), default=10)
+            ws.column_dimensions[col[0].column_letter].width = min(max(max_len + 3, 12), 42)
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="PROPOOR_MamNon_Mau01_Mau02.xlsx"'},
+    )

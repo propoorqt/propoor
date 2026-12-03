@@ -190,6 +190,7 @@ function renderSidebar() {
       ${can("view") ? item("households", "users", vi ? "Nhân sự / Đối tượng" : "Members / Entities") : ""}
       ${can("view") ? item("forms", "doc", t("nav_forms")) : ""}
       ${item("propoor_indicators", "chart", vi ? "Chỉ số & Báo cáo" : "Indicators & Report")}
+      ${(PP.activeBlock === "MN" || PP.activeBlock === "ALL") ? item("mn_milk", "doc", t("nav_mn_milk")) : ""}
       ${can("view") ? item("me", "doc", t("nav_me")) : ""}
       ${can("view") ? item("quality", "check", t("nav_quality")) : ""}
 
@@ -219,6 +220,7 @@ function renderBlockTabs() {
     ["propoor_plan", vi ? "Kế hoạch" : "Workplan"],
     ["propoor_budget", vi ? "Ngân sách" : "Budget"],
     ["propoor_leaders", vi ? "Trưởng thôn" : "Leaders"],
+    ...(PP.activeBlock === "MN" ? [["mn_milk", vi ? "Sữa hạt & Dị ứng" : "Nut Milk & Safety"]] : []),
   ].filter(([id]) => canV(id));
   el.innerHTML = tabs.map(([id, lbl]) =>
     `<button class="pp-tab-btn${S.view === id ? " active" : ""}" onclick="go('${id}')">${esc(lbl)}</button>`

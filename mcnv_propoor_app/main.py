@@ -42,6 +42,7 @@ from geo import validate_geometry, line_length_m, ring_area_m2
 import media as media_store
 from routes_forms import router as forms_router, list_templates, form_dict, _visible_forms
 from routes_propoor import router as propoor_router
+from routes_mn import router as mn_router
 from propoor_seed import seed_propoor_normalized
 
 def ensure_review_permission(db: Session):
@@ -79,6 +80,7 @@ os.makedirs(STATIC_DIR, exist_ok=True)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.include_router(forms_router)
 app.include_router(propoor_router)
+app.include_router(mn_router)
 
 LOGIN_THROTTLE = LoginThrottle(max_attempts=5, window_seconds=600, lockout_seconds=600)
 

@@ -426,4 +426,68 @@ class ActivityEvaluation(Base):
     lng = Column(Float, nullable=True)
     created_by = Column(Integer, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class MnMilkLog(Base):
+    """Form 01: Daily nut milk preparation & distribution log for Kindergartens (MN)."""
+    __tablename__ = "mn_milk_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    school_id = Column(Integer, ForeignKey("households.id"), nullable=False, index=True)
+    site_name = Column(String(160), default="")
+    log_date = Column(String(20), nullable=False, index=True)
+    formula_code = Column(String(10), nullable=False)  # CT01..CT05
+    weighed_correctly = Column(String(30), default="Đúng")  # Đúng / Điều chỉnh
+    batches = Column(Integer, default=1)
+    output_liters = Column(Float, default=0.0)
+    hygiene_ok = Column(String(20), default="Đạt")  # Đạt / Không
+    children_present = Column(Integer, default=0)
+    drank_full = Column(Integer, default=0)
+    drank_partial = Column(Integer, default=0)
+    refused = Column(Integer, default=0)
+    leftover_liters = Column(Float, default=0.0)
+    registered_children = Column(Integer, default=0)
+    active_machines = Column(Integer, default=1)
+    main_in_charge = Column(String(120), default="")
+    recorded_by = Column(String(120), default="")
+    notes = Column(Text, default="")
+    created_by = Column(Integer, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class MnChildAllergy(Base):
+    """Form 02 Part 1: Food allergy registry for Kindergarten children."""
+    __tablename__ = "mn_child_allergies"
+
+    id = Column(Integer, primary_key=True, index=True)
+    school_id = Column(Integer, ForeignKey("households.id"), nullable=False, index=True)
+    site_name = Column(String(160), default="")
+    school_year = Column(String(30), default="2026 - 2027")
+    child_name = Column(String(140), nullable=False)
+    class_age = Column(String(80), default="")
+    allergens = Column(String(200), default="")
+    avoid_formulas = Column(String(80), default="")  # comma-separated CT01..CT05
+    alternative_plan = Column(Text, default="")
+    in_charge_teacher = Column(String(120), default="")
+    is_active = Column(Boolean, default=True)
+    created_by = Column(Integer, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class MnIncident(Base):
+    """Form 02 Part 2: Incident & adverse situation log for Kindergartens."""
+    __tablename__ = "mn_incidents"
+
+    id = Column(Integer, primary_key=True, index=True)
+    school_id = Column(Integer, ForeignKey("households.id"), nullable=False, index=True)
+    site_name = Column(String(160), default="")
+    incident_date = Column(String(20), nullable=False, index=True)
+    detected_time = Column(String(20), default="")
+    incident_group = Column(String(40), default="Sức khỏe")  # Sức khỏe / ATTP / Máy / Điện / Thời tiết
+    formula_code = Column(String(20), default="")  # CT01..CT05 or Không
+    description = Column(Text, default="")
+    action_taken = Column(Text, default="")
+    outcome = Column(Text, default="")
+    reported_by = Column(String(120), default="")
+    created_by = Column(Integer, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
