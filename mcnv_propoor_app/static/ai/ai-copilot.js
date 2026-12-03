@@ -6,11 +6,19 @@
     const fab = document.createElement("button");
     fab.type = "button";
     fab.className = "ai-fab";
-    fab.setAttribute("aria-label", opts.fabLabel);
+    fab.setAttribute("aria-label", opts.fabLabel || "AI");
+    fab.title = opts.fabLabel || "AI";
     fab.innerHTML =
-      '<svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>' +
-      "<span></span>";
-    fab.querySelector("span").textContent = opts.fabLabel;
+      '<svg viewBox="0 0 24 24">' +
+      '<rect x="4" y="7" width="16" height="12" rx="3"/>' +
+      '<line x1="12" y1="3" x2="12" y2="7"/>' +
+      '<circle cx="12" cy="2.5" r="1"/>' +
+      '<circle cx="9" cy="12.5" r="1.2"/>' +
+      '<circle cx="15" cy="12.5" r="1.2"/>' +
+      '<line x1="9" y1="16" x2="15" y2="16"/>' +
+      '<line x1="2" y1="12" x2="4" y2="12"/>' +
+      '<line x1="20" y1="12" x2="22" y2="12"/>' +
+      '</svg>';
 
     const drawer = document.createElement("aside");
     drawer.className = "ai-drawer";

@@ -2,8 +2,9 @@
 (function (global) {
   "use strict";
 
+  function isEn() { return typeof getLang === "function" && getLang() === "en"; }
   function fmtNum(n) {
-    return Number(n || 0).toLocaleString("vi-VN");
+    return Number(n || 0).toLocaleString(isEn() ? "en-US" : "vi-VN");
   }
 
   function getMcnvContext() {
@@ -26,7 +27,7 @@
     return ctx ? { view: ctx.view, kpis: ctx.kpis } : null;
   }
 
-  const MCNV_QUICK_QUESTIONS = [
+  const MCNV_QUICK_QUESTIONS_VI = [
     { label: "Phân tích hộ đang xem", q: "Phân tích chi tiết hộ gia đình tôi đang xem" },
     { label: "Tổng quan KPI dự án", q: "Tổng quan KPI và tiến độ M&E hiện tại thế nào?" },
     { label: "Hộ cần chú ý / thiếu GPS", q: "Có bao nhiêu hộ cần chú ý, chậm tiến độ hoặc chưa có tọa độ GPS?" },
@@ -34,22 +35,42 @@
     { label: "Cách dùng WebGIS bản đồ", q: "Hướng dẫn sử dụng bản đồ WebGIS và định vị hộ?" },
     { label: "Xuất báo cáo Excel", q: "Cách xuất báo cáo Excel tổng hợp M&E?" }
   ];
+  const MCNV_QUICK_QUESTIONS_EN = [
+    { label: "Analyze open household", q: "Analyze the household profile I am currently viewing" },
+    { label: "Project KPI overview", q: "What is the current project KPI and M&E progress overview?" },
+    { label: "Attention / missing GPS", q: "How many households need attention, are delayed, or missing GPS?" },
+    { label: "M&E & evidence workflow", q: "How to record an M&E round and upload evidence photos?" },
+    { label: "Using WebGIS map", q: "How to use the WebGIS map and locate households?" },
+    { label: "Export Excel report", q: "How to export the consolidated M&E Excel report?" }
+  ];
 
   const MCNV_RULES = [
     {
       id: "selected_household",
-      keywords: ["ho dang xem", "ho dang chon", "ho nay", "phan tich ho", "ho so ho", "chi tiet ho"],
+      keywords: ["ho dang xem", "ho dang chon", "ho nay", "phan tich ho", "ho so ho", "chi tiet ho", "household profile", "currently viewing", "analyze"],
       minScore: 1,
       answer: function (ctx) {
+        const en = isEn();
         const d = ctx && ctx.selectedHousehold;
         if (!d) {
-          return "Hiện chưa có hộ nào đang mở chi tiết.\nBạn hãy bấm vào một hộ trên Bảng điều khiển, danh sách Hộ gia đình hoặc điểm trên Bản đồ WebGIS để mở hồ sơ, sau đó hỏi lại tôi nhé.";
+          return en
+            ? "No household profile is currently open.\nClick any household row in Members, Dashboard, or a WebGIS map marker to open its profile, then ask me again."
+            : "Hiện chưa có hộ nào đang mở chi tiết.\nBạn hãy bấm vào một hộ trên Bảng điều khiển, danh sách Hộ gia đình hoặc điểm trên Bản đồ WebGIS để mở hồ sơ, sau đó hỏi lại tôi nhé.";
         }
-        const gps = d.lat != null && d.lng != null ? `${Number(d.lat).toFixed(5)}, ${Number(d.lng).toFixed(5)}` : "Chưa có tọa độ GPS";
-        const village = d.village_vi || d.village_name || d.village || "-";
-        const commune = d.commune_vi || d.commune_name || d.commune || "-";
+        const gps = d.lat != null && d.lng != null ? `${Number(d.lat).toFixed(5)}, ${Number(d.lng).toFixed(5)}` : (en ? "No GPS coordinates" : "Chưa có tọa độ GPS");
+        const village = en ? (d.village_en || d.village_vi || d.village || "-") : (d.village_vi || d.village_name || d.village || "-");
+        const commune = en ? (d.commune_en || d.commune_vi || d.commune || "-") : (d.commune_vi || d.commune_name || d.commune || "-");
         const rounds = Array.isArray(d.rounds) ? d.rounds.length : (d.round_count || 0);
-        const lines = [
+        const lines = en ? [
+          `HOUSEHOLD ${d.smart_id || ""} — ${d.head_name || "Unknown"}:`,
+          `• Beneficiary woman: ${d.beneficiary_woman_name || "-"}`,
+          `• Location: ${village} / ${commune}`,
+          `• Livelihood model: ${d.model_type || "-"}`,
+          `• Support budget: ${fmtNum(d.support_amount_vnd)} VND`,
+          `• Verification: ${d.verified ? "Verified" : "Not verified"}`,
+          `• GPS: ${gps}`,
+          `• Monitoring rounds recorded: ${rounds}`
+        ] : [
           `HỒ SƠ HỘ ${d.smart_id || ""} — ${d.head_name || "Chưa rõ chủ hộ"}:`,
           `• Phụ nữ thụ hưởng: ${d.beneficiary_woman_name || "-"}`,
           `• Địa bàn: ${village} / ${commune}`,
@@ -143,20 +164,26 @@
     }
   ];
 
-  document.addEventListener("DOMContentLoaded", function () {
+  function initMcnvAi() {
     if (!global.AiCopilot) return;
+    document.querySelectorAll(".ai-fab, .ai-drawer").forEach(el => el.remove());
+    const en = isEn();
     global.mcnvAi = global.AiCopilot.init({
-      title: "Trợ lý AI • MCNV PRO-POOR M&E",
-      fabLabel: "Hỏi AI M&E",
-      placeholder: "Hỏi về KPI, hộ đang xem, GPS, M&E, báo cáo...",
+      title: en ? "AI Assistant • PRO-POOR M&E" : "Trợ lý AI • PRO-POOR M&E",
+      fabLabel: en ? "AI Assistant" : "Trợ lý AI",
+      placeholder: en ? "Ask about KPIs, households, GPS, M&E, reports..." : "Hỏi về KPI, hộ đang xem, GPS, M&E, báo cáo...",
       storageKey: "mcnv_ai_proxy_url",
-      welcomeMessage:
-        "Xin chào! Tôi là Trợ lý AI nội bộ của hệ thống MCNV PRO-POOR M&E.\n" +
-        "Tôi có thể đọc trực tiếp số liệu KPI dự án và hồ sơ hộ bạn đang mở. Hãy bấm câu hỏi gợi ý bên trên hoặc nhập câu hỏi bất kỳ.",
-      quickQuestions: MCNV_QUICK_QUESTIONS,
+      welcomeMessage: en
+        ? "Hello! I am the PRO-POOR M&E Assistant.\nI can read live project KPIs and the household profile you are viewing. Pick a quick question above or type your question."
+        : "Xin chào! Tôi là Trợ lý AI nội bộ của hệ thống PRO-POOR M&E.\nTôi có thể đọc trực tiếp số liệu KPI dự án và hồ sơ hộ bạn đang mở. Hãy bấm câu hỏi gợi ý bên trên hoặc nhập câu hỏi bất kỳ.",
+      quickQuestions: en ? MCNV_QUICK_QUESTIONS_EN : MCNV_QUICK_QUESTIONS_VI,
       rules: MCNV_RULES,
       getContext: getMcnvContext,
       getProxyContext: getProxyContext
     });
-  });
+    const sendBtn = document.querySelector(".ai-input-row button[type='submit']");
+    if (sendBtn) sendBtn.textContent = en ? "Send" : "Gửi";
+  }
+  global.mcnvAiRefreshLang = initMcnvAi;
+  document.addEventListener("DOMContentLoaded", initMcnvAi);
 })(window);

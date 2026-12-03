@@ -409,8 +409,7 @@ function changeLang(lang) {
     if (clr) clr.textContent = vi ? "↺ Xóa lọc" : "↺ Clear";
   });
   if (typeof renderBlocksBar === "function") renderBlocksBar();
-  const aiFab = document.querySelector(".ai-fab span");
-  if (aiFab) aiFab.textContent = lang === "vi" ? "Hỏi AI M&E" : "Ask AI M&E";
+  if (typeof window.mcnvAiRefreshLang === "function") window.mcnvAiRefreshLang();
   if (S.view) renderView(S.view).catch(() => { });
   if (S.profileId && $("prof-panel").classList.contains("on")) openProfile(S.profileId);
 }
