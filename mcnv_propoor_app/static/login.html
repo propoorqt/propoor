@@ -19,12 +19,15 @@
     }
     .login-top-logos {
       flex: 1;
+      align-self: flex-start;
+      margin-top: 6vh;
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: center;
+      justify-content: flex-start;
       text-align: center;
       gap: 18px;
+      font-family: Arial, sans-serif;
     }
     .login-brand-row {
       display: flex;
@@ -62,7 +65,7 @@
         gap: 18px;
         padding: 18px 14px;
       }
-      .login-top-logos { flex: initial; }
+      .login-top-logos { flex: initial; align-self: center; margin-top: 0; }
       .login-top-logos img { height: 50px; padding: 5px 10px; }
       .login-dofa-badge { min-height: 50px; padding: 5px 12px; }
       .login-dofa-badge span { font-size: 14px; }
@@ -211,6 +214,7 @@
       const lang = getLang();
       document.getElementById("btn-vi").classList.toggle("active", lang === "vi");
       document.getElementById("btn-en").classList.toggle("active", lang === "en");
+      document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
       document.getElementById("lbl-title").textContent = t("login_title");
       document.getElementById("lbl-subtitle").textContent = t("login_subtitle");
       document.getElementById("lbl-user").textContent = t("login_user");
