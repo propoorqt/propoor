@@ -1790,7 +1790,7 @@ async function renderUsers() {
       <td><b>${esc(u.username)}</b></td>
       <td>${esc(u.full_name)}</td>
       <td>${esc(nm(u, "role_name"))}${customBadge}</td>
-      <td>${esc(u.assigned_commune === "ALL" ? t("usr_scope_all") : u.assigned_commune)}<div class="muted" style="font-size:11px">${vi ? "Chuyên đề" : "Groups"}: ${esc(blkText)}</div></td>
+      <td>${esc(u.assigned_commune === "ALL" ? t("usr_scope_all") : u.assigned_commune)} <span class="muted">(${esc(blkText)})</span></td>
       <td>${statusBadge}</td>
       <td style="white-space:nowrap">
         <button class="btn ghost sm" onclick="openUserForm(${u.id})">🔐 ${vi ? "Phân quyền" : "Permissions"}</button>
@@ -1799,6 +1799,15 @@ async function renderUsers() {
       </td>
     </tr>`;
   }).join("");
+  const uTbl = $("users-body")?.closest("table");
+  if (uTbl) {
+    uTbl.classList.add("users-tbl");
+    const lastTh = uTbl.tHead?.rows[0]?.cells[5];
+    const w = lastTh ? lastTh.offsetWidth : 260;
+    uTbl.querySelectorAll("tr").forEach(tr => {
+      if (tr.cells[4]) tr.cells[4].style.right = w + "px";
+    });
+  }
   $("roles-body").innerHTML = roles.map(r => `<tr><td><b>${esc(nm(r, "name"))}</b><br><span class="muted">${esc(r.code)}</span></td>
     <td>${r.permissions.map(p => `<span class="perm-chip">${esc(p)}</span>`).join("")}</td><td>${esc(nm(r, "description"))}</td></tr>`).join("");
 }
