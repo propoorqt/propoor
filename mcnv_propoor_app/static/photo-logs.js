@@ -171,8 +171,8 @@
     } catch (err) { toast(err.message, true); }
   };
 
-  window.deletePhotoLog = async function (photoId) {
-    if (!confirm(isVi() ? "Xóa ảnh nhật ký này?" : "Delete this photo?")) return;
+  window.deletePhotoLog = async function (photoId, skipConfirm) {
+    if (!skipConfirm && !confirm(isVi() ? "Xóa ảnh nhật ký này?" : "Delete this photo?")) return;
     try {
       await api(`/api/propoor/photo-logs/${photoId}`, { method: "DELETE" });
       toast(isVi() ? "Đã xóa ảnh" : "Deleted");
@@ -195,7 +195,9 @@
     const vi = isVi();
     const u = currentUserInfo();
     const rc = String(u.role_code || u.role || "").toLowerCase();
-    const canDel = allowDel && (rc === "admin" || p.created_by === u.id || (typeof can === "function" && can("delete")));
+    const isAdmin = rc === "admin";
+    const isOwnerWithin1h = Number(p.created_by) === Number(u.id) && (p.age_seconds == null || Number(p.age_seconds) <= 3600);
+    const canDel = allowDel && (isAdmin || isOwnerWithin1h);
     const isUp = p.capture_source === "upload";
     return `
       <div class="pp-photo-card">
@@ -208,7 +210,7 @@
           <div class="pp-photo-loc" title="${esc(p.location_label)}">${esc(p.location_label || p.village_name)}</div>
           <div class="pp-photo-meta">👤 ${esc(p.photographer_name)} • 🕒 ${esc((p.taken_at || "").slice(0, 16))}</div>
           ${p.caption ? `<div class="pp-photo-cap">${esc(p.caption)}</div>` : ""}
-          ${canDel ? `<div style="margin-top:4px;text-align:right;"><button type="button" class="btn ghost sm" onclick="deletePhotoLog(${p.id})">🗑️</button></div>` : ""}
+          ${canDel ? `<div style="margin-top:4px;text-align:right;"><button type="button" class="btn ghost sm" title="${isAdmin ? (vi ? "Admin xóa ảnh" : "Delete") : (vi ? "Xóa nhanh trong 1 giờ" : "Delete within 1h")}" onclick="deletePhotoLog(${p.id}, ${!isAdmin})">🗑️</button></div>` : ""}
         </div>
       </div>`;
   }

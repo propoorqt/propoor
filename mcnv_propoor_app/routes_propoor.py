@@ -1188,6 +1188,7 @@ def list_photo_logs(
                 "width": p.width,
                 "height": p.height,
                 "created_by": p.created_by,
+                "age_seconds": int((datetime.utcnow() - p.created_at).total_seconds()) if p.created_at else 999999,
             }
             for p in rows
         ]
@@ -1279,8 +1280,12 @@ def delete_photo_log(photo_id: int, db: Session = Depends(get_db), user=Depends(
     if not row:
         raise HTTPException(404, "Photo not found")
     role_code = getattr(getattr(user, "role", None), "code", "") or ""
-    if row.created_by != user.id and role_code != "admin" and "delete" not in perms_of(user):
-        raise HTTPException(403, "Không có quyền xóa ảnh này")
+    if role_code != "admin":
+        if row.created_by != user.id:
+            raise HTTPException(403, "Không có quyền xóa ảnh của người khác")
+        age_sec = (datetime.utcnow() - row.created_at).total_seconds() if row.created_at else 999999
+        if age_sec > 3600:
+            raise HTTPException(403, "Đã quá 01 giờ tự xóa. Vui lòng liên hệ Admin để quản lý/xóa ảnh này.")
     db.delete(row)
     audit(db, user, "delete", "field_photo_logs", photo_id, f"Deleted photo {photo_id}")
     db.commit()
