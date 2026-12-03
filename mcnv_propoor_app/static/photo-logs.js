@@ -208,28 +208,62 @@
       </div>`;
   }
 
-  window.renderPropoorPhotos = async function () {
+  window.setPhotoPillarFilter = function (code) {
+    if (!window.PP) window.PP = {};
+    PP.photoPillarFilter = code || "ALL";
+    drawPropoorPhotos();
+  };
+
+  window.setPhotoVillageFilter = function (vName) {
+    if (!window.PP) window.PP = {};
+    PP.photoVillageFilter = vName || "ALL";
+    drawPropoorPhotos();
+  };
+
+  window.drawPropoorPhotos = function () {
     const host = $("v-propoor_photos");
     if (!host) return;
-    host.innerHTML = `<div class="empty">${esc(t("common_loading"))}</div>`;
-    const blk = (window.PP && PP.activeBlock) ? PP.activeBlock : "ALL";
-    const qs = blk && blk !== "ALL" ? `?target_group_code=${encodeURIComponent(blk)}` : "";
-    const res = await api(`/api/propoor/photo-logs${qs}`);
-    PP.photos = res.photos || [];
     const vi = isVi();
     const writer = isLoggedInWriter();
-    const groups = groupPhotosByVillage(PP.photos);
+    const allPhotos = (window.PP && Array.isArray(PP.photos)) ? PP.photos : [];
+    const pillar = (window.PP && PP.photoPillarFilter) || "ALL";
+    const vil = (window.PP && PP.photoVillageFilter) || "ALL";
+    const blks = typeof allowedBlockCodes === "function" ? allowedBlockCodes() : ["THT", "HO", "NT", "MN"];
+
+    let filtered = pillar === "ALL" ? allPhotos : allPhotos.filter(p => p.target_group_code === pillar);
+    const villageNames = [...new Set(filtered.map(p => p.village_name || "Khác"))].sort((a, b) => a.localeCompare(b, "vi"));
+    if (vil !== "ALL") filtered = filtered.filter(p => (p.village_name || "Khác") === vil);
+
+    const groups = groupPhotosByVillage(filtered);
+    const grpLabel = c => (typeof ppGroupLabel === "function" ? ppGroupLabel(c) : c);
 
     host.innerHTML = `
       <div class="page-head" style="flex-wrap:wrap;gap:10px;">
-        <h2>📷 ${blk !== "ALL" ? `[${esc(blk)}] ` : ""}${vi ? "Nhật ký Chụp ảnh & Thư viện Hiện trường (theo Thôn)" : "Field Photo Log & Gallery (by Village)"}</h2>
+        <h2>📷 ${vi ? "Thư viện ảnh Hiện trường theo Thôn" : "Field Photo Gallery (by Village)"} (${filtered.length})</h2>
         ${writer ? `
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="button" class="btn" onclick="openPhotoCaptureModal('camera')">📷 ${vi ? "Chụp ảnh trực tiếp" : "Take Photo"}</button>
             <button type="button" class="btn ghost" onclick="openPhotoCaptureModal('upload')">📤 ${vi ? "Tải ảnh lên (Auto Watermark)" : "Upload Photo"}</button>
           </div>` : ""}
       </div>
-      <div class="card" style="margin-bottom:12px;padding:10px 14px;background:#F0FDF4;border-color:#C6D6CC;font-size:12.5px;color:#14532D;">
+      <div class="card" style="margin-bottom:12px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+          <b style="font-size:12.5px;color:#334155;">${vi ? "Lọc theo Trụ cột:" : "Filter by Pillar:"}</b>
+          <button type="button" class="btn sm ${pillar === "ALL" ? "" : "ghost"}" onclick="setPhotoPillarFilter('ALL')">${vi ? "Tất cả" : "All"} (${allPhotos.length})</button>
+          ${blks.map(c => {
+            const cnt = allPhotos.filter(p => p.target_group_code === c).length;
+            return `<button type="button" class="btn sm ${pillar === c ? "" : "ghost"}" onclick="setPhotoPillarFilter('${c}')">${esc(c)} — ${esc(grpLabel(c))} (${cnt})</button>`;
+          }).join("")}
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <b style="font-size:12.5px;color:#334155;">${vi ? "Thôn:" : "Village:"}</b>
+          <select onchange="setPhotoVillageFilter(this.value)" style="padding:5px 10px;border-radius:4px;border:1px solid #CBD5E1;font-size:12.5px;">
+            <option value="ALL">${vi ? "Tất cả các thôn" : "All villages"}</option>
+            ${villageNames.map(vn => `<option value="${esc(vn)}" ${vil === vn ? "selected" : ""}>${esc(vn)}</option>`).join("")}
+          </select>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:12px;padding:8px 14px;background:#F0FDF4;border-color:#C6D6CC;font-size:12.5px;color:#14532D;">
         ℹ️ ${vi ? "Mọi ảnh chụp hoặc tải lên đều tự động chuẩn hóa kích thước tối đa <b>500px</b> và đóng dấu Watermark gồm: <b>Tọa độ GPS, Địa danh/Thôn, Tên người dùng, Thời gian & Nguồn (Chụp ảnh / Tải lên)</b>." : "All photos are resized to max <b>500px</b> and auto-watermarked with GPS, location, user & source."}
       </div>
       ${groups.length ? groups.map(([vName, items]) => `
@@ -240,8 +274,19 @@
           </div>
           <div class="pp-photo-grid">${items.map(p => renderPhotoCard(p, true)).join("")}</div>
         </div>
-      `).join("") : `<div class="card"><div class="empty">${vi ? "Chưa có ảnh nhật ký hiện trường nào cho chuyên đề này." : "No field photos yet."}</div></div>`}
+      `).join("") : `<div class="card"><div class="empty">${vi ? "Chưa có ảnh nhật ký hiện trường nào cho bộ lọc này." : "No field photos for this filter."}</div></div>`}
     `;
+  };
+
+  window.renderPropoorPhotos = async function () {
+    const host = $("v-propoor_photos");
+    if (!host) return;
+    host.innerHTML = `<div class="empty">${esc(t("common_loading"))}</div>`;
+    const res = await api("/api/propoor/photo-logs");
+    PP.photos = res.photos || [];
+    PP.photoPillarFilter = (window.PP && PP.activeBlock && PP.activeBlock !== "ALL") ? PP.activeBlock : "ALL";
+    PP.photoVillageFilter = "ALL";
+    drawPropoorPhotos();
   };
 
   window.renderPortalGallery = async function () {

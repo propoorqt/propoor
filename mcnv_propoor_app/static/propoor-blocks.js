@@ -141,10 +141,8 @@ function renderPortal() {
         <button class="btn" onclick="openProjectWide('propoor_leaders')">${esc(t("nav_propoor_leaders"))}</button>
         <button class="btn" onclick="openProjectWide('propoor_photos')">📷 ${vi ? "Thư viện ảnh" : "Photo Gallery"}</button>
       </div>
-      <div id="pp-portal-gallery" class="pp-portal-gallery"></div>
     </div>
   `;
-  if (typeof renderPortalGallery === "function") renderPortalGallery();
 }
 
 function toggleMobileDashboardMenu() {
