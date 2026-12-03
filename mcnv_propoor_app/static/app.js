@@ -513,15 +513,45 @@ async function loadDash() {
   if (can("view")) cards.push(card(k.unlocated_households ? "mute" : "", num(k.unlocated_households), t("kpi_unlocated"), "", "goHouseholds({'hl-gps':'no'})"));
   $("kpi-grid").innerHTML = cards.join("");
 
-  const md = c.model_distribution;
-  const mdGroups = Object.keys(md).sort((a, b) => md[b] - md[a]);  // largest group first
+  const md = c.model_distribution || {};
+  const vi = getLang() === "vi";
+  const pieCats = [
+    { key: "livestock", label: vi ? "Chăn nuôi" : "Livestock", color: "#1B5E20" },
+    { key: "crop", label: vi ? "Trồng trọt" : "Crop Farming", color: "#22C55E" },
+    { key: "forestry", label: vi ? "Lâm nghiệp" : "Forestry", color: "#0284C7" },
+    { key: "nonagri", label: vi ? "Kinh doanh phi nông nghiệp" : "Non-agri Business", color: "#F59E0B" },
+    { key: "other", label: vi ? "Khác" : "Other", color: "#94A3B8" },
+  ];
+  const pieCounts = { livestock: 0, crop: 0, forestry: 0, nonagri: 0, other: 0 };
+  const classifyModel = name => {
+    const s = fold(name);
+    if (/lam nghiep|vuon uom|keo|rung|may tre|cay giong/.test(s)) return "forestry";
+    if (/phi nong nghiep|phi nn|kinh doanh|buon ban|dich vu|tap hoa|may mac|sua chua|thuong mai/.test(s)) return "nonagri";
+    if (/chan nuoi|lon|heo|ga|vit|bo|trau|de|ca|thuy san|nong trai/.test(s)) return "livestock";
+    if (/trong|lua|san|ca phe|chuoi|rau|cay an qua|ngo|khoai|hoa mau/.test(s)) return "crop";
+    return "other";
+  };
+  Object.entries(md).forEach(([k, v]) => { pieCounts[classifyModel(k)] += Number(v || 0); });
   drawChart("model", "ch-model", {
-    type: "doughnut",
-    data: { labels: mdGroups.map(tv), datasets: [{ data: mdGroups.map(g => md[g]), backgroundColor: mdGroups.map(groupColor) }] },
+    type: "pie",
+    data: {
+      labels: pieCats.map(x => x.label),
+      datasets: [{ data: pieCats.map(x => pieCounts[x.key]), backgroundColor: pieCats.map(x => x.color), borderColor: "#fff", borderWidth: 2 }]
+    },
     options: {
       responsive: true, maintainAspectRatio: false,
-      onClick: (_, els) => { if (els.length && can("view")) goHouseholds({ "hl-model": mdGroups[els[0].index] }); },
-      plugins: { legend: { position: "bottom" } }
+      plugins: {
+        legend: { position: "bottom" },
+        tooltip: {
+          callbacks: {
+            label: ctx => {
+              const tot = ctx.dataset.data.reduce((a, b) => a + b, 0) || 1;
+              const pct = Math.round(ctx.parsed * 1000 / tot) / 10;
+              return `${ctx.label}: ${ctx.parsed} (${pct}%)`;
+            }
+          }
+        }
+      }
     }
   });
   drawChart("village", "ch-village", {
