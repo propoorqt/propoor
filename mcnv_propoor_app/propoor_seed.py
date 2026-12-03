@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
 """Idempotent seeding of normalized PRO-POOR data (5 blocks, 15 villages, 18 indicators,
 coordination board, activities, budget, and 53 beneficiary entities)."""
+import json
+from datetime import datetime
 from sqlalchemy.orm import Session
 from models import (
-    Commune, Village, Household, LivelihoodModel, SupportPackage,
+    ActivityEvaluation, Commune, Village, Household, LivelihoodModel, SupportPackage,
     TargetGroup, MeIndicator, MePeriodicRecord, CoordinationMember,
     ProjectActivity, BudgetItem,
 )
@@ -294,9 +296,11 @@ def seed_propoor_normalized(db: Session):
                 can_assign_permissions=can_perm, notes=note,
             ))
 
-    # 8. Seed Project Activities & Budget Ledger
-    if db.query(ProjectActivity).count() == 0:
-        for code, tvi, ten, tg, cc, vc, loc, sd, ed, part, inds, bsrc, bplan, bact, st, note in ACTIVITIES_DATA:
+    # 8. Seed Project Activities & Budget Ledger (idempotent per code)
+    acts_by_code = {}
+    for code, tvi, ten, tg, cc, vc, loc, sd, ed, part, inds, bsrc, bplan, bact, st, note in ACTIVITIES_DATA:
+        act = db.query(ProjectActivity).filter(ProjectActivity.code == code).first()
+        if not act:
             act = ProjectActivity(
                 code=code, title_vi=tvi, title_en=ten, target_group_code=tg,
                 commune_code=cc, village_code=vc, location_detail=loc,
@@ -320,4 +324,112 @@ def seed_propoor_normalized(db: Session):
                         planned_vnd=counterpart, disbursed_vnd=counterpart,
                         notes="Vốn đối ứng của hộ / THT",
                     ))
+        acts_by_code[code] = act
+
+    # 9. Remove any deprecated TYT records across all tables
+    db.query(TargetGroup).filter(TargetGroup.code == "TYT").delete()
+    db.query(ProjectActivity).filter(ProjectActivity.target_group_code == "TYT").delete()
+    db.query(MeIndicator).filter(MeIndicator.applicable_groups == "TYT").delete()
+    db.query(BudgetItem).filter(BudgetItem.target_group_code == "TYT").delete()
+    db.query(ActivityEvaluation).filter(ActivityEvaluation.target_group_code == "TYT").delete()
+    for tyt_hh in db.query(Household).filter(Household.target_group_code == "TYT").all():
+        if not tyt_hh.archived_at:
+            tyt_hh.archived_at = datetime.utcnow()
+            tyt_hh.archive_reason = "Bỏ chuyên đề Trạm Y tế (chuẩn hóa 04 chuyên đề)"
+
+    # 10. Sync SupportPackage & MePeriodicRecord for all active households
+    active_hhs = db.query(Household).filter(Household.archived_at.is_(None)).all()
+    lm_by_hh = {m.household_id: m for m in db.query(LivelihoodModel).all()}
+    existing_keys = {
+        (r.cha_id, r.indicator_code, r.period_code)
+        for r in db.query(MePeriodicRecord).all()
+    }
+    next_idx = db.query(MePeriodicRecord).count() + 1
+    for hh in active_hhs:
+        cha = hh.cha_id or hh.smart_id
+        lm = lm_by_hh.get(hh.id)
+        # Ensure SupportPackage exists when support_amount_vnd > 0
+        if lm and (lm.support_amount_vnd or 0) > 0 and not hh.support_packages:
+            db.add(SupportPackage(
+                household_id=hh.id,
+                funding_source="MCNV",
+                support_cash_vnd=float(lm.support_amount_vnd or 0),
+                counterpart_vnd=0.0,
+                disbursement_status="da_giai_ngan_1",
+            ))
+        # Ensure baseline CS-C01 (Poverty & demographics)
+        if (cha, "CS-C01", "BL-2026-06") not in existing_keys:
+            db.add(MePeriodicRecord(
+                chat_id=f"DK-{next_idx:04d}", household_id=hh.id, cha_id=cha, con_id=f"{cha}-M1",
+                indicator_code="CS-C01", period_code="BL-2026-06", collected_date="2026-06-30",
+                value_num=float(hh.member_count or 0),
+                value_text=f"{hh.poverty_status or 'Hộ nghèo'} ({hh.member_count or 0} TV)",
+                unit="Người", note=f"Dữ liệu đầu kỳ — {hh.head_name}",
+                lat=hh.lat, lng=hh.lng,
+            ))
+            existing_keys.add((cha, "CS-C01", "BL-2026-06"))
+            next_idx += 1
+        # Ensure CS-C02 (Approved support budget)
+        if lm and (lm.support_amount_vnd or 0) > 0 and (cha, "CS-C02", "2026-Q4") not in existing_keys:
+            db.add(MePeriodicRecord(
+                chat_id=f"DK-{next_idx:04d}", household_id=hh.id, cha_id=cha, con_id=f"{cha}-M1",
+                indicator_code="CS-C02", period_code="2026-Q4", collected_date="2026-10-31",
+                value_num=float(lm.support_amount_vnd or 0),
+                value_text=lm.counterpart_description or "Hỗ trợ MCNV",
+                unit="VNĐ", note=lm.activity_name_vi or hh.model_type,
+                lat=hh.lat, lng=hh.lng,
+            ))
+            existing_keys.add((cha, "CS-C02", "2026-Q4"))
+            next_idx += 1
+        # Group-specific registration indicator
+        tg = hh.target_group_code or "HO"
+        grp_ind = {"HO": "CS-HO01", "NT": "CS-NT01", "THT": "CS-THT01", "MN": "CS-MN01"}.get(tg)
+        if grp_ind and (cha, grp_ind, "BL-2026-10") not in existing_keys:
+            db.add(MePeriodicRecord(
+                chat_id=f"DK-{next_idx:04d}", household_id=hh.id, cha_id=cha, con_id=f"{cha}-M1",
+                indicator_code=grp_ind, period_code="BL-2026-10", collected_date="2026-10-18",
+                value_num=None,
+                value_text=f"{hh.model_type}: {(lm.activity_name_vi if lm else '') or hh.head_name}",
+                unit="Mô hình", note=(lm.scale_description if lm else "") or "Đăng ký thực hiện",
+                lat=hh.lat, lng=hh.lng,
+            ))
+            existing_keys.add((cha, grp_ind, "BL-2026-10"))
+            next_idx += 1
+
+    # 11. Seed initial ActivityEvaluation records for all 6 activities if missing
+    eval_seeds = [
+        ("ACT-2026-01", "ALL", "Đầu kỳ (Baseline)", "2026-07-15", "Lộc Vũ Trung", 100, "Hoàn thành", 16.7235, 106.6120,
+         "Hoàn thành khảo sát đầu kỳ 123 hộ mẫu, 6 FGD và 17 KII tại 2 xã.",
+         [{"code": "CS-C05", "name": "HDDS", "unit": "Điểm (0-12)", "value": "6.36", "note": "Baseline toàn mẫu"},
+          {"code": "CS-C06", "name": "FIES", "unit": "% hộ", "value": "48.78% vừa; 5.69% nặng", "note": "Baseline 07/2026"}]),
+        ("ACT-2026-02", "HO", "Theo hoạt động kế hoạch", "2026-09-30", "Cán bộ dự án", 100, "Hoàn thành", 16.7182, 106.5984,
+         "Đã bàn giao giống & vật tư Đợt 1 cho 3 hộ tại Chênh Vênh và Ra Ly Rào.",
+         [{"code": "CS-HO01", "name": "Đăng ký mô hình", "unit": "Mô hình", "value": "3 hộ đạt 100%", "note": "Đợt 1"}]),
+        ("ACT-2026-03", "HO", "Giữa kỳ (Midline)", "2026-11-15", "Hồ Văn Liêu", 70, "Đang triển khai", 16.7290, 106.6050,
+         "42 hộ Đợt 2 đã nhận vật nuôi/cây giống, đang theo dõi tỷ lệ sống và tiêm phòng.",
+         [{"code": "CS-HO02", "name": "Tỷ lệ sống", "unit": "%", "value": "92%", "note": "Ổn định"},
+          {"code": "CS-HO04", "name": "Tuân thủ kỹ thuật", "unit": "%", "value": "88%", "note": "Đã tiêm phòng"}]),
+        ("ACT-2026-04", "NT", "Theo hoạt động kế hoạch", "2026-11-20", "Quản lý dự án (Quan)", 65, "Đang triển khai", 16.7315, 106.6142,
+         "2 mô hình nông trại tại Hướng Sơn & Tà Rùng đã hoàn thiện chuồng trại, bắt đầu cung ứng giống.",
+         [{"code": "CS-NT01", "name": "Quy mô nông trại", "unit": "Mô tả", "value": "Đạt", "note": "Hoàn thiện chuồng trại"}]),
+        ("ACT-2026-05", "THT", "Đầu kỳ (Baseline)", "2026-10-25", "Hồ Văn Chương", 75, "Đang triển khai", 16.7261, 106.6095,
+         "THT Vườn ươm keo giống Hồ (8 thành viên, 1.000 m²) đã xuống giống lứa đầu.",
+         [{"code": "CS-THT01", "name": "Thành viên THT", "unit": "Người / m²", "value": "8 TV / 1.000 m²", "note": "4 nữ DTTS, 6 nghèo"}]),
+        ("ACT-2026-06", "MN", "Đầu kỳ (Baseline)", "2026-11-10", "Sở Ngoại vụ QT", 40, "Đang triển khai", 16.7402, 106.6210,
+         "Khảo sát bếp ăn bán trú và quy hoạch vườn rau tại Trường MN Hướng Linh & MN Hướng Lập.",
+         [{"code": "CS-MN01", "name": "Trường ưu tiên", "unit": "Trường", "value": "2 trường", "note": "Hướng Linh & Hướng Lập"}]),
+    ]
+    for acode, tg, phase, dt, ev_name, pct, st, lat, lng, res_sum, ivals in eval_seeds:
+        act = acts_by_code.get(acode)
+        if not act:
+            continue
+        exists = db.query(ActivityEvaluation).filter(ActivityEvaluation.activity_id == act.id).first()
+        if not exists:
+            db.add(ActivityEvaluation(
+                activity_id=act.id, target_group_code=tg, eval_phase=phase,
+                eval_date=dt, evaluator_name=ev_name, progress_pct=pct,
+                indicator_values_json=json.dumps(ivals, ensure_ascii=False),
+                result_summary=res_sum, issues="", status=st, lat=lat, lng=lng,
+            ))
+
     db.commit()
