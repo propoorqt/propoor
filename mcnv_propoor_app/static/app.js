@@ -230,6 +230,17 @@ function toggleNav() {
   }
 }
 
+// Auto-hide mobile sidebar/nav when tapping middle of screen (outside menu & toggle button)
+document.addEventListener("click", (e) => {
+  const sbOpen = document.body.classList.contains("sb-open");
+  const mobEl = $("mobile-nav");
+  const mobOpen = mobEl && mobEl.classList.contains("on");
+  if (!sbOpen && !mobOpen) return;
+  if (e.target.closest("#pp-sidebar") || e.target.closest("#mobile-nav") || e.target.closest("#nav-toggle")) return;
+  document.body.classList.remove("sb-open");
+  if (mobEl) mobEl.classList.remove("on");
+});
+
 // ---------------------------------------------------------------- universal search
 function closeSearch() { $("search-results").classList.remove("on"); }
 

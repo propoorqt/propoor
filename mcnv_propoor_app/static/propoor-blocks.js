@@ -208,6 +208,12 @@ function renderSidebar() {
       ${can("manage_users") ? item("users", "lock", t("nav_users")) : ""}
     </div>
     <div class="pp-sb-foot">
+      <div class="pp-sb-mob-actions">
+        <button type="button" class="btn ghost sm" style="width:100%;justify-content:flex-start;" onclick="document.body.classList.remove('sb-open');if(typeof toggleRibbonDropdown==='function')toggleRibbonDropdown('settings');">⚙️ ${vi ? "Cài đặt & Tài khoản" : "Settings & Account"}</button>
+        <button type="button" class="btn sm" style="width:100%;background:${(typeof me !== "undefined" && me && me.role_code === "guest") ? "#1B5E20" : "#DC2626"};border-color:transparent;" onclick="if(typeof me!=='undefined'&&me&&me.role_code==='guest'){location.href='/login';}else{logout();}">
+          ${(typeof me !== "undefined" && me && me.role_code === "guest") ? esc(t("login_btn")) : esc(t("logout"))}
+        </button>
+      </div>
       <button class="pp-sb-switch" onclick="openPortal()">← ${vi ? "Về Trang chủ" : "Back to Home"}</button>
     </div>
   `;

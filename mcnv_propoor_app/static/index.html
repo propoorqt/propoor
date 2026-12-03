@@ -2195,6 +2195,7 @@
       box-shadow: 0 4px 8px rgba(27, 94, 32, 0.30), inset 0 1.5px 0 rgba(255, 255, 255, 0.5), inset 0 -2px 0 rgba(0, 0, 0, 0.24);
     }
     .pp-sb-foot { padding: 12px; border-top: 1px solid #E2E8F0; background: #F8FAFC; }
+    .pp-sb-mob-actions { display: none; }
     .pp-sb-switch {
       width: 100%; padding: 9px 12px; border-radius: 7px;
       border: 1px solid #14532D; background: #1B5E20;
@@ -2251,7 +2252,8 @@
       .brand-title { font-size: 13.5px !important; white-space: nowrap; }
       .pp-full-title-top, .brand-center small, .brand-spacer { display: none !important; }
       .subbar { padding: 5px 10px !important; gap: 6px !important; }
-      .user-badge { display: none !important; }
+      .user-badge, .top-right .ribbon-tile-wrap, #btn-settings, #btn-auth-action { display: none !important; }
+      .pp-sb-mob-actions { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
 
       body.in-portal .pp-portal-bg {
         min-height: calc(100vh - 138px);
@@ -3240,18 +3242,18 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261203-63" />
-  <script src="/static/app.js?v=20261203-63"></script>
-  <script src="/static/validation-alerts.js?v=20261203-63"></script>
-  <script src="/static/photo-logs.js?v=20261203-63"></script>
-  <script src="/static/propoor-blocks.js?v=20261203-63"></script>
-  <script src="/static/mn-kindergarten.js?v=20261203-63"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261203-64" />
+  <script src="/static/app.js?v=20261203-64"></script>
+  <script src="/static/validation-alerts.js?v=20261203-64"></script>
+  <script src="/static/photo-logs.js?v=20261203-64"></script>
+  <script src="/static/propoor-blocks.js?v=20261203-64"></script>
+  <script src="/static/mn-kindergarten.js?v=20261203-64"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>
   <script src="/static/ai/ai-knowledge.js"></script>
-  <script src="/static/ai/ai-copilot.js?v=20261203-63"></script>
-  <script src="/static/ai/mcnv-ai.js?v=20261203-63"></script>
+  <script src="/static/ai/ai-copilot.js?v=20261203-64"></script>
+  <script src="/static/ai/mcnv-ai.js?v=20261203-64"></script>
 </body>
 
 </html>
