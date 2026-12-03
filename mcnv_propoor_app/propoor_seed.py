@@ -340,11 +340,22 @@ def seed_propoor_normalized(db: Session):
     # 10. Sync SupportPackage & MePeriodicRecord for all active households
     active_hhs = db.query(Household).filter(Household.archived_at.is_(None)).all()
     lm_by_hh = {m.household_id: m for m in db.query(LivelihoodModel).all()}
+    existing_records = db.query(MePeriodicRecord).all()
     existing_keys = {
         (r.cha_id, r.indicator_code, r.period_code)
-        for r in db.query(MePeriodicRecord).all()
+        for r in existing_records
     }
-    next_idx = db.query(MePeriodicRecord).count() + 1
+    existing_chat_ids = {r.chat_id for r in existing_records if r.chat_id}
+    next_idx = len(existing_records) + 1
+    def _next_chat_id():
+        nonlocal next_idx
+        while f"DK-{next_idx:04d}" in existing_chat_ids:
+            next_idx += 1
+        cid = f"DK-{next_idx:04d}"
+        existing_chat_ids.add(cid)
+        next_idx += 1
+        return cid
+
     for hh in active_hhs:
         cha = hh.cha_id or hh.smart_id
         lm = lm_by_hh.get(hh.id)
@@ -360,7 +371,7 @@ def seed_propoor_normalized(db: Session):
         # Ensure baseline CS-C01 (Poverty & demographics)
         if (cha, "CS-C01", "BL-2026-06") not in existing_keys:
             db.add(MePeriodicRecord(
-                chat_id=f"DK-{next_idx:04d}", household_id=hh.id, cha_id=cha, con_id=f"{cha}-M1",
+                chat_id=_next_chat_id(), household_id=hh.id, cha_id=cha, con_id=f"{cha}-M1",
                 indicator_code="CS-C01", period_code="BL-2026-06", collected_date="2026-06-30",
                 value_num=float(hh.member_count or 0),
                 value_text=f"{hh.poverty_status or 'Hộ nghèo'} ({hh.member_count or 0} TV)",
@@ -368,11 +379,10 @@ def seed_propoor_normalized(db: Session):
                 lat=hh.lat, lng=hh.lng,
             ))
             existing_keys.add((cha, "CS-C01", "BL-2026-06"))
-            next_idx += 1
         # Ensure CS-C02 (Approved support budget)
         if lm and (lm.support_amount_vnd or 0) > 0 and (cha, "CS-C02", "2026-Q4") not in existing_keys:
             db.add(MePeriodicRecord(
-                chat_id=f"DK-{next_idx:04d}", household_id=hh.id, cha_id=cha, con_id=f"{cha}-M1",
+                chat_id=_next_chat_id(), household_id=hh.id, cha_id=cha, con_id=f"{cha}-M1",
                 indicator_code="CS-C02", period_code="2026-Q4", collected_date="2026-10-31",
                 value_num=float(lm.support_amount_vnd or 0),
                 value_text=lm.counterpart_description or "Hỗ trợ MCNV",
@@ -380,13 +390,12 @@ def seed_propoor_normalized(db: Session):
                 lat=hh.lat, lng=hh.lng,
             ))
             existing_keys.add((cha, "CS-C02", "2026-Q4"))
-            next_idx += 1
         # Group-specific registration indicator
         tg = hh.target_group_code or "HO"
         grp_ind = {"HO": "CS-HO01", "NT": "CS-NT01", "THT": "CS-THT01", "MN": "CS-MN01"}.get(tg)
         if grp_ind and (cha, grp_ind, "BL-2026-10") not in existing_keys:
             db.add(MePeriodicRecord(
-                chat_id=f"DK-{next_idx:04d}", household_id=hh.id, cha_id=cha, con_id=f"{cha}-M1",
+                chat_id=_next_chat_id(), household_id=hh.id, cha_id=cha, con_id=f"{cha}-M1",
                 indicator_code=grp_ind, period_code="BL-2026-10", collected_date="2026-10-18",
                 value_num=None,
                 value_text=f"{hh.model_type}: {(lm.activity_name_vi if lm else '') or hh.head_name}",
@@ -394,7 +403,6 @@ def seed_propoor_normalized(db: Session):
                 lat=hh.lat, lng=hh.lng,
             ))
             existing_keys.add((cha, grp_ind, "BL-2026-10"))
-            next_idx += 1
 
     # 11. Seed initial ActivityEvaluation records for all 6 activities if missing
     eval_seeds = [
