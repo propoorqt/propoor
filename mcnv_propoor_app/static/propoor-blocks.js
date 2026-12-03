@@ -1246,6 +1246,10 @@ function drawPropoorLeaders() {
   const mode = PP.leaderViewMode || localStorage.getItem("pp_leader_view") || "grid";
   PP.leaderViewMode = mode;
 
+  const canAdminLeader = can("manage_users") || can("edit") || can("delete");
+  const canCreateLeader = can("manage_users") || can("create");
+  const canDeleteLeader = can("manage_users") || can("delete");
+
   const gridHtml = `
     <div class="pp-leaders-grid">
       ${PP.leaders.map(v => `
@@ -1271,11 +1275,12 @@ function drawPropoorLeaders() {
           <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;">
             ${can("view") ? `<button class="btn ghost sm" onclick="openVillageHouseholds('${esc(v.commune_code)}')">${vi ? "Đối tượng" : "Entities"}</button>` : ""}
             <button class="btn ghost sm" onclick="openVillageOnMap('${esc(v.commune_code)}')">${vi ? "Bản đồ" : "Map"}</button>
-            ${can("edit") ? `<button class="btn ghost sm" onclick="openLeaderForm(${v.id})">${vi ? "Sửa" : "Edit"}</button>
+            ${canAdminLeader ? `<button class="btn ghost sm" onclick="openLeaderForm(${v.id})">${vi ? "Sửa" : "Edit"}</button>
               <label class="btn ghost sm" style="cursor:pointer;">
                 ${vi ? "Cập nhật ảnh" : "Upload Photo"}
                 <input type="file" accept="image/*" style="display:none" onchange="uploadLeaderPhoto(${v.id}, this)">
               </label>` : ""}
+            ${canDeleteLeader ? `<button class="btn ghost sm" title="${vi ? "Xóa trưởng thôn" : "Delete"}" onclick="deleteLeader(${v.id})">🗑️</button>` : ""}
           </div>
         </div>
       `).join("")}
@@ -1321,11 +1326,12 @@ function drawPropoorLeaders() {
                 <div style="display:flex;gap:4px;">
                   ${can("view") ? `<button class="btn ghost sm" onclick="openVillageHouseholds('${esc(v.commune_code)}')">${vi ? "Đối tượng" : "Entities"}</button>` : ""}
                   <button class="btn ghost sm" onclick="openVillageOnMap('${esc(v.commune_code)}')">${vi ? "Bản đồ" : "Map"}</button>
-                  ${can("edit") ? `<button class="btn ghost sm" onclick="openLeaderForm(${v.id})">${vi ? "Sửa" : "Edit"}</button>
+                  ${canAdminLeader ? `<button class="btn ghost sm" onclick="openLeaderForm(${v.id})">${vi ? "Sửa" : "Edit"}</button>
                     <label class="btn ghost sm" style="cursor:pointer;">
                       ${vi ? "Ảnh" : "Photo"}
                       <input type="file" accept="image/*" style="display:none" onchange="uploadLeaderPhoto(${v.id}, this)">
                     </label>` : ""}
+                  ${canDeleteLeader ? `<button class="btn ghost sm" title="${vi ? "Xóa" : "Delete"}" onclick="deleteLeader(${v.id})">🗑️</button>` : ""}
                 </div>
               </td>
             </tr>
@@ -1336,8 +1342,9 @@ function drawPropoorLeaders() {
 
   host.innerHTML = `
     <div class="page-head" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-      <h2>🏡 ${vi ? "Danh sách Trưởng thôn (15 Thôn sau sáp nhập)" : "Village Leaders Directory (15 Merged Villages)"}</h2>
-      <div style="display:flex;gap:6px;align-items:center;">
+      <h2>🏡 ${vi ? `Danh sách Trưởng thôn (${PP.leaders.length} Thôn)` : `Village Leaders Directory (${PP.leaders.length} Villages)`}</h2>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+        ${canCreateLeader ? `<button type="button" class="btn sm" onclick="openLeaderForm(null)">+ ${vi ? "Thêm Trưởng thôn" : "Add Leader"}</button>` : ""}
         <button type="button" class="btn sm ${mode === "grid" ? "" : "ghost"}" onclick="setLeaderViewMode('grid')">⊞ ${vi ? "Lưới (Grid)" : "Grid"}</button>
         <button type="button" class="btn sm ${mode === "list" ? "" : "ghost"}" onclick="setLeaderViewMode('list')">☰ ${vi ? "Danh sách (List)" : "List"}</button>
       </div>
@@ -1357,18 +1364,29 @@ async function renderPropoorLeaders() {
 }
 
 function openLeaderForm(vid) {
-  const v = PP.leaders.find(x => x.id === vid);
-  if (!v) return;
+  const v = vid ? PP.leaders.find(x => x.id === vid) : {};
+  if (vid && !v) return;
   const vi = ppIsVi();
   const html = `
     <div class="modal-backdrop on" id="modal-pp-dynamic">
-      <div class="modal-box" style="max-width:460px">
-        <div class="modal-head"><h3>${vi ? "Cập nhật Trưởng thôn" : "Update Village Leader"} — ${esc(v.name_vi)}</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
-        <form onsubmit="submitLeader(event, ${vid})">
+      <div class="modal-box" style="max-width:560px">
+        <div class="modal-head"><h3>${vid ? `${vi ? "Cập nhật Trưởng thôn" : "Update Village Leader"} — ${esc(v.name_vi)}` : (vi ? "Thêm Trưởng thôn / Thôn mới" : "Add Village Leader")}</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
+        <form onsubmit="submitLeader(event, ${vid || "null"})">
           <div class="form-grid">
-            <div class="full"><label class="fl">${vi ? "Tên Trưởng thôn" : "Leader Name"}</label><input id="dl-name" value="${esc(v.leader_name)}" required></div>
-            <div class="full"><label class="fl">${vi ? "Số điện thoại" : "Phone"}</label><input id="dl-phone" value="${esc(v.leader_phone)}"></div>
-            <div class="full"><label class="fl">${vi ? "Địa chỉ" : "Address"}</label><input id="dl-addr" value="${esc(v.leader_address)}"></div>
+            <div><label class="fl">${vi ? "Xã" : "Commune"}</label>
+              <select id="dl-com">
+                <option value="HP" ${(v.commune_code || "HP") === "HP" ? "selected" : ""}>Hướng Phùng</option>
+                <option value="HL" ${v.commune_code === "HL" ? "selected" : ""}>Hướng Lập</option>
+              </select>
+            </div>
+            <div><label class="fl">${vi ? "Mã thôn" : "Code"}</label><input id="dl-code" value="${esc(v.code || "")}" placeholder="VD: HS, HL1..."></div>
+            <div class="full"><label class="fl">${vi ? "Tên thôn bản" : "Village Name"}</label><input id="dl-vname" value="${esc(v.name_vi || "")}" required></div>
+            <div class="full"><label class="fl">${vi ? "Tên Trưởng thôn" : "Leader Name"}</label><input id="dl-name" value="${esc(v.leader_name || "")}" required></div>
+            <div><label class="fl">${vi ? "Số điện thoại" : "Phone"}</label><input id="dl-phone" value="${esc(v.leader_phone || "")}"></div>
+            <div><label class="fl">${vi ? "Địa chỉ" : "Address"}</label><input id="dl-addr" value="${esc(v.leader_address || "")}"></div>
+            <div class="full"><label class="fl">${vi ? "Thôn cũ gộp" : "Merged Villages"}</label><input id="dl-old" value="${esc(v.old_villages || "")}"></div>
+            <div><label class="fl">${vi ? "Tổng số hộ" : "Total Households"}</label><input type="number" id="dl-tot" min="0" max="5000" step="1" data-num="int" value="${v.total_households || 0}"></div>
+            <div><label class="fl">${vi ? "Số hộ nghèo" : "Poor Households"}</label><input type="number" id="dl-poor" min="0" max="5000" step="1" data-num="int" value="${v.poor_households || 0}"></div>
           </div>
           <div class="form-actions">
             <button type="button" class="btn ghost" onclick="closeDynModal()">${esc(t("common_cancel"))}</button>
@@ -1382,13 +1400,33 @@ function openLeaderForm(vid) {
 
 async function submitLeader(e, vid) {
   e.preventDefault();
+  const body = {
+    commune_code: val("dl-com"),
+    code: val("dl-code"),
+    name_vi: val("dl-vname"),
+    leader_name: val("dl-name"),
+    leader_phone: val("dl-phone"),
+    leader_address: val("dl-addr"),
+    old_villages: val("dl-old"),
+    total_households: Number(val("dl-tot") || 0),
+    poor_households: Number(val("dl-poor") || 0),
+  };
   try {
-    await api(`/api/propoor/village-leaders/${vid}`, {
-      method: "PUT",
-      body: { leader_name: val("dl-name"), leader_phone: val("dl-phone"), leader_address: val("dl-addr") }
-    });
+    if (vid) await api(`/api/propoor/village-leaders/${vid}`, { method: "PUT", body });
+    else await api("/api/propoor/village-leaders", { method: "POST", body });
     closeDynModal();
     toast(t("saved_ok"));
+    await renderPropoorLeaders();
+  } catch (err) { toast(err.message, true); }
+}
+
+async function deleteLeader(vid) {
+  const v = PP.leaders.find(x => x.id === vid);
+  const vi = ppIsVi();
+  if (!confirm(vi ? `Xóa Trưởng thôn / Thôn "${v ? v.name_vi : vid}"?` : `Delete village leader "${v ? v.name_vi : vid}"?`)) return;
+  try {
+    await api(`/api/propoor/village-leaders/${vid}`, { method: "DELETE" });
+    toast(vi ? "Đã xóa" : "Deleted");
     await renderPropoorLeaders();
   } catch (err) { toast(err.message, true); }
 }

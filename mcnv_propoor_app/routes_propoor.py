@@ -732,10 +732,66 @@ def delete_budget(item_id: int, db: Session = Depends(get_db), user=Depends(get_
 # 5. VILLAGE LEADERS (TRƯỞNG THÔN) + PHOTO UPLOAD
 # ------------------------------------------------------------------------------
 
-class LeaderUpdate(BaseModel):
-    leader_name: str = ""
+class LeaderIn(BaseModel):
+    code: str = ""
+    commune_code: str = "HP"
+    name_vi: str = ""
+    old_villages: str = ""
+    total_households: int = Field(0, ge=0, le=5000)
+    poor_households: int = Field(0, ge=0, le=5000)
+    leader_name: str = Field(..., min_length=1, max_length=120)
     leader_phone: str = ""
     leader_address: str = ""
+
+    @field_validator("leader_name")
+    @classmethod
+    def _non_empty_leader(cls, v):
+        if not (v or "").strip():
+            raise ValueError("Tên Trưởng thôn không được để trống")
+        return v.strip()
+
+    @field_validator("poor_households")
+    @classmethod
+    def _check_poor_vs_total(cls, v, info):
+        tot = (info.data or {}).get("total_households") or 0
+        if tot > 0 and v > tot:
+            raise ValueError("Số hộ nghèo không thể lớn hơn tổng số hộ")
+        return v
+
+
+@router.post("/village-leaders")
+def create_village_leader(payload: LeaderIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    if user.role != "admin" and "manage_users" not in perms_of(user):
+        require(user, "create")
+    name_vi = (payload.name_vi or "").strip()
+    if not name_vi:
+        raise HTTPException(400, "Tên thôn không được để trống")
+    com = db.query(Commune).filter(Commune.code == payload.commune_code).first()
+    if not com:
+        com = db.query(Commune).first()
+    short_code = (payload.code or "").strip().upper() or f"TH-{datetime.utcnow().strftime('%H%M%S')}"
+    full_code = f"{com.code}-{short_code}" if com else short_code
+    if db.query(Village).filter(Village.code == full_code).first():
+        full_code = f"{full_code}-{datetime.utcnow().strftime('%S')}"
+    v = Village(
+        commune_id=com.id if com else 1,
+        code=full_code,
+        short_code=short_code,
+        name_vi=name_vi,
+        name_en=name_vi,
+        old_villages=payload.old_villages,
+        total_households=payload.total_households,
+        poor_households=payload.poor_households,
+        leader_name=payload.leader_name,
+        leader_phone=payload.leader_phone,
+        leader_address=payload.leader_address,
+    )
+    db.add(v)
+    db.commit()
+    db.refresh(v)
+    audit(db, user, "create", "villages", v.id, f"Leader: {v.leader_name} ({v.name_vi})")
+    db.commit()
+    return {"id": v.id, "ok": True}
 
 
 @router.get("/village-leaders")
@@ -819,15 +875,45 @@ def list_map_points(
 
 
 @router.put("/village-leaders/{village_id}")
-def update_village_leader(village_id: int, payload: LeaderUpdate, db: Session = Depends(get_db), user=Depends(get_current_user)):
-    require(user, "edit")
+def update_village_leader(village_id: int, payload: LeaderIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    if user.role != "admin" and "manage_users" not in perms_of(user):
+        require(user, "edit")
     v = db.query(Village).filter(Village.id == village_id).first()
     if not v:
         raise HTTPException(404, "Village not found")
+    if (payload.name_vi or "").strip():
+        v.name_vi = payload.name_vi.strip()
+        if not v.name_en:
+            v.name_en = v.name_vi
+    if (payload.code or "").strip():
+        v.short_code = payload.code.strip().upper()
+    if payload.commune_code:
+        com = db.query(Commune).filter(Commune.code == payload.commune_code).first()
+        if com:
+            v.commune_id = com.id
+    v.old_villages = payload.old_villages
+    v.total_households = payload.total_households
+    v.poor_households = payload.poor_households
     v.leader_name = payload.leader_name
     v.leader_phone = payload.leader_phone
     v.leader_address = payload.leader_address
     audit(db, user, "update", "villages", village_id, f"Leader: {payload.leader_name}")
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/village-leaders/{village_id}")
+def delete_village_leader(village_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    if user.role != "admin" and "manage_users" not in perms_of(user):
+        require(user, "delete")
+    v = db.query(Village).filter(Village.id == village_id).first()
+    if not v:
+        raise HTTPException(404, "Village not found")
+    linked = db.query(Household).filter(Household.village_id == village_id).count()
+    if linked > 0:
+        raise HTTPException(400, f"Không thể xóa thôn đang có {linked} hộ/đối tượng liên kết")
+    audit(db, user, "delete", "villages", village_id, f"Deleted leader/village: {v.name_vi}")
+    db.delete(v)
     db.commit()
     return {"ok": True}
 
