@@ -139,9 +139,12 @@ function renderPortal() {
         <button class="btn" onclick="openProjectWide('propoor_budget')">${esc(t("nav_propoor_budget"))}</button>
         <button class="btn" onclick="openProjectWide('propoor_coord')">${esc(t("nav_propoor_coord"))}</button>
         <button class="btn" onclick="openProjectWide('propoor_leaders')">${esc(t("nav_propoor_leaders"))}</button>
+        <button class="btn" onclick="openProjectWide('propoor_photos')">📷 ${vi ? "Thư viện ảnh" : "Photo Gallery"}</button>
       </div>
+      <div id="pp-portal-gallery" class="pp-portal-gallery"></div>
     </div>
   `;
+  if (typeof renderPortalGallery === "function") renderPortalGallery();
 }
 
 function toggleMobileDashboardMenu() {
@@ -154,6 +157,7 @@ function toggleMobileDashboardMenu() {
 }
 
 const SB_ICONS = {
+  cam: '<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
   dash: '<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>',
   home: '<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg>',
   map: '<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><polygon points="1 6 8 3 16 6 23 3 23 18 16 21 8 18 1 21"/><line x1="8" y1="3" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="21"/></svg>',
@@ -195,6 +199,7 @@ function renderSidebar() {
       ${item("propoor_indicators", "chart", vi ? "Chỉ số & Báo cáo" : "Indicators & Report")}
       ${(PP.activeBlock === "MN" || PP.activeBlock === "ALL") ? item("mn_milk", "doc", t("nav_mn_milk")) : ""}
       ${can("view") ? item("me", "doc", t("nav_me")) : ""}
+      ${item("propoor_photos", "cam", vi ? "Nhật ký & Thư viện ảnh" : "Photo Log & Gallery")}
       ${can("view") ? item("quality", "check", t("nav_quality")) : ""}
 
       <div class="pp-sb-sec">${vi ? "KẾ HOẠCH & TÀI CHÍNH" : "PLANNING & FINANCE"}</div>
@@ -223,6 +228,7 @@ function renderBlockTabs() {
     ["propoor_plan", vi ? "Kế hoạch" : "Workplan"],
     ["propoor_budget", vi ? "Ngân sách" : "Budget"],
     ["propoor_leaders", vi ? "Trưởng thôn" : "Leaders"],
+    ["propoor_photos", vi ? "Thư viện ảnh" : "Photos"],
     ...(PP.activeBlock === "MN" ? [["mn_milk", vi ? "Sữa hạt & Dị ứng" : "Nut Milk & Safety"]] : []),
   ].filter(([id]) => canV(id));
   el.innerHTML = tabs.map(([id, lbl]) =>

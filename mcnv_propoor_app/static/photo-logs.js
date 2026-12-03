@@ -1,0 +1,282 @@
+/* ============================================================================
+   PRO-POOR Field Photo Logs & Village-Sorted Gallery
+   - Direct camera capture OR image upload (any format, max 500px on server)
+   - Automatic server-side watermark: GPS, location/village, photographer, source
+   - Per-block photo log + Home page gallery sorted by Village
+   ============================================================================ */
+"use strict";
+
+(function () {
+  function isVi() {
+    return typeof ppIsVi === "function" ? ppIsVi() : true;
+  }
+
+  function currentUserInfo() {
+    if (window.S && S.user) return S.user;
+    try { return JSON.parse(localStorage.getItem("mcnv_user") || "{}"); } catch (_) { return {}; }
+  }
+
+  function isLoggedInWriter() {
+    const u = currentUserInfo();
+    return u && u.role && u.role !== "guest";
+  }
+
+  function villagesList() {
+    if (window.S && S.meta && Array.isArray(S.meta.villages)) return S.meta.villages;
+    if (window.PP && Array.isArray(PP.leaders)) return PP.leaders;
+    return [];
+  }
+
+  window.openPhotoLightbox = function (photoId) {
+    const p = (window.PP && Array.isArray(PP.photos) ? PP.photos : []).find(x => x.id === photoId);
+    if (!p) return;
+    const vi = isVi();
+    const gps = (p.lat != null && p.lng != null) ? `${Number(p.lat).toFixed(5)}, ${Number(p.lng).toFixed(5)}` : "N/A";
+    const srcLbl = p.capture_source === "upload" ? (vi ? "Tải lên (đã gắn watermark)" : "Uploaded (watermarked)") : (vi ? "Chụp trực tiếp" : "Camera");
+    const html = `
+      <div class="modal-backdrop on" id="modal-pp-dynamic" onclick="if(event.target===this)closeDynModal()">
+        <div class="modal-box" style="max-width:600px">
+          <div class="modal-head">
+            <h3>📷 [${esc(p.target_group_code)}] ${esc(p.village_name || "")}</h3>
+            <button class="x-btn" onclick="closeDynModal()">✕</button>
+          </div>
+          <div style="text-align:center;background:#0F172A;border-radius:6px;overflow:hidden;margin-bottom:10px;">
+            <img src="${esc(p.image_url)}" alt="${esc(p.location_label)}" style="max-width:100%;max-height:500px;object-fit:contain;display:block;margin:0 auto;">
+          </div>
+          <div style="font-size:13px;line-height:1.55;color:#1E293B;">
+            <div><b>${vi ? "Thôn / Địa danh" : "Village / Location"}:</b> ${esc(p.village_name)} ${p.location_label ? `— ${esc(p.location_label)}` : ""}</div>
+            <div><b>${vi ? "Người chụp / tải lên" : "Photographer"}:</b> ${esc(p.photographer_name)} <span class="badge">${esc(srcLbl)}</span></div>
+            <div><b>GPS:</b> ${esc(gps)} • <b>${vi ? "Thời gian" : "Time"}:</b> ${esc(p.taken_at)} (${p.width || "?"}×${p.height || "?"}px)</div>
+            ${p.caption ? `<div style="margin-top:4px;"><b>${vi ? "Ghi chú" : "Caption"}:</b> ${esc(p.caption)}</div>` : ""}
+          </div>
+        </div>
+      </div>`;
+    document.body.insertAdjacentHTML("beforeend", html);
+  };
+
+  window.openPhotoCaptureModal = function (sourceMode) {
+    const vi = isVi();
+    const isUpload = sourceMode === "upload";
+    const u = currentUserInfo();
+    const blk = (window.PP && PP.activeBlock && PP.activeBlock !== "ALL") ? PP.activeBlock : "HO";
+    const blks = typeof allowedBlockCodes === "function" ? allowedBlockCodes() : ["THT", "HO", "NT", "MN"];
+    const vils = villagesList();
+    const html = `
+      <div class="modal-backdrop on" id="modal-pp-dynamic">
+        <div class="modal-box" style="max-width:560px">
+          <div class="modal-head">
+            <h3>${isUpload ? (vi ? "📤 Tải ảnh lên (Tự động gắn Watermark)" : "📤 Upload Photo (Auto Watermark)") : (vi ? "📷 Chụp ảnh Nhật ký Hiện trường" : "📷 Capture Field Photo")}</h3>
+            <button class="x-btn" onclick="closeDynModal()">✕</button>
+          </div>
+          <form onsubmit="submitPhotoLog(event, '${isUpload ? "upload" : "camera"}')">
+            <div class="form-grid">
+              <div><label class="fl">${vi ? "Chuyên đề" : "Thematic Group"}</label>
+                <select id="dph-tg" required>
+                  ${blks.map(c => `<option value="${c}" ${blk === c ? "selected" : ""}>${esc(typeof ppGroupLabel === "function" ? ppGroupLabel(c) : c)}</option>`).join("")}
+                </select>
+              </div>
+              <div><label class="fl">${vi ? "Thôn bản" : "Village"}</label>
+                <select id="dph-vil" required>
+                  <option value="">${vi ? "-- Chọn thôn --" : "-- Select village --"}</option>
+                  ${vils.map(v => `<option value="${esc(v.code || v.short_code || "")}" data-name="${esc(v.name_vi)}" data-com="${esc(v.commune_code || "")}">${esc(v.name_vi)} (${esc(v.commune_code || "")})</option>`).join("")}
+                </select>
+              </div>
+              <div class="full"><label class="fl">${vi ? "Địa danh / Điểm chụp cụ thể" : "Specific Location"}</label>
+                <input id="dph-loc" placeholder="${vi ? "VD: Vườn ươm THT, Hộ bà Hồ Thị..., Điểm trường..." : "Specific site name"}" required>
+              </div>
+              <div><label class="fl">${vi ? "Người thực hiện" : "User"}</label>
+                <input value="${esc(u.full_name || u.username || "")}" disabled style="background:#F1F5F9;">
+              </div>
+              <div><label class="fl">${vi ? "Nguồn ảnh" : "Source"}</label>
+                <input value="${isUpload ? (vi ? "Tải lên (sẽ ghi chú & gắn watermark)" : "Upload (auto-noted & watermarked)") : (vi ? "Chụp trực tiếp tại hiện trường" : "Direct camera capture")}" disabled style="background:#F1F5F9;">
+              </div>
+              <div class="full"><label class="fl">${vi ? "Tọa độ GPS (Tự động hoặc nhập)" : "GPS Coordinates"}</label>
+                <div style="display:flex;gap:6px;">
+                  <input id="dph-lat" data-num="coord" placeholder="Lat (VD: 16.65432)" style="flex:1">
+                  <input id="dph-lng" data-num="coord" placeholder="Lng (VD: 106.54321)" style="flex:1">
+                  <button type="button" class="btn ghost sm" onclick="capturePhotoGps()">📍 GPS</button>
+                </div>
+              </div>
+              <div class="full"><label class="fl">${isUpload ? (vi ? "Chọn tệp ảnh (Mọi định dạng, tự thu gọn Max 500px)" : "Select Image (Max 500px)") : (vi ? "Chụp / Chọn ảnh từ Camera (Max 500px)" : "Capture Photo (Max 500px)")}</label>
+                <input type="file" id="dph-file" accept="image/*" ${isUpload ? "" : 'capture="environment"'} required>
+              </div>
+              <div class="full"><label class="fl">${vi ? "Nội dung nhật ký hiện trường" : "Field Log Caption"}</label>
+                <textarea id="dph-cap" rows="2" placeholder="${vi ? "Mô tả hoạt động, hiện trạng..." : "Describe activity..."}"></textarea>
+              </div>
+            </div>
+            <div class="form-actions">
+              <button type="button" class="btn ghost" onclick="closeDynModal()">${esc(t("common_cancel"))}</button>
+              <button type="submit" class="btn">${vi ? "Lưu & Đóng Watermark" : "Save & Watermark"}</button>
+            </div>
+          </form>
+        </div>
+      </div>`;
+    document.body.insertAdjacentHTML("beforeend", html);
+    capturePhotoGps(true);
+  };
+
+  window.capturePhotoGps = function (silent) {
+    if (!navigator.geolocation) {
+      if (!silent && typeof toast === "function") toast("Trình duyệt không hỗ trợ GPS", true);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        if ($("dph-lat")) $("dph-lat").value = pos.coords.latitude.toFixed(6);
+        if ($("dph-lng")) $("dph-lng").value = pos.coords.longitude.toFixed(6);
+        if (!silent && typeof toast === "function") toast("Đã lấy tọa độ GPS");
+      },
+      err => { if (!silent && typeof toast === "function") toast("Không lấy được GPS: " + err.message, true); },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
+
+  window.submitPhotoLog = async function (e, srcMode) {
+    e.preventDefault();
+    const fileInput = $("dph-file");
+    const file = fileInput && fileInput.files && fileInput.files[0];
+    if (!file) { toast(isVi() ? "Vui lòng chọn hoặc chụp một bức ảnh" : "Select an image", true); return; }
+    const vilSel = $("dph-vil");
+    const opt = vilSel && vilSel.options[vilSel.selectedIndex];
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("target_group_code", val("dph-tg") || "ALL");
+    fd.append("village_code", val("dph-vil") || "");
+    fd.append("village_name", opt ? (opt.dataset.name || opt.textContent) : "");
+    fd.append("commune_code", opt ? (opt.dataset.com || "") : "");
+    fd.append("location_label", val("dph-loc") || "");
+    fd.append("caption", val("dph-cap") || "");
+    fd.append("capture_source", srcMode);
+    if (val("dph-lat")) fd.append("lat", String(ppParseNum(val("dph-lat")) || ""));
+    if (val("dph-lng")) fd.append("lng", String(ppParseNum(val("dph-lng")) || ""));
+
+    try {
+      const res = await fetch("/api/propoor/photo-logs", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + token },
+        body: fd,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || t("err_generic"));
+      }
+      closeDynModal();
+      toast(isVi() ? "Đã lưu ảnh (Max 500px) & đóng dấu Watermark!" : "Photo saved & watermarked!");
+      if (window.S && S.view === "portal") await renderPortalGallery();
+      else await renderPropoorPhotos();
+    } catch (err) { toast(err.message, true); }
+  };
+
+  window.deletePhotoLog = async function (photoId) {
+    if (!confirm(isVi() ? "Xóa ảnh nhật ký này?" : "Delete this photo?")) return;
+    try {
+      await api(`/api/propoor/photo-logs/${photoId}`, { method: "DELETE" });
+      toast(isVi() ? "Đã xóa ảnh" : "Deleted");
+      if (window.S && S.view === "portal") await renderPortalGallery();
+      else await renderPropoorPhotos();
+    } catch (err) { toast(err.message, true); }
+  };
+
+  function groupPhotosByVillage(photos) {
+    const map = new Map();
+    photos.forEach(p => {
+      const key = p.village_name || (isVi() ? "Khác" : "Other");
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(p);
+    });
+    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0], "vi"));
+  }
+
+  function renderPhotoCard(p, allowDel) {
+    const vi = isVi();
+    const u = currentUserInfo();
+    const canDel = allowDel && (u.role === "admin" || p.created_by === u.id || (typeof can === "function" && can("delete")));
+    const isUp = p.capture_source === "upload";
+    return `
+      <div class="pp-photo-card">
+        <div class="pp-photo-thumb" onclick="openPhotoLightbox(${p.id})">
+          <img src="${esc(p.image_url)}" alt="${esc(p.location_label)}" loading="lazy">
+          <span class="pp-photo-tag ${isUp ? "up" : "cam"}">${isUp ? (vi ? "📤 Tải lên" : "Upload") : (vi ? "📷 Chụp ảnh" : "Camera")}</span>
+          <span class="pp-photo-grp">${esc(p.target_group_code)}</span>
+        </div>
+        <div class="pp-photo-info">
+          <div class="pp-photo-loc" title="${esc(p.location_label)}">${esc(p.location_label || p.village_name)}</div>
+          <div class="pp-photo-meta">👤 ${esc(p.photographer_name)} • 🕒 ${esc((p.taken_at || "").slice(0, 16))}</div>
+          ${p.caption ? `<div class="pp-photo-cap">${esc(p.caption)}</div>` : ""}
+          ${canDel ? `<div style="margin-top:4px;text-align:right;"><button type="button" class="btn ghost sm" onclick="deletePhotoLog(${p.id})">🗑️</button></div>` : ""}
+        </div>
+      </div>`;
+  }
+
+  window.renderPropoorPhotos = async function () {
+    const host = $("v-propoor_photos");
+    if (!host) return;
+    host.innerHTML = `<div class="empty">${esc(t("common_loading"))}</div>`;
+    const blk = (window.PP && PP.activeBlock) ? PP.activeBlock : "ALL";
+    const qs = blk && blk !== "ALL" ? `?target_group_code=${encodeURIComponent(blk)}` : "";
+    const res = await api(`/api/propoor/photo-logs${qs}`);
+    PP.photos = res.photos || [];
+    const vi = isVi();
+    const writer = isLoggedInWriter();
+    const groups = groupPhotosByVillage(PP.photos);
+
+    host.innerHTML = `
+      <div class="page-head" style="flex-wrap:wrap;gap:10px;">
+        <h2>📷 ${blk !== "ALL" ? `[${esc(blk)}] ` : ""}${vi ? "Nhật ký Chụp ảnh & Thư viện Hiện trường (theo Thôn)" : "Field Photo Log & Gallery (by Village)"}</h2>
+        ${writer ? `
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn" onclick="openPhotoCaptureModal('camera')">📷 ${vi ? "Chụp ảnh trực tiếp" : "Take Photo"}</button>
+            <button type="button" class="btn ghost" onclick="openPhotoCaptureModal('upload')">📤 ${vi ? "Tải ảnh lên (Auto Watermark)" : "Upload Photo"}</button>
+          </div>` : ""}
+      </div>
+      <div class="card" style="margin-bottom:12px;padding:10px 14px;background:#F0FDF4;border-color:#C6D6CC;font-size:12.5px;color:#14532D;">
+        ℹ️ ${vi ? "Mọi ảnh chụp hoặc tải lên đều tự động chuẩn hóa kích thước tối đa <b>500px</b> và đóng dấu Watermark gồm: <b>Tọa độ GPS, Địa danh/Thôn, Tên người dùng, Thời gian & Nguồn (Chụp ảnh / Tải lên)</b>." : "All photos are resized to max <b>500px</b> and auto-watermarked with GPS, location, user & source."}
+      </div>
+      ${groups.length ? groups.map(([vName, items]) => `
+        <div class="card" style="margin-bottom:14px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;border-bottom:1px solid #E2E8F0;padding-bottom:6px;">
+            <h3 style="margin:0;color:#1B5E20;">🏡 ${esc(vName)}</h3>
+            <span class="badge ok">${items.length} ${vi ? "ảnh" : "photos"}</span>
+          </div>
+          <div class="pp-photo-grid">${items.map(p => renderPhotoCard(p, true)).join("")}</div>
+        </div>
+      `).join("") : `<div class="card"><div class="empty">${vi ? "Chưa có ảnh nhật ký hiện trường nào cho chuyên đề này." : "No field photos yet."}</div></div>`}
+    `;
+  };
+
+  window.renderPortalGallery = async function () {
+    const host = $("pp-portal-gallery");
+    if (!host) return;
+    try {
+      const res = await api("/api/propoor/photo-logs");
+      PP.photos = res.photos || [];
+    } catch (_) {
+      PP.photos = [];
+    }
+    const vi = isVi();
+    const selVil = host.dataset.vilFilter || "ALL";
+    const allPhotos = PP.photos || [];
+    const villageNames = [...new Set(allPhotos.map(p => p.village_name || "Khác"))].sort((a, b) => a.localeCompare(b, "vi"));
+    const shown = selVil === "ALL" ? allPhotos : allPhotos.filter(p => (p.village_name || "Khác") === selVil);
+    const groups = groupPhotosByVillage(shown);
+
+    host.innerHTML = `
+      <div class="pp-portal-gal-head">
+        <h3>📷 ${vi ? "Thư viện Ảnh Hiện trường theo Thôn" : "Field Photo Gallery by Village"} (${allPhotos.length})</h3>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <select id="pp-gal-vil" onchange="const h=$('pp-portal-gallery');if(h){h.dataset.vilFilter=this.value;renderPortalGallery();}" style="padding:5px 10px;border-radius:4px;border:1px solid #CBD5E1;font-size:12.5px;">
+            <option value="ALL">${vi ? "Tất cả các thôn" : "All villages"}</option>
+            ${villageNames.map(vn => `<option value="${esc(vn)}" ${selVil === vn ? "selected" : ""}>${esc(vn)}</option>`).join("")}
+          </select>
+          <button type="button" class="btn sm" onclick="openProjectWide('propoor_photos')">${vi ? "Mở Thư viện / Chụp ảnh" : "Open Photo Log"}</button>
+        </div>
+      </div>
+      ${groups.length ? groups.map(([vName, items]) => `
+        <div class="pp-gal-vil-group">
+          <div class="pp-gal-vil-title">🏡 ${esc(vName)} <span class="badge">${items.length}</span></div>
+          <div class="pp-photo-grid">${items.slice(0, 8).map(p => renderPhotoCard(p, false)).join("")}</div>
+        </div>
+      `).join("") : `<div class="muted" style="text-align:center;padding:12px;">${vi ? "Chưa có ảnh hiện trường nào. Chọn một chuyên đề hoặc bấm 'Mở Thư viện / Chụp ảnh' để ghi nhật ký." : "No field photos yet."}</div>`}
+    `;
+  };
+})();

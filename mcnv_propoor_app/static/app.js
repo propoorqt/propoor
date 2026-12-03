@@ -294,6 +294,7 @@ async function renderView(id) {
   else if (id === "propoor_budget") await renderPropoorBudget();
   else if (id === "propoor_coord") await renderPropoorCoord();
   else if (id === "propoor_leaders") await renderPropoorLeaders();
+  else if (id === "propoor_photos") { if (typeof renderPropoorPhotos === "function") await renderPropoorPhotos(); }
   else if (id === "mn_milk") { if (typeof renderMnMilk === "function") await renderMnMilk(); }
 }
 

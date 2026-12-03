@@ -491,3 +491,27 @@ class MnIncident(Base):
     reported_by = Column(String(120), default="")
     created_by = Column(Integer, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class FieldPhotoLog(Base):
+    """Field photo log with automatic GPS, location, photographer watermark (max 500px)."""
+    __tablename__ = "field_photo_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    target_group_code = Column(String(10), default="ALL", index=True)  # THT, HO, NT, MN, ALL
+    commune_code = Column(String(10), default="")
+    village_code = Column(String(30), default="")
+    village_name = Column(String(140), default="", index=True)
+    location_label = Column(String(200), default="")
+    caption = Column(Text, default="")
+    capture_source = Column(String(20), default="camera")  # camera | upload
+    photographer_name = Column(String(120), default="")
+    photographer_username = Column(String(80), default="")
+    lat = Column(Float, nullable=True)
+    lng = Column(Float, nullable=True)
+    taken_at = Column(String(30), default="")
+    image_url = Column(String(255), nullable=False)
+    width = Column(Integer, default=0)
+    height = Column(Integer, default=0)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)

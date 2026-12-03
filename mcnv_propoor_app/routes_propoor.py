@@ -11,7 +11,7 @@ from typing import Optional
 
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from auth import allowed_blocks_of, audit, get_current_user, perms_of, require
 from database import get_db
 from models import (
-    ActivityEvaluation, BudgetItem, Commune, CoordinationMember, GisFeature, Household,
+    ActivityEvaluation, BudgetItem, Commune, CoordinationMember, FieldPhotoLog, GisFeature, Household,
     LivelihoodModel, MeIndicator, MePeriodicRecord, ProjectActivity, SupportPackage,
     TargetGroup, Village,
 )
@@ -1075,5 +1075,208 @@ def delete_activity_evaluation(eval_id: int, db: Session = Depends(get_db), user
         raise HTTPException(404, "Evaluation not found")
     db.delete(ev)
     audit(db, user, "delete", "activity_evaluations", eval_id, f"Deleted eval {eval_id}")
+    db.commit()
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------------------
+# 6. FIELD PHOTO LOGS & GALLERY (MAX 500PX + AUTOMATIC WATERMARK)
+# ------------------------------------------------------------------------------
+
+def _load_watermark_font(size: int):
+    from PIL import ImageFont
+    candidates = [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+        "C:\\Windows\\Fonts\\calibrib.ttf",
+        "C:\\Windows\\Fonts\\arialbd.ttf",
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            try:
+                return ImageFont.truetype(path, size=size)
+            except Exception:
+                pass
+    return ImageFont.load_default()
+
+
+def _process_and_watermark_photo(
+    raw_bytes: bytes,
+    group_code: str,
+    location_text: str,
+    photographer: str,
+    lat: Optional[float],
+    lng: Optional[float],
+    taken_at: str,
+    capture_source: str,
+):
+    from PIL import Image, ImageDraw, ImageOps
+
+    img = Image.open(io.BytesIO(raw_bytes))
+    img = ImageOps.exif_transpose(img)
+    if img.mode not in ("RGB", "RGBA"):
+        img = img.convert("RGB")
+    elif img.mode == "RGBA":
+        bg = Image.new("RGB", img.size, (255, 255, 255))
+        bg.paste(img, mask=img.split()[3])
+        img = bg
+
+    # Max dimension = 500px
+    img.thumbnail((500, 500), Image.Resampling.LANCZOS)
+    w, h = img.size
+
+    # Watermark bar at bottom
+    base = img.convert("RGBA")
+    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+
+    font_sz = max(10, min(13, int(w / 38)))
+    font = _load_watermark_font(font_sz)
+    src_tag = "TAI LEN" if capture_source == "upload" else "CHUP ANH"
+    gps_txt = f"GPS: {lat:.5f}, {lng:.5f}" if (lat is not None and lng is not None) else "GPS: N/A"
+    loc_clean = (location_text or "Huong Phung / Huong Lap").strip()
+    line1 = f"[{group_code}] {loc_clean} ({src_tag})"
+    line2 = f"{gps_txt} | {photographer} | {taken_at[:16]}"
+
+    bar_h = max(34, font_sz * 3 + 10)
+    y0 = max(0, h - bar_h)
+    draw.rectangle([(0, y0), (w, h)], fill=(15, 23, 42, 195))
+    draw.text((8, y0 + 4), line1[:68], fill=(255, 255, 255, 255), font=font)
+    draw.text((8, y0 + 6 + font_sz + 3), line2[:74], fill=(187, 247, 208, 255), font=font)
+
+    out = Image.alpha_composite(base, overlay).convert("RGB")
+    buf = io.BytesIO()
+    out.save(buf, format="JPEG", quality=86, optimize=True)
+    return buf.getvalue(), w, h
+
+
+@router.get("/photo-logs")
+def list_photo_logs(
+    target_group_code: Optional[str] = None,
+    village_name: Optional[str] = None,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    require(user, "view", "view_summary")
+    q = db.query(FieldPhotoLog)
+    blks = allowed_blocks_of(user)
+    if blks:
+        q = q.filter(FieldPhotoLog.target_group_code.in_(list(blks) + ["ALL"]))
+    if target_group_code and target_group_code != "ALL":
+        q = q.filter(FieldPhotoLog.target_group_code == target_group_code)
+    if village_name and village_name != "ALL":
+        q = q.filter(FieldPhotoLog.village_name == village_name)
+    rows = q.order_by(FieldPhotoLog.village_name.asc(), FieldPhotoLog.id.desc()).all()
+    return {
+        "photos": [
+            {
+                "id": p.id,
+                "target_group_code": p.target_group_code,
+                "commune_code": p.commune_code,
+                "village_code": p.village_code,
+                "village_name": p.village_name or "Khác",
+                "location_label": p.location_label,
+                "caption": p.caption,
+                "capture_source": p.capture_source,
+                "photographer_name": p.photographer_name,
+                "photographer_username": p.photographer_username,
+                "lat": p.lat,
+                "lng": p.lng,
+                "taken_at": p.taken_at,
+                "image_url": p.image_url,
+                "width": p.width,
+                "height": p.height,
+                "created_by": p.created_by,
+            }
+            for p in rows
+        ]
+    }
+
+
+@router.post("/photo-logs")
+async def create_photo_log(
+    file: UploadFile = File(...),
+    target_group_code: str = Form("ALL"),
+    commune_code: str = Form(""),
+    village_code: str = Form(""),
+    village_name: str = Form(""),
+    location_label: str = Form(""),
+    caption: str = Form(""),
+    capture_source: str = Form("camera"),
+    lat: Optional[float] = Form(None),
+    lng: Optional[float] = Form(None),
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    if getattr(user, "role", "") == "guest":
+        raise HTTPException(403, "Khách không có quyền ghi nhật ký ảnh")
+    content = await file.read()
+    if not content:
+        raise HTTPException(400, "Tệp ảnh trống")
+    if len(content) > 20 * 1024 * 1024:
+        raise HTTPException(400, "Ảnh vượt quá giới hạn 20MB")
+
+    src = "upload" if (capture_source or "").lower() == "upload" else "camera"
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    photographer = (getattr(user, "full_name", "") or getattr(user, "username", "") or "User").strip()
+    loc_parts = [x for x in [location_label.strip(), village_name.strip(), commune_code.strip()] if x]
+    loc_text = " - ".join(loc_parts) if loc_parts else "Huong Phung / Huong Lap"
+
+    try:
+        jpg_bytes, w, h = _process_and_watermark_photo(
+            content, target_group_code, loc_text, photographer, lat, lng, now_str, src
+        )
+    except Exception as exc:
+        raise HTTPException(400, f"Không đọc được định dạng ảnh: {exc}")
+
+    logs_dir = os.path.join(MEDIA_DIR, "field_logs")
+    os.makedirs(logs_dir, exist_ok=True)
+    fname = f"log_{target_group_code}_{int(datetime.utcnow().timestamp())}_{user.id}.jpg"
+    dest = os.path.join(logs_dir, fname)
+    with open(dest, "wb") as f:
+        f.write(jpg_bytes)
+
+    final_caption = (caption or "").strip()
+    if src == "upload":
+        prefix = "[Tải lên]"
+        if not final_caption.startswith(prefix):
+            final_caption = f"{prefix} {final_caption}".strip()
+
+    row = FieldPhotoLog(
+        target_group_code=target_group_code or "ALL",
+        commune_code=commune_code or "",
+        village_code=village_code or "",
+        village_name=village_name or "Khác",
+        location_label=location_label or loc_text,
+        caption=final_caption,
+        capture_source=src,
+        photographer_name=photographer,
+        photographer_username=getattr(user, "username", ""),
+        lat=lat,
+        lng=lng,
+        taken_at=now_str,
+        image_url=f"/media/field_logs/{fname}",
+        width=w,
+        height=h,
+        created_by=user.id,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    audit(db, user, "create", "field_photo_logs", row.id, f"Photo [{target_group_code}] {village_name} ({src})")
+    db.commit()
+    return {"id": row.id, "image_url": row.image_url, "width": w, "height": h, "capture_source": src}
+
+
+@router.delete("/photo-logs/{photo_id}")
+def delete_photo_log(photo_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    row = db.query(FieldPhotoLog).filter(FieldPhotoLog.id == photo_id).first()
+    if not row:
+        raise HTTPException(404, "Photo not found")
+    if row.created_by != user.id and getattr(user, "role", "") != "admin" and "delete" not in perms_of(user):
+        raise HTTPException(403, "Không có quyền xóa ảnh này")
+    db.delete(row)
+    audit(db, user, "delete", "field_photo_logs", photo_id, f"Deleted photo {photo_id}")
     db.commit()
     return {"ok": True}

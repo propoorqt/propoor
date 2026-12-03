@@ -2143,6 +2143,49 @@
     .pp-ico-propoor_coord { background: linear-gradient(145deg, #818CF8, #4338CA); }
     .pp-ico-reports { background: linear-gradient(145deg, #F87171, #B91C1C); }
     .pp-ico-users { background: linear-gradient(145deg, #64748B, #334155); }
+    .pp-ico-propoor_photos { background: linear-gradient(145deg, #EC4899, #9D174D); }
+
+    /* Field Photo Log & Home Gallery */
+    .pp-portal-gallery {
+      width: 100%; max-width: 1360px; margin-top: 16px;
+      background: rgba(255, 255, 255, 0.94); border-radius: 8px;
+      padding: 14px 16px; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+    }
+    .pp-portal-gal-head {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; flex-wrap: wrap; margin-bottom: 10px;
+    }
+    .pp-portal-gal-head h3 { margin: 0; font-size: 15px; font-weight: 800; color: #1B5E20; }
+    .pp-gal-vil-group { margin-top: 10px; }
+    .pp-gal-vil-title { font-size: 13px; font-weight: 800; color: #0F172A; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+    .pp-photo-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 10px;
+    }
+    .pp-photo-card {
+      background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 6px; overflow: hidden;
+      display: flex; flex-direction: column; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+    }
+    .pp-photo-thumb {
+      position: relative; height: 150px; background: #0F172A; cursor: pointer; overflow: hidden;
+    }
+    .pp-photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .2s; }
+    .pp-photo-thumb:hover img { transform: scale(1.04); }
+    .pp-photo-tag {
+      position: absolute; top: 6px; left: 6px; font-size: 10px; font-weight: 800;
+      padding: 2px 6px; border-radius: 4px; color: #FFFFFF;
+    }
+    .pp-photo-tag.cam { background: rgba(21, 128, 61, 0.9); }
+    .pp-photo-tag.up { background: rgba(180, 83, 9, 0.9); }
+    .pp-photo-grp {
+      position: absolute; top: 6px; right: 6px; font-size: 10px; font-weight: 800;
+      padding: 2px 6px; border-radius: 4px; background: rgba(15, 23, 42, 0.8); color: #FFFFFF;
+    }
+    .pp-photo-info { padding: 7px 9px; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
+    .pp-photo-loc { font-weight: 800; color: #0F172A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pp-photo-meta { font-size: 11px; color: #64748B; }
+    .pp-photo-cap { font-size: 11.5px; color: #334155; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    body.in-portal { height: auto !important; min-height: 100vh; overflow-y: auto !important; }
     .pp-sb-item:hover { background: #F1F5F9; color: #0F172A; }
     .pp-sb-item:hover .pp-sb-ico {
       transform: translateY(-1px) scale(1.06);
@@ -2795,6 +2838,7 @@
       <section class="view" id="v-propoor_budget"></section>
       <section class="view" id="v-propoor_coord"></section>
       <section class="view" id="v-propoor_leaders"></section>
+      <section class="view" id="v-propoor_photos"></section>
       <footer class="pp-footer" data-i18n="footer_copyright"></footer>
     </main>
   </div>
@@ -3158,17 +3202,18 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261203-55" />
-  <script src="/static/app.js?v=20261203-55"></script>
-  <script src="/static/validation-alerts.js?v=20261203-55"></script>
-  <script src="/static/propoor-blocks.js?v=20261203-55"></script>
-  <script src="/static/mn-kindergarten.js?v=20261203-55"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261203-56" />
+  <script src="/static/app.js?v=20261203-56"></script>
+  <script src="/static/validation-alerts.js?v=20261203-56"></script>
+  <script src="/static/photo-logs.js?v=20261203-56"></script>
+  <script src="/static/propoor-blocks.js?v=20261203-56"></script>
+  <script src="/static/mn-kindergarten.js?v=20261203-56"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>
   <script src="/static/ai/ai-knowledge.js"></script>
-  <script src="/static/ai/ai-copilot.js?v=20261203-55"></script>
-  <script src="/static/ai/mcnv-ai.js?v=20261203-55"></script>
+  <script src="/static/ai/ai-copilot.js?v=20261203-56"></script>
+  <script src="/static/ai/mcnv-ai.js?v=20261203-56"></script>
 </body>
 
 </html>
