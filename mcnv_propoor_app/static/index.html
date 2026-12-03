@@ -2766,9 +2766,7 @@
         <h3 id="round-form-title" data-i18n="rnd_title"></h3><button class="x-btn"
           onclick="closeModal('modal-round')">✕</button>
       </div>
-      <div style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:13px;color:#14532D">
-        <b>Ý nghĩa:</b> Ghi nhận nhanh tình trạng phát triển, tiến độ (%) và tọa độ GPS tại thực địa cho riêng hộ/đối tượng này qua 4 đợt (Đầu kỳ → Giữa kỳ → Theo dõi → Cuối kỳ). Để đánh giá theo bộ chỉ số đầy đủ của cả chuyên đề, vào tab <b>Kế hoạch → + Đánh giá</b>.
-      </div>
+      <div id="rnd-meaning-box" style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:13px;color:#14532D"></div>
       <form onsubmit="submitRoundForm(event)">
         <div class="form-grid">
           <div><label class="fl" data-i18n="rnd_number"></label><select id="rnd-number">
@@ -2806,21 +2804,11 @@
           </div>
           <div class="full"><label class="fl" data-i18n="rnd_notes"></label>
             <textarea id="rnd-notes" rows="2" maxlength="2000"></textarea>
-            <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">
-              <button type="button" class="btn ghost sm" onclick="$('rnd-notes').value='Mô hình phát triển đúng tiến độ'">+ Đúng tiến độ</button>
-              <button type="button" class="btn ghost sm" onclick="$('rnd-notes').value='Hộ tuân thủ tốt kỹ thuật'">+ Tuân thủ kỹ thuật</button>
-              <button type="button" class="btn ghost sm" onclick="$('rnd-notes').value='Cần cán bộ kỹ thuật thăm lại'">+ Cần thăm lại</button>
-            </div>
+            <div id="rnd-notes-chips" style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px"></div>
           </div>
           <div class="full"><label class="fl" data-i18n="rnd_difficulties"></label>
             <textarea id="rnd-difficulties" rows="2" maxlength="2000"></textarea>
-            <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">
-              <button type="button" class="btn ghost sm" onclick="$('rnd-difficulties').value='Không có khó khăn'">+ Không có</button>
-              <button type="button" class="btn ghost sm" onclick="$('rnd-difficulties').value='Thời tiết / Mưa bão'">+ Thời tiết</button>
-              <button type="button" class="btn ghost sm" onclick="$('rnd-difficulties').value='Dịch bệnh vật nuôi / cây trồng'">+ Dịch bệnh</button>
-              <button type="button" class="btn ghost sm" onclick="$('rnd-difficulties').value='Thiếu nước tưới'">+ Thiếu nước</button>
-              <button type="button" class="btn ghost sm" onclick="$('rnd-difficulties').value='Thiếu vốn đối ứng'">+ Thiếu vốn</button>
-            </div>
+            <div id="rnd-diff-chips" style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px"></div>
           </div>
           <div class="full"><label class="fl" data-i18n="rnd_needs"></label>
             <select id="rnd-needs">
@@ -2835,14 +2823,14 @@
           <div class="full" id="rnd-overwrite" style="color:var(--warn);font-size:12.5px" data-i18n="rnd_overwrite_hint"></div>
         </div>
         <div class="form-actions">
-          <button type="button" class="btn ghost sm" onclick="roundUseGps()" style="margin-right:auto">📍 Lấy GPS hiện tại</button>
+          <button type="button" id="rnd-gps-btn" class="btn ghost sm" onclick="roundUseGps()" style="margin-right:auto">📍 Lấy GPS hiện tại</button>
           <button type="button" class="btn ghost" onclick="closeModal('modal-round')"
             data-i18n="common_cancel"></button>
           <button type="submit" class="btn" data-i18n="common_save"></button>
         </div>
         <div class="form-grid" style="margin-top:8px;">
-          <div><label class="fl">Vĩ độ GPS</label><input type="number" step="any" id="rnd-lat" placeholder="16.7421"></div>
-          <div><label class="fl">Kinh độ GPS</label><input type="number" step="any" id="rnd-lng" placeholder="106.6124"></div>
+          <div><label class="fl" id="rnd-lat-lbl">Vĩ độ GPS</label><input type="number" step="any" id="rnd-lat" placeholder="16.7421"></div>
+          <div><label class="fl" id="rnd-lng-lbl">Kinh độ GPS</label><input type="number" step="any" id="rnd-lng" placeholder="106.6124"></div>
         </div>
       </form>
     </div>
@@ -2962,11 +2950,15 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <script src="/static/app.js?v=20261203-26"></script>
-  <script src="/static/propoor-blocks.js?v=20261203-26"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261203-29" />
+  <script src="/static/app.js?v=20261203-29"></script>
+  <script src="/static/propoor-blocks.js?v=20261203-29"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>
+  <script src="/static/ai/ai-knowledge.js"></script>
+  <script src="/static/ai/ai-copilot.js"></script>
+  <script src="/static/ai/mcnv-ai.js"></script>
 </body>
 
 </html>

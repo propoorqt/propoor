@@ -401,6 +401,13 @@ function changeLang(lang) {
   applyI18n();
   buildSelects();
   renderNav();
+  document.querySelectorAll(".excel-bar").forEach(bar => {
+    const vi = lang === "vi";
+    const inp = bar.querySelector(".excel-search");
+    const clr = bar.querySelector(".excel-clear");
+    if (inp) inp.placeholder = vi ? "🔍 Lọc nhanh dữ liệu trong bảng..." : "🔍 Quick filter table...";
+    if (clr) clr.textContent = vi ? "↺ Xóa lọc" : "↺ Clear";
+  });
   if (typeof renderBlocksBar === "function") renderBlocksBar();
   if (S.view) renderView(S.view).catch(() => { });
   if (S.profileId && $("prof-panel").classList.contains("on")) openProfile(S.profileId);
@@ -436,10 +443,20 @@ function putGisFeature(g) {
 
 function removeGisFeature(id) { S.gis = S.gis.filter(g => g.id !== id); }
 
+function classifyModelCategory(name) {
+  const s = fold(name);
+  if (/lam nghiep|vuon uom|keo|rung|may tre|cay giong/.test(s)) return "forestry";
+  if (/phi nong nghiep|phi nn|kinh doanh|buon ban|dich vu|tap hoa|may mac|sua chua|thuong mai/.test(s)) return "nonagri";
+  if (/chan nuoi|lon|heo|ga|vit|bo|trau|de|ca|thuy san|nong trai/.test(s)) return "livestock";
+  if (/trong|lua|san|ca phe|chuoi|rau|cay an qua|ngo|khoai|hoa mau/.test(s)) return "crop";
+  return "other";
+}
+
 function matchHH(h, f) {
   if (typeof PP !== "undefined" && PP.activeBlock && PP.activeBlock !== "ALL") {
     if ((h.target_group_code || "HO") !== PP.activeBlock) return false;
   }
+  if (S.modelCatFilter && classifyModelCategory(h.model_type) !== S.modelCatFilter) return false;
   if (f.commune && f.commune !== "ALL" && h.commune_code !== f.commune) return false;
   if (f.village && f.village !== "ALL" && h.village_code !== f.village) return false;
   if (f.model && f.model !== "ALL" && h.model_type !== f.model) return false;
@@ -479,11 +496,12 @@ async function goMeFiltered(f) {
 
 // open the household list showing exactly what a KPI tile counted
 async function goHouseholds(filters = {}) {
+  S.modelCatFilter = filters.modelCat || "";
   await go("households");
   $("hl-q").value = "";
   document.querySelectorAll("#v-households .filters select").forEach(s => { s.selectedIndex = 0; });
   fillSelect("hl-village", villageOpts(val("hl-commune")));
-  Object.entries(filters).forEach(([id, v]) => { $(id).value = v; });
+  Object.entries(filters).forEach(([id, v]) => { if ($(id)) $(id).value = v; });
   renderHouseholds();
 }
 
@@ -523,15 +541,7 @@ async function loadDash() {
     { key: "other", label: vi ? "Khác" : "Other", color: "#94A3B8" },
   ];
   const pieCounts = { livestock: 0, crop: 0, forestry: 0, nonagri: 0, other: 0 };
-  const classifyModel = name => {
-    const s = fold(name);
-    if (/lam nghiep|vuon uom|keo|rung|may tre|cay giong/.test(s)) return "forestry";
-    if (/phi nong nghiep|phi nn|kinh doanh|buon ban|dich vu|tap hoa|may mac|sua chua|thuong mai/.test(s)) return "nonagri";
-    if (/chan nuoi|lon|heo|ga|vit|bo|trau|de|ca|thuy san|nong trai/.test(s)) return "livestock";
-    if (/trong|lua|san|ca phe|chuoi|rau|cay an qua|ngo|khoai|hoa mau/.test(s)) return "crop";
-    return "other";
-  };
-  Object.entries(md).forEach(([k, v]) => { pieCounts[classifyModel(k)] += Number(v || 0); });
+  Object.entries(md).forEach(([k, v]) => { pieCounts[classifyModelCategory(k)] += Number(v || 0); });
   drawChart("model", "ch-model", {
     type: "pie",
     data: {
@@ -540,6 +550,12 @@ async function loadDash() {
     },
     options: {
       responsive: true, maintainAspectRatio: false,
+      onClick: (_, els) => {
+        if (!els.length || !can("view")) return;
+        const cat = pieCats[els[0].index];
+        goHouseholds({ modelCat: cat.key });
+        toast(`${vi ? "Đang lọc nhóm" : "Filtered by"}: ${cat.label}`);
+      },
       plugins: {
         legend: { position: "bottom" },
         tooltip: {
@@ -1211,10 +1227,10 @@ function roundNumberChanged() {
   const r = roundForDisplay().find(x => x.round_number === n);
   $("rnd-date").value = r ? r.monitoring_date : today();
   $("rnd-progress").value = r ? r.progress_percent : 0;
-  $("rnd-health").value = r ? r.health_status : "";
+  $("rnd-health").value = (r && r.health_status) ? r.health_status : "Phát triển tốt";
   $("rnd-risk").checked = r ? r.risk_flag : false;
   $("rnd-notes").value = r ? r.notes : "";
-  $("rnd-needs").value = r ? r.needs_support : "";
+  $("rnd-needs").value = (r && r.needs_support) ? r.needs_support : "Không";
   $("rnd-difficulties").value = r ? r.difficulties : "";
   $("rnd-officer").value = r ? r.field_officer_name : (me.full_name || me.username);
   $("rnd-frequency").value = r ? r.update_frequency : "monthly";
@@ -1236,10 +1252,50 @@ function suggestDue() {
 
 function openRoundForm(hhId, roundNumber) {
   S.roundHhId = hhId;
+  const vi = getLang() === "vi";
   const rounds = roundForDisplay();
   const nextN = Math.min(4, (rounds.length ? Math.max(...rounds.map(r => r.round_number)) : 0) + 1);
-  const phaseLbl = { 1: "Đợt 1 (Đầu kỳ)", 2: "Đợt 2 (Giữa kỳ)", 3: "Đợt 3 (Theo dõi)", 4: "Đợt 4 (Cuối kỳ)" };
+  const phaseLbl = vi
+    ? { 1: "Đợt 1 (Đầu kỳ)", 2: "Đợt 2 (Giữa kỳ)", 3: "Đợt 3 (Theo dõi)", 4: "Đợt 4 (Cuối kỳ)" }
+    : { 1: "Round 1 (Baseline)", 2: "Round 2 (Midline)", 3: "Round 3 (Follow-up)", 4: "Round 4 (Endline)" };
   fillSelect("rnd-number", [1, 2, 3, 4].map(n => ({ v: String(n), l: rounds.some(r => r.round_number === n) ? `${phaseLbl[n]} ${t("rnd_existing")}` : phaseLbl[n] })));
+  fillSelect("rnd-health", [
+    { v: "Phát triển tốt", l: vi ? "Phát triển tốt" : "Developing well" },
+    { v: "Ổn định", l: vi ? "Ổn định" : "Stable" },
+    { v: "Bình thường", l: vi ? "Bình thường" : "Normal" },
+    { v: "Chậm phát triển", l: vi ? "Chậm phát triển" : "Slow growth" },
+    { v: "Có dấu hiệu bệnh", l: vi ? "Có dấu hiệu bệnh" : "Signs of disease" },
+    { v: "Cảnh báo thiếu nước", l: vi ? "Cảnh báo thiếu nước" : "Water shortage warning" },
+    { v: "Ngừng / Rủi ro", l: vi ? "Ngừng / Rủi ro" : "Stopped / At risk" },
+  ]);
+  fillSelect("rnd-needs", [
+    { v: "Không", l: vi ? "Không cần hỗ trợ thêm" : "No additional support needed" },
+    { v: "Tập huấn kỹ thuật", l: vi ? "Tập huấn kỹ thuật" : "Technical training" },
+    { v: "Vắc-xin / Thú y", l: vi ? "Vắc-xin / Thú y" : "Vaccines / Veterinary" },
+    { v: "Bổ sung giống / Vật tư", l: vi ? "Bổ sung giống / Vật tư" : "Extra breeds / Inputs" },
+    { v: "Kết nối đầu ra / Tiêu thụ", l: vi ? "Kết nối đầu ra / Tiêu thụ" : "Market linkage" },
+    { v: "Hỗ trợ vốn / Khác", l: vi ? "Hỗ trợ vốn / Khác" : "Capital / Other support" },
+  ]);
+  if ($("rnd-meaning-box")) {
+    $("rnd-meaning-box").innerHTML = vi
+      ? `<b>Ý nghĩa:</b> Ghi nhận nhanh tình trạng phát triển, tiến độ (%) và tọa độ GPS tại thực địa cho riêng hộ/đối tượng này qua 4 đợt (Đầu kỳ → Giữa kỳ → Theo dõi → Cuối kỳ). Để đánh giá theo bộ chỉ số đầy đủ của cả chuyên đề, vào tab <b>Kế hoạch → + Đánh giá</b>.`
+      : `<b>Purpose:</b> Quickly record field progress (%), model condition, and GPS for this specific household across 4 rounds (Baseline → Midline → Follow-up → Endline). For full thematic indicator scoring, open <b>Workplan → + Eval</b>.`;
+  }
+  if ($("rnd-notes-chips")) {
+    const chips = vi
+      ? [["+ Đúng tiến độ", "Mô hình phát triển đúng tiến độ"], ["+ Tuân thủ kỹ thuật", "Hộ tuân thủ tốt kỹ thuật"], ["+ Cần thăm lại", "Cần cán bộ kỹ thuật thăm lại"]]
+      : [["+ On track", "Model progressing on schedule"], ["+ Good compliance", "Good technical compliance"], ["+ Follow-up needed", "Technical follow-up visit needed"]];
+    $("rnd-notes-chips").innerHTML = chips.map(([lbl, txt]) => `<button type="button" class="btn ghost sm" onclick="$('rnd-notes').value='${esc(txt)}'">${esc(lbl)}</button>`).join("");
+  }
+  if ($("rnd-diff-chips")) {
+    const chips = vi
+      ? [["+ Không có", "Không có khó khăn"], ["+ Thời tiết", "Thời tiết / Mưa bão"], ["+ Dịch bệnh", "Dịch bệnh vật nuôi / cây trồng"], ["+ Thiếu nước", "Thiếu nước tưới"], ["+ Thiếu vốn", "Thiếu vốn đối ứng"]]
+      : [["+ None", "No difficulties"], ["+ Weather", "Adverse weather / Storms"], ["+ Disease", "Livestock / crop disease"], ["+ Water shortage", "Irrigation water shortage"], ["+ Capital", "Lack of counterpart capital"]];
+    $("rnd-diff-chips").innerHTML = chips.map(([lbl, txt]) => `<button type="button" class="btn ghost sm" onclick="$('rnd-difficulties').value='${esc(txt)}'">${esc(lbl)}</button>`).join("");
+  }
+  if ($("rnd-gps-btn")) $("rnd-gps-btn").textContent = vi ? "📍 Lấy GPS hiện tại" : "📍 Capture Current GPS";
+  if ($("rnd-lat-lbl")) $("rnd-lat-lbl").textContent = vi ? "Vĩ độ GPS" : "GPS Latitude";
+  if ($("rnd-lng-lbl")) $("rnd-lng-lbl").textContent = vi ? "Kinh độ GPS" : "GPS Longitude";
   $("rnd-number").value = String(roundNumber || nextN);
   $("rnd-number").onchange = roundNumberChanged;
   roundNumberChanged();
@@ -1572,22 +1628,41 @@ async function submitHhForm(e) {
 }
 
 // ---------------------------------------------------------------- M&E tracking
+function setMeKpiFilter(filterVal) {
+  S.meExtraFilter = "";
+  const sel = $("me-filter");
+  if (["on_time", "overdue", "no_due"].includes(filterVal)) {
+    S.meExtraFilter = filterVal;
+    if (sel) sel.value = "";
+  } else if (sel) {
+    sel.value = filterVal;
+  }
+  renderMe();
+  $("me-body")?.closest(".card")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
 function renderMe() {
   const base = S.hh.filter(h => matchHH(h, { commune: val("me-commune") }));
   const count = test => base.filter(test).length;
-  const card = (cls, v, l) => `<div class="kpi ${cls}"><div class="kpi-val">${v}</div><div class="kpi-lbl">${esc(l)}</div></div>`;
+  const card = (cls, v, l, filterKey) => `<div class="kpi ${cls} clickable" onclick="setMeKpiFilter('${filterKey}')"><div class="kpi-val">${v}</div><div class="kpi-lbl">${esc(l)}</div></div>`;
   const not = count(h => !h.monitored), delayed = count(h => h.delayed), risk = count(h => h.risk_flag);
-  $("me-kpis").innerHTML = card("", `${base.length - not} / ${base.length}`, t("kpi_monitored_hh")) + card(not ? "warn" : "", not, t("kpi_not_monitored")) +
-    card(delayed ? "warn" : "", delayed, t("kpi_delayed")) + card(risk ? "bad" : "", risk, t("kpi_risk_alerts"));
+  $("me-kpis").innerHTML = card("", `${base.length - not} / ${base.length}`, t("kpi_monitored_hh"), "monitored") + card(not ? "warn" : "", not, t("kpi_not_monitored"), "not") +
+    card(delayed ? "warn" : "", delayed, t("kpi_delayed"), "delayed") + card(risk ? "bad" : "", risk, t("kpi_risk_alerts"), "risk");
 
   // computed from the same rows as the table, so the numbers always reconcile with what is listed
   const overdue = count(h => h.overdue), onTime = count(h => h.monitored && h.next_due_date && !h.overdue);
   const noDue = count(h => h.monitored && !h.next_due_date);
-  $("me-officer-kpis").innerHTML = card("", onTime, t("kpi_me_on_time")) + card(overdue ? "bad" : "", overdue, t("kpi_me_overdue")) +
-    card(noDue ? "warn" : "", noDue, t("kpi_me_no_schedule")) + card(risk ? "bad" : "", risk, t("kpi_me_risk_flagged"));
+  $("me-officer-kpis").innerHTML = card("", onTime, t("kpi_me_on_time"), "on_time") + card(overdue ? "bad" : "", overdue, t("kpi_me_overdue"), "overdue") +
+    card(noDue ? "warn" : "", noDue, t("kpi_me_no_schedule"), "no_due") + card(risk ? "bad" : "", risk, t("kpi_me_risk_flagged"), "risk");
 
   const f = val("me-filter");
-  const rows = base.filter(h => matchHH(h, { mon: f }));
+  if (f) S.meExtraFilter = "";
+  const rows = base.filter(h => {
+    if (S.meExtraFilter === "on_time") return h.monitored && h.next_due_date && !h.overdue;
+    if (S.meExtraFilter === "overdue") return !!h.overdue;
+    if (S.meExtraFilter === "no_due") return h.monitored && !h.next_due_date;
+    return matchHH(h, { mon: f });
+  });
   $("me-body").innerHTML = rows.length ? rows.map(h => `<tr class="clickable" onclick="openProfile(${h.id})">
     <td><b>${esc(h.smart_id)}</b></td><td>${esc(nm(h, "village"))}</td><td>${esc(h.head_name)}</td>
     <td class="ctr">${h.rounds_done} ${esc(t("me_of4"))}</td><td>${esc(h.last_round_date || "–")}</td>
