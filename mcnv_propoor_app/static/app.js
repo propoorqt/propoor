@@ -1082,6 +1082,7 @@ async function openProfile(id) {
         ${editable ? `<button class="btn ghost sm" style="float:right" onclick="openRoundForm(${d.id})">${esc(t("btn_add_round"))}</button>` : ""}
       </h4>${d.rounds.length ? d.rounds.map(r => `
         <div class="rcard"><div class="rhead"><b>${esc(t("th_round"))} ${r.round_number}</b> <span>${esc(r.monitoring_date)} • ${r.progress_percent}%</span>
+          ${r.lat != null && r.lng != null ? `<span class="badge b-ok">📍 ${Number(r.lat).toFixed(4)}, ${Number(r.lng).toFixed(4)}</span>` : ""}
           ${r.risk_flag ? `<span class="badge b-bad">${esc(t("att_risk"))}</span>` : ""}
           ${editable ? `<button class="btn ghost sm" onclick="openRoundForm(${d.id},${r.round_number})">${esc(t("btn_edit"))}</button>` : ""}</div>
         ${progBar(r.progress_percent)}
@@ -1092,12 +1093,14 @@ async function openProfile(id) {
           ${r.next_due_date ? kv("th_due", `${esc(r.next_due_date)} ${r.overdue ? `<span class="badge b-bad">${esc(t("badge_overdue"))}</span>` : ""}`) : ""}
         </dl></div>`).join("")
         : `<div class="muted">${esc(t("prof_no_rounds"))}</div>`}</div>
+      <div class="psec"><h4>${S.lang === "en" ? "Periodic M&E Indicators" : "Chỉ số Định kỳ & M&E (PRO-POOR)"}</h4><div id="prof-me-indicators"><div class="muted">${esc(t("common_loading"))}</div></div></div>
       <div class="psec"><h4>${esc(t("fr_section_in_profile"))}</h4><div id="prof-forms"><div class="muted">${esc(t("common_loading"))}</div></div></div>
       <div class="psec"><h4>${esc(t("prof_gis"))}</h4>${d.gis_features.length ? d.gis_features.map(g => `<div>• ${esc(t("ft_" + g.feature_type))}: ${esc(g.label)}${g.area_ha ? ` — ${g.area_ha.toFixed(3)} ha` : ""}${g.length_m && g.feature_type === "Line" ? ` — ${fmtLen(g.length_m)}` : ""}</div>`).join("") : `<div class="muted">${esc(t("common_none"))}</div>`}</div>
       <div class="psec"><h4>${esc(t("prof_media"))}
         ${editable ? `<button class="btn ghost sm" style="float:right" onclick="openMediaForm(${d.id})">${esc(t("btn_add_media"))}</button>` : ""}
       </h4><div id="prof-media-list" class="media-grid"><div class="muted">${esc(t("common_loading"))}</div></div></div>`;
     loadProfileMedia(id);
+    loadProfileIndicators(d);
     Forms.profileSection(id);
   } catch (e) {
     if (e.message !== "401") { $("prof-body").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
@@ -1105,6 +1108,34 @@ async function openProfile(id) {
 }
 
 function closeProfile() { $("prof-panel").classList.remove("on"); S.profileId = null; revokeMediaBlobs(); }
+
+async function loadProfileIndicators(d) {
+  const el = $("prof-me-indicators");
+  if (!el) return;
+  try {
+    const res = await api("/api/propoor/periodic-records");
+    const recs = (res.records || []).filter(r =>
+      r.household_id === d.id ||
+      (d.cha_id && r.cha_id === d.cha_id) ||
+      (d.smart_id && r.cha_id === d.smart_id)
+    );
+    if (!recs.length) {
+      el.innerHTML = `<div class="muted">${S.lang === "en" ? "No periodic M&E records yet for this profile." : "Chưa có bản ghi chỉ số định kỳ cho hồ sơ này."}</div>`;
+      return;
+    }
+    el.innerHTML = recs.map(r => `
+      <div class="rcard">
+        <div class="rhead"><b>${esc(r.indicator_code)}</b> <span>${esc(r.period_code)} • ${esc(r.collected_date || "–")}</span></div>
+        <div style="font-size:13px;margin-top:4px">
+          <b>${r.value_num != null ? r.value_num : ""} ${esc(r.value_text || "")}</b> ${esc(r.unit || "")}
+          ${r.lat != null && r.lng != null ? `<span class="badge b-ok" style="margin-left:6px">📍 ${Number(r.lat).toFixed(4)}, ${Number(r.lng).toFixed(4)}</span>` : ""}
+        </div>
+        ${r.note ? `<div class="muted" style="font-size:12px;margin-top:2px">${esc(r.note)}</div>` : ""}
+      </div>`).join("");
+  } catch (e) {
+    el.innerHTML = `<div class="muted">${esc(e.message)}</div>`;
+  }
+}
 
 // ---------------------------------------------------------------- monitoring round form (ToR §4.2)
 function roundForDisplay() {

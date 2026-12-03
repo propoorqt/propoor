@@ -18,8 +18,8 @@ from sqlalchemy.orm import Session
 from auth import audit, get_current_user, perms_of, require
 from database import get_db
 from models import (
-    BudgetItem, Commune, CoordinationMember, GisFeature, Household, LivelihoodModel,
-    MeIndicator, MePeriodicRecord, ProjectActivity, SupportPackage,
+    ActivityEvaluation, BudgetItem, Commune, CoordinationMember, GisFeature, Household,
+    LivelihoodModel, MeIndicator, MePeriodicRecord, ProjectActivity, SupportPackage,
     TargetGroup, Village,
 )
 from media import UPLOAD_DIR as MEDIA_DIR
@@ -776,3 +776,113 @@ async def upload_leader_photo(
     v.leader_photo_url = url
     db.commit()
     return {"leader_photo_url": url}
+
+
+class ActivityEvaluationIn(BaseModel):
+    activity_id: int
+    target_group_code: str = "ALL"
+    eval_date: str = ""
+    evaluator_name: str = ""
+    progress_pct: int = 0
+    result_summary: str = ""
+    issues: str = ""
+    status: str = "Đang triển khai"
+    lat: Optional[float] = None
+    lng: Optional[float] = None
+
+
+@router.get("/activity-evaluations")
+def list_activity_evaluations(
+    target_group_code: Optional[str] = None,
+    activity_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    q = db.query(ActivityEvaluation)
+    if target_group_code and target_group_code != "ALL":
+        q = q.filter(ActivityEvaluation.target_group_code == target_group_code)
+    if activity_id:
+        q = q.filter(ActivityEvaluation.activity_id == activity_id)
+    rows = q.order_by(ActivityEvaluation.eval_date.desc(), ActivityEvaluation.id.desc()).all()
+    acts = {a.id: a for a in db.query(ProjectActivity).all()}
+    return {
+        "items": [
+            {
+                "id": r.id,
+                "activity_id": r.activity_id,
+                "activity_code": acts[r.activity_id].code if r.activity_id in acts else "",
+                "activity_title": acts[r.activity_id].title_vi if r.activity_id in acts else "",
+                "target_group_code": r.target_group_code,
+                "eval_date": r.eval_date,
+                "evaluator_name": r.evaluator_name,
+                "progress_pct": r.progress_pct,
+                "result_summary": r.result_summary,
+                "issues": r.issues,
+                "status": r.status,
+                "lat": r.lat,
+                "lng": r.lng,
+                "created_by": r.created_by,
+            }
+            for r in rows
+        ]
+    }
+
+
+@router.post("/activity-evaluations")
+def create_activity_evaluation(payload: ActivityEvaluationIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "create", "edit")
+    act = db.query(ProjectActivity).filter(ProjectActivity.id == payload.activity_id).first()
+    if not act:
+        raise HTTPException(404, "Activity not found")
+    tg_code = payload.target_group_code if payload.target_group_code != "ALL" else (act.target_group_code or "ALL")
+    ev = ActivityEvaluation(
+        activity_id=payload.activity_id,
+        target_group_code=tg_code,
+        eval_date=payload.eval_date,
+        evaluator_name=payload.evaluator_name or user.full_name,
+        progress_pct=max(0, min(100, payload.progress_pct)),
+        result_summary=payload.result_summary,
+        issues=payload.issues,
+        status=payload.status,
+        lat=payload.lat,
+        lng=payload.lng,
+        created_by=user.id,
+    )
+    db.add(ev)
+    db.flush()
+    audit(db, user, "create", "activity_evaluations", ev.id, f"Eval {act.code} ({ev.progress_pct}%)")
+    db.commit()
+    return {"id": ev.id}
+
+
+@router.put("/activity-evaluations/{eval_id}")
+def update_activity_evaluation(eval_id: int, payload: ActivityEvaluationIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "edit")
+    ev = db.query(ActivityEvaluation).filter(ActivityEvaluation.id == eval_id).first()
+    if not ev:
+        raise HTTPException(404, "Evaluation not found")
+    ev.activity_id = payload.activity_id
+    ev.target_group_code = payload.target_group_code
+    ev.eval_date = payload.eval_date
+    ev.evaluator_name = payload.evaluator_name or ev.evaluator_name
+    ev.progress_pct = max(0, min(100, payload.progress_pct))
+    ev.result_summary = payload.result_summary
+    ev.issues = payload.issues
+    ev.status = payload.status
+    ev.lat = payload.lat
+    ev.lng = payload.lng
+    audit(db, user, "update", "activity_evaluations", eval_id, f"Eval {eval_id} ({ev.progress_pct}%)")
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/activity-evaluations/{eval_id}")
+def delete_activity_evaluation(eval_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "delete", "edit")
+    ev = db.query(ActivityEvaluation).filter(ActivityEvaluation.id == eval_id).first()
+    if not ev:
+        raise HTTPException(404, "Evaluation not found")
+    db.delete(ev)
+    audit(db, user, "delete", "activity_evaluations", eval_id, f"Deleted eval {eval_id}")
+    db.commit()
+    return {"ok": True}

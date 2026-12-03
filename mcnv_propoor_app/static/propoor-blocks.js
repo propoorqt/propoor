@@ -329,7 +329,7 @@ async function renderPropoorIndicators() {
           </select>
           <select id="pp-ind-grp" onchange="filterPropoorIndicators()">
             <option value="">${vi ? "Tất cả 05 khối" : "All 5 blocks"}</option>
-            ${["THT", "HO", "NT", "MN", "TYT"].map(c => `<option value="${c}" ${blkFilter === c ? "selected" : ""}>${c}</option>`).join("")}
+            ${["THT", "HO", "NT", "MN"].map(c => `<option value="${c}" ${blkFilter === c ? "selected" : ""}>${c}</option>`).join("")}
           </select>
         </div>
       </div>
@@ -498,32 +498,41 @@ async function renderPropoorPlan() {
   const host = $("v-propoor_plan");
   if (!host) return;
   host.innerHTML = `<div class="empty">${esc(t("common_loading"))}</div>`;
-  const [actRes, indRes] = await Promise.all([
+  const [actRes, indRes, evalRes] = await Promise.all([
     api("/api/propoor/activities"),
     PP.indicators.length ? Promise.resolve({ indicators: PP.indicators }) : api("/api/propoor/indicators"),
+    api("/api/propoor/activity-evaluations").catch(() => ({ items: [] })),
   ]);
   PP.activities = actRes.activities || [];
+  PP.activityEvals = evalRes.items || [];
   if (indRes.indicators) PP.indicators = indRes.indicators;
   const vi = ppIsVi();
   const blkFilter = PP.activeBlock && PP.activeBlock !== "ALL" ? PP.activeBlock : "";
   const visActs = blkFilter
     ? PP.activities.filter(a => a.target_group_code === blkFilter || a.target_group_code === "ALL")
     : PP.activities;
+  const visEvals = blkFilter
+    ? PP.activityEvals.filter(ev => ev.target_group_code === blkFilter || ev.target_group_code === "ALL")
+    : PP.activityEvals;
   const cur = ppCurUnit();
+  const canEval = can("create", "edit");
 
   host.innerHTML = `
     <div class="page-head">
-      <h2>${blkFilter ? `[${esc(blkFilter)}] ` : ""}${vi ? "Xây dựng Kế hoạch & Quản lý Hoạt động" : "Workplan & Activity Management"}</h2>
-      ${can("create", "edit") ? `<button class="btn" onclick="openActivityForm()">+ ${vi ? "Thêm hoạt động / kế hoạch" : "Add Activity"}</button>` : ""}
+      <h2>${blkFilter ? `[${esc(blkFilter)}] ` : ""}${vi ? "Xây dựng Kế hoạch & Quản lý Hoạt động (04 Chuyên đề)" : "Workplan & Activity Management (4 Thematic Groups)"}</h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        ${canEval && visActs.length ? `<button class="btn ghost" onclick="openActivityEvalForm(${visActs[0].id})">+ ${vi ? "Ghi nhận Đánh giá" : "Add Evaluation"}</button>` : ""}
+        ${can("create", "edit") ? `<button class="btn" onclick="openActivityForm()">+ ${vi ? "Thêm hoạt động / kế hoạch" : "Add Activity"}</button>` : ""}
+      </div>
     </div>
     <div class="card">
       <div class="tbl-wrap"><table>
         <thead><tr>
-          <th>${vi ? "Mã HĐ" : "Code"}</th><th>${vi ? "Hoạt động" : "Activity"}</th><th>${vi ? "Khối" : "Block"}</th>
+          <th>${vi ? "Mã HĐ" : "Code"}</th><th>${vi ? "Hoạt động" : "Activity"}</th><th>${vi ? "Chuyên đề" : "Group"}</th>
           <th>${vi ? "Thời gian" : "Timeframe"}</th><th>${vi ? "Địa điểm" : "Location"}</th>
           <th>${vi ? "Nhân sự tham gia" : "Participants"}</th><th>${vi ? "Chỉ số áp dụng" : "Indicators"}</th>
           <th>${vi ? `Ngân sách (${cur})` : `Budget (${cur})`}</th><th>${vi ? "Trạng thái" : "Status"}</th>
-          ${can("edit") ? `<th>${esc(t("common_actions"))}</th>` : ""}
+          ${canEval ? `<th>${esc(t("common_actions"))}</th>` : ""}
         </tr></thead>
         <tbody>
           ${visActs.map(a => `<tr>
@@ -536,15 +545,143 @@ async function renderPropoorPlan() {
             <td><code class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="openBlockView('${esc(a.target_group_code)}','propoor_indicators')">${esc(a.indicator_codes)}</code></td>
             <td style="text-align:right" class="clickable" onclick="openBlockView('${esc(a.target_group_code)}','propoor_budget')"><b>${ppMoney(a.budget_planned)}</b><div class="muted" style="font-size:11px">${esc(a.budget_source)}</div></td>
             <td><span class="badge ${a.status === "completed" ? "ok" : a.status === "in_progress" ? "warn" : ""}">${esc(a.status)}</span></td>
-            ${can("edit") ? `<td>
-              <button class="btn ghost sm" onclick="openActivityForm(${a.id})">✏️</button>
+            ${canEval ? `<td style="white-space:nowrap">
+              <button class="btn ghost sm" title="${vi ? "Đánh giá hoạt động" : "Evaluate activity"}" onclick="openActivityEvalForm(${a.id})">+ ${vi ? "Đánh giá" : "Eval"}</button>
+              ${can("edit") ? `<button class="btn ghost sm" onclick="openActivityForm(${a.id})">✏️</button>` : ""}
               ${can("delete") ? `<button class="btn ghost sm" onclick="deleteActivity(${a.id})">🗑️</button>` : ""}
             </td>` : ""}
           </tr>`).join("") || `<tr><td colspan="10" class="empty">${esc(t("common_none"))}</td></tr>`}
         </tbody>
       </table></div>
     </div>
+
+    <div class="card" style="margin-top:16px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
+        <h3 style="margin:0;color:#1B5E20">${vi ? "Lịch sử Giám sát & Đánh giá theo Hoạt động (04 Chuyên đề)" : "Activity Monitoring & Evaluation Log"}</h3>
+        ${canEval && visActs.length ? `<button class="btn sm" onclick="openActivityEvalForm(${visActs[0].id})">+ ${vi ? "Thêm bản ghi đánh giá" : "New Evaluation Record"}</button>` : ""}
+      </div>
+      <div class="tbl-wrap"><table>
+        <thead><tr>
+          <th>${vi ? "Ngày ĐG" : "Date"}</th><th>${vi ? "Hoạt động" : "Activity"}</th><th>${vi ? "Chuyên đề" : "Group"}</th>
+          <th>${vi ? "Người đánh giá" : "Evaluator"}</th><th>${vi ? "Tiến độ" : "Progress"}</th>
+          <th>${vi ? "Kết quả / Ghi nhận" : "Result Summary"}</th><th>${vi ? "Khó khăn / Đề xuất" : "Issues"}</th>
+          <th>GPS</th><th>${vi ? "Trạng thái" : "Status"}</th>
+          ${can("edit") ? `<th>${esc(t("common_actions"))}</th>` : ""}
+        </tr></thead>
+        <tbody>
+          ${visEvals.map(ev => `<tr>
+            <td>${esc(ev.eval_date)}</td>
+            <td><b>${esc(ev.activity_code)}</b><div class="muted" style="font-size:12px">${esc(ev.activity_title)}</div></td>
+            <td><span class="badge">${esc(ev.target_group_code)}</span></td>
+            <td>${esc(ev.evaluator_name)}</td>
+            <td><b>${ev.progress_pct}%</b></td>
+            <td>${esc(ev.result_summary)}</td>
+            <td>${esc(ev.issues || "–")}</td>
+            <td>${ev.lat != null && ev.lng != null ? `<code>${Number(ev.lat).toFixed(5)}, ${Number(ev.lng).toFixed(5)}</code>` : `<span class="muted">–</span>`}</td>
+            <td><span class="badge">${esc(ev.status)}</span></td>
+            ${can("edit") ? `<td style="white-space:nowrap">
+              <button class="btn ghost sm" onclick="openActivityEvalForm(${ev.activity_id}, ${ev.id})">✏️</button>
+              ${can("delete") ? `<button class="btn ghost sm" onclick="deleteActivityEval(${ev.id})">🗑️</button>` : ""}
+            </td>` : ""}
+          </tr>`).join("") || `<tr><td colspan="10" class="empty">${vi ? "Chưa có bản ghi đánh giá nào. Bấm '+ Đánh giá' ở hoạt động phía trên để ghi nhận." : "No evaluations recorded yet."}</td></tr>`}
+        </tbody>
+      </table></div>
+    </div>
   `;
+}
+
+function openActivityEvalForm(activityId, editId) {
+  const vi = ppIsVi();
+  const ev = editId ? (PP.activityEvals || []).find(x => x.id === editId) : null;
+  const act = (PP.activities || []).find(x => x.id === (ev ? ev.activity_id : activityId)) || {};
+  const html = `
+    <div class="modal-backdrop on" id="modal-pp-dynamic">
+      <div class="modal-box" style="max-width:620px">
+        <div class="modal-head"><h3>${editId ? (vi ? "Sửa Đánh giá Hoạt động" : "Edit Activity Evaluation") : (vi ? "Ghi nhận Giám sát & Đánh giá Hoạt động" : "Record Activity Evaluation")}</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
+        <form onsubmit="submitActivityEval(event, ${editId || "null"})">
+          <div class="form-grid">
+            <div class="full"><label class="fl">${vi ? "Hoạt động thuộc 04 chuyên đề" : "Activity"}</label>
+              <select id="de-act" required>
+                ${(PP.activities || []).map(a => `<option value="${a.id}" ${(ev ? ev.activity_id : activityId) === a.id ? "selected" : ""}>[${esc(a.target_group_code)}] ${esc(a.code)} — ${esc(a.title_vi)}</option>`).join("")}
+              </select>
+            </div>
+            <div><label class="fl">${vi ? "Chuyên đề" : "Group"}</label>
+              <select id="de-tg">
+                ${["ALL", "THT", "HO", "NT", "MN"].map(c => `<option value="${c}" ${(ev ? ev.target_group_code : act.target_group_code) === c ? "selected" : ""}>${c}</option>`).join("")}
+              </select>
+            </div>
+            <div><label class="fl">${vi ? "Ngày đánh giá" : "Evaluation Date"}</label><input type="date" id="de-date" value="${esc(ev ? ev.eval_date : today())}" required></div>
+            <div><label class="fl">${vi ? "Người đánh giá" : "Evaluator"}</label><input id="de-name" value="${esc(ev ? ev.evaluator_name : (S.user ? S.user.full_name : ""))}" required></div>
+            <div><label class="fl">${vi ? "Tiến độ (%)" : "Progress (%)"}</label><input type="number" min="0" max="100" id="de-pct" value="${ev ? ev.progress_pct : 50}" required></div>
+            <div><label class="fl">${vi ? "Trạng thái" : "Status"}</label>
+              <select id="de-st">
+                ${["Đang triển khai", "Đạt yêu cầu", "Cần hỗ trợ", "Hoàn thành"].map(s => `<option value="${s}" ${ev && ev.status === s ? "selected" : ""}>${s}</option>`).join("")}
+              </select>
+            </div>
+            <div><label class="fl">${vi ? "Tọa độ GPS (Vĩ độ / Kinh độ)" : "GPS (Lat / Lng)"}</label>
+              <div style="display:flex;gap:6px">
+                <input id="de-lat" placeholder="Lat" value="${ev && ev.lat != null ? ev.lat : ""}">
+                <input id="de-lng" placeholder="Lng" value="${ev && ev.lng != null ? ev.lng : ""}">
+                <button type="button" class="btn ghost sm" onclick="captureEvalGps()">📍 GPS</button>
+              </div>
+            </div>
+            <div class="full"><label class="fl">${vi ? "Kết quả đánh giá / Ghi nhận thực tế" : "Result Summary"}</label><textarea id="de-res" rows="3" required>${esc(ev ? ev.result_summary : "")}</textarea></div>
+            <div class="full"><label class="fl">${vi ? "Khó khăn / Đề xuất" : "Issues / Recommendations"}</label><textarea id="de-iss" rows="2">${esc(ev ? ev.issues : "")}</textarea></div>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn ghost" onclick="closeDynModal()">${esc(t("common_cancel"))}</button>
+            <button type="submit" class="btn">${esc(t("common_save"))}</button>
+          </div>
+        </form>
+      </div>
+    </div>`;
+  document.body.insertAdjacentHTML("beforeend", html);
+}
+
+function captureEvalGps() {
+  if (!navigator.geolocation) { toast("Trình duyệt không hỗ trợ GPS", true); return; }
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      if ($("de-lat")) $("de-lat").value = pos.coords.latitude.toFixed(6);
+      if ($("de-lng")) $("de-lng").value = pos.coords.longitude.toFixed(6);
+      toast("Đã lấy tọa độ GPS");
+    },
+    err => toast("Không lấy được GPS: " + err.message, true),
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
+}
+
+async function submitActivityEval(e, editId) {
+  e.preventDefault();
+  const latV = val("de-lat").trim();
+  const lngV = val("de-lng").trim();
+  const body = {
+    activity_id: Number(val("de-act")),
+    target_group_code: val("de-tg"),
+    eval_date: val("de-date"),
+    evaluator_name: val("de-name"),
+    progress_pct: Number(val("de-pct") || 0),
+    status: val("de-st"),
+    lat: latV ? Number(latV) : null,
+    lng: lngV ? Number(lngV) : null,
+    result_summary: val("de-res"),
+    issues: val("de-iss"),
+  };
+  try {
+    if (editId) await api(`/api/propoor/activity-evaluations/${editId}`, { method: "PUT", body });
+    else await api("/api/propoor/activity-evaluations", { method: "POST", body });
+    closeDynModal();
+    toast(t("saved_ok"));
+    await renderPropoorPlan();
+  } catch (err) { toast(err.message, true); }
+}
+
+async function deleteActivityEval(id) {
+  if (!confirm(ppIsVi() ? "Xóa bản ghi đánh giá này?" : "Delete this evaluation?")) return;
+  try {
+    await api(`/api/propoor/activity-evaluations/${id}`, { method: "DELETE" });
+    await renderPropoorPlan();
+  } catch (err) { toast(err.message, true); }
 }
 
 function openActivityForm(editId) {
@@ -560,7 +697,7 @@ function openActivityForm(editId) {
             <div class="full"><label class="fl">${vi ? "Tên hoạt động (Tiếng Anh)" : "Activity Title (EN)"}</label><input id="da-ten" value="${esc(a.title_en || "")}"></div>
             <div><label class="fl">${vi ? "Khối đối tượng" : "Target Block"}</label>
               <select id="da-tg">
-                ${["ALL", "THT", "HO", "NT", "MN", "TYT"].map(c => `<option value="${c}" ${a.target_group_code === c ? "selected" : ""}>${c}</option>`).join("")}
+                ${["ALL", "THT", "HO", "NT", "MN"].map(c => `<option value="${c}" ${a.target_group_code === c ? "selected" : ""}>${c}</option>`).join("")}
               </select>
             </div>
             <div><label class="fl">${vi ? "Xã" : "Commune"}</label>
@@ -681,7 +818,7 @@ function openBudgetForm(editId) {
         <form onsubmit="submitBudget(event, ${editId || "null"})">
           <div class="form-grid">
             <div class="full"><label class="fl">${vi ? "Hạng mục chi" : "Category"}</label><input id="db-cat" value="${esc(b.category || "")}" required></div>
-            <div><label class="fl">${vi ? "Khối" : "Block"}</label><select id="db-tg">${["ALL", "THT", "HO", "NT", "MN", "TYT"].map(c => `<option value="${c}" ${b.target_group_code === c ? "selected" : ""}>${c}</option>`).join("")}</select></div>
+            <div><label class="fl">${vi ? "Khối" : "Block"}</label><select id="db-tg">${["ALL", "THT", "HO", "NT", "MN"].map(c => `<option value="${c}" ${b.target_group_code === c ? "selected" : ""}>${c}</option>`).join("")}</select></div>
             <div><label class="fl">${vi ? "Nguồn vốn" : "Source"}</label><select id="db-src">${["MCNV", "Hộ/THT đối ứng", "Khác"].map(s => `<option value="${s}" ${b.source === s ? "selected" : ""}>${s}</option>`).join("")}</select></div>
             <div><label class="fl">${vi ? "Dự toán (VNĐ)" : "Planned (VND)"}</label><input type="number" id="db-plan" value="${b.planned_vnd || 0}" required></div>
             <div><label class="fl">${vi ? "Đã giải ngân (VNĐ)" : "Disbursed (VND)"}</label><input type="number" id="db-disb" value="${b.disbursed_vnd || 0}"></div>

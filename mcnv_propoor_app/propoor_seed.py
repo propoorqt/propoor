@@ -45,10 +45,6 @@ TARGET_GROUPS_DATA = [
      "Trường/điểm trường mầm non bán trú (bữa ăn dinh dưỡng 3-5 tuổi & vườn rau trường học)",
      "Boarding kindergartens (nutritious meals for 3-5 yr children & school gardens)",
      "Trường / Điểm trường", "School", "/static/images/groups/mn.jpg"),
-    ("TYT", 5, "Trạm Y tế", "Health Stations",
-     "Trạm y tế xã (khám, bổ sung vi chất bà mẹ/trẻ em & tư vấn truyền thông dinh dưỡng)",
-     "Commune health stations (maternal/child checkups, micronutrients & nutrition counseling)",
-     "Trạm y tế", "Health Station", "/static/images/groups/tyt.jpg"),
 ]
 
 INDICATORS_DATA = [
@@ -67,9 +63,6 @@ INDICATORS_DATA = [
     ("CS-THT02", "Riêng", "THT", "Theo giai đoạn (Vụ/Năm)", "Sản lượng cây giống/sản phẩm, Doanh thu, Lợi nhuận & TN bình quân TV", "Seedling output, revenue, profit & member income", "Cây / VNĐ", "0", "50-60k cây; DT 53tr/năm 1", "Bảng Chắt", "KH SXKD THT Hồ (Bảng 1)"),
     ("CS-MN01", "Riêng", "MN", "Theo giai đoạn (Học kỳ)", "Số trường/điểm trường & số trẻ 3-5 tuổi ăn bán trú", "Kindergartens & boarding children (3-5 yrs)", "Trường / Trẻ", "2 trường ưu tiên", "Mở rộng bữa ăn bán trú", "Bảng Chắt", "M&E.xlsx & Baseline"),
     ("CS-MN02", "Riêng", "MN", "Theo giai đoạn (Học kỳ)", "Tỷ lệ trẻ em mầm non bán trú tiếp cận bữa ăn dinh dưỡng học đường", "% boarding children accessing nutritious school meals", "% trẻ em", "Chưa đạt chuẩn", ">= 90%", "Bảng Chắt", "Văn kiện KQ2"),
-    ("CS-TYT01", "Riêng", "TYT", "Theo giai đoạn (Quý/Năm)", "Số bà mẹ được khám và bổ sung vi chất dinh dưỡng", "Mothers examined & given micronutrients", "Lượt bà mẹ", "0", "Theo kế hoạch y tế xã", "Bảng Chắt", "M&E - PROPOOR.xlsx"),
-    ("CS-TYT02", "Riêng", "TYT", "Theo giai đoạn (Quý/Năm)", "Số trẻ em được khám và bổ sung vi chất dinh dưỡng", "Children examined & given micronutrients", "Lượt trẻ em", "0", "Theo kế hoạch y tế xã", "Bảng Chắt", "M&E - PROPOOR.xlsx"),
-    ("CS-TYT03", "Riêng", "TYT", "Theo giai đoạn (Quý/Năm)", "Số lượt tư vấn, truyền thông dinh dưỡng tại cộng đồng", "Nutrition counseling & communication sessions", "Lượt tư vấn", "0", "Tăng nhận thức & thực hành", "Bảng Chắt", "M&E - PROPOOR.xlsx"),
 ]
 
 COORDINATION_DATA = [
@@ -104,12 +97,9 @@ ACTIVITIES_DATA = [
     ("ACT-2026-06", "Hỗ trợ bữa ăn bán trú & vườn rau Trường Mầm non", "Kindergarten Boarding Meals & School Gardens",
      "MN", "ALL", "HP01,HL01", "Trường MN Hướng Linh & MN Hướng Lập", "2026-11-01", "2027-05-31",
      "BGH Trường MN Hướng Linh, MN Hướng Lập, Hội Phụ nữ", "CS-MN01,CS-MN02", "MCNV", 0, 0, "planned", "Theo dõi trẻ 3-5 tuổi ăn bán trú (mục tiêu >=90%)"),
-    ("ACT-2026-07", "Khám, bổ sung vi chất & truyền thông dinh dưỡng tại Trạm Y tế", "Health Station Checkups, Micronutrients & Counseling",
-     "TYT", "ALL", "HP07,HL01", "Trạm Y tế Hướng Phùng & Hướng Lập", "2026-11-01", "2027-06-30",
-     "Trạm Y tế 2 xã, Y tế thôn bản", "CS-TYT01,CS-TYT02,CS-TYT03", "MCNV", 0, 0, "planned", "Theo dõi bà mẹ & trẻ em khám, bổ sung vi chất"),
 ]
 
-# Non-individual entities to ensure all 5 blocks have live records on the system
+# Non-individual entities to ensure all 4 blocks have live records on the system
 EXTRA_BLOCK_ENTITIES = [
     ("HP04-THT-01", "THT", "HP04", "Lâm nghiệp / Vườn ươm", "THT Vườn ươm keo giống Hồ (Hồ Văn Chương)",
      "4 thành viên nữ DTTS / 8 TV (4 hộ)", True, "Vân Kiều", "6/8 TV thuộc hộ nghèo", 8, "0986419986",
@@ -127,14 +117,6 @@ EXTRA_BLOCK_ENTITIES = [
      "Trẻ 3-5 tuổi & phụ huynh", True, "Vân Kiều", "Đơn vị trường học", 0, "",
      "Bữa ăn dinh dưỡng bán trú & Vườn rau trường học", "Boarding Nutrition Meals & School Garden",
      "Trường ưu tiên theo Báo cáo Baseline (trang 5)", 0, "", "Xã Hướng Lập"),
-    ("HP07-TYT-01", "TYT", "HP07", "Y tế & Dinh dưỡng", "Trạm Y tế xã Hướng Phùng",
-     "Bà mẹ mang thai/nuôi con nhỏ & trẻ em", True, "Vân Kiều", "Đơn vị y tế", 0, "",
-     "Khám, bổ sung vi chất & truyền thông dinh dưỡng", "Checkups, Micronutrients & Nutrition Counseling",
-     "Theo dõi chỉ số khám/vi chất trên M&E - PROPOOR.xlsx", 0, "", "Trung tâm xã Hướng Phùng"),
-    ("HL01-TYT-01", "TYT", "HL01", "Y tế & Dinh dưỡng", "Trạm Y tế xã Hướng Lập",
-     "Bà mẹ mang thai/nuôi con nhỏ & trẻ em", True, "Vân Kiều", "Đơn vị y tế", 0, "",
-     "Khám, bổ sung vi chất & truyền thông dinh dưỡng", "Checkups, Micronutrients & Nutrition Counseling",
-     "Theo dõi chỉ số khám/vi chất trên M&E - PROPOOR.xlsx", 0, "", "Trung tâm xã Hướng Lập"),
 ]
 
 
@@ -153,6 +135,8 @@ def seed_propoor_normalized(db: Session):
             tg.name_vi = nvi
             tg.name_en = nen
             tg.image_url = img
+    # Remove deprecated TYT pillar if present from earlier seed
+    db.query(TargetGroup).filter(TargetGroup.code == "TYT").delete()
     db.flush()
 
     # 2. Villages (15 merged villages with leaders)
@@ -204,7 +188,7 @@ def seed_propoor_normalized(db: Session):
             hh.cha_id = f"{pref}-{seq_by_prefix[pref]:02d}"
     db.flush()
 
-    # 4. Ensure extra block entities (THT, MN, TYT, and NT Hồ Văn Nghinh) exist
+    # 4. Ensure extra block entities (THT, MN, and NT Hồ Văn Nghinh) exist
     for smart_id, tg_code, vshort, mtype, head, woman, is_w, eth, pov, mem, phone, act_vi, act_en, scale, amt, cp_desc, addr in EXTRA_BLOCK_ENTITIES:
         exists = db.query(Household).filter(
             (Household.smart_id == smart_id) | (Household.cha_id == smart_id) | (Household.head_name == head)
@@ -255,7 +239,7 @@ def seed_propoor_normalized(db: Session):
             ))
     db.flush()
 
-    # 5. Seed 18 M&E Indicators
+    # 5. Seed M&E Indicators
     for code, scope, groups, freq, nvi, nen, unit, bl, tgt, lvl, src in INDICATORS_DATA:
         if not db.query(MeIndicator).filter(MeIndicator.code == code).first():
             db.add(MeIndicator(

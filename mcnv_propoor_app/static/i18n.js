@@ -1,8 +1,8 @@
 const I18N = {
   vi: {
-    app_title: "DỰ ÁN PRO POOR",
+    app_title: "PRO-POOR",
     logout: "Đăng xuất",
-    org_badge: "Dự án Pro Poor",
+    org_badge: "PRO-POOR",
     org_desc: "Thúc đẩy sinh kế bền vững • Xã Hướng Phùng & Hướng Lập, Quảng Trị (Mục tiêu 300 hộ)",
     project_code: "MCNV-PROPOOR-2026-LVT",
     dashboard_link: "Bảng điều khiển M&E",
@@ -134,9 +134,9 @@ const I18N = {
     modal_user_title: "Thêm Tài khoản Người dùng (RBAC)"
   },
   en: {
-    app_title: "PRO POOR PROJECT",
+    app_title: "PRO-POOR",
     logout: "Logout",
-    org_badge: "Pro Poor Project",
+    org_badge: "PRO-POOR",
     org_desc: "Sustainable Livelihoods • Huong Phung & Huong Lap, Quang Tri (Target: 300 Households)",
     project_code: "MCNV-PROPOOR-2026-LVT",
     dashboard_link: "M&E Dashboard",
@@ -274,7 +274,7 @@ Object.assign(I18N.vi, {
   demo_admin: "Quản trị viên (Lộc Vũ Trung)", demo_pm: "Quản lý dự án", demo_field: "Cán bộ hiện trường (Hướng Phùng)",
   demo_commune: "Cán bộ xã (Hướng Lập)", demo_viewer: "Chuyên gia đánh giá (chỉ xem)",
   login_error: "Sai tên đăng nhập hoặc mật khẩu", login_network: "Lỗi kết nối máy chủ",
-  brand_title: "Dự án Pro Poor",
+  brand_title: "PRO-POOR",
   project_full_name: "Dự án “Thúc đẩy sinh kế bền vững nhằm cải thiện an ninh lương thực cho phụ nữ nghèo dân tộc thiểu số ở tỉnh Quảng Trị”",
   partner_dofa: "Sở Ngoại vụ Tỉnh Quảng Trị",
   partner_dofa_l1: "Sở Ngoại vụ",
@@ -393,7 +393,7 @@ Object.assign(I18N.en, {
   demo_admin: "Administrator (Lộc Vũ Trung)", demo_pm: "Project manager", demo_field: "Field officer (Huong Phung)",
   demo_commune: "Commune staff (Huong Lap)", demo_viewer: "Evaluator (view only)",
   login_error: "Wrong username or password", login_network: "Cannot reach the server",
-  brand_title: "Pro Poor Project",
+  brand_title: "PRO-POOR",
   project_full_name: "“Promoting Sustainable Livelihoods to Improve Food Security for Poor Ethnic Minority Women in Quang Tri Province”",
   partner_dofa: "Quang Tri Dept. of Foreign Affairs",
   partner_dofa_l1: "Quang Tri Dept.",

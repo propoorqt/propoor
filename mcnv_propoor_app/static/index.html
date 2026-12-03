@@ -6,14 +6,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#1B5E20">
   <link rel="manifest" href="/static/manifest.webmanifest">
-  <title>Dự án Pro Poor / Pro Poor Project</title>
+  <title>PRO-POOR</title>
   <script src="/static/vendor/chart.umd.js"></script>
   <link rel="stylesheet" href="/static/vendor/leaflet.css" />
   <script src="/static/vendor/leaflet.js"></script>
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.css" />
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.Default.css" />
   <script src="/static/vendor/leaflet.markercluster.js"></script>
-  <script src="/static/i18n.js?v=20261202-11"></script>
+  <script src="/static/i18n.js?v=20261203-18"></script>
   <style>
     :root {
       --g: #1B5E20;
@@ -1843,10 +1843,10 @@
     .pp-portal-hero .pp-full-name { font-size: 15px; font-weight: 600; color: #334155; line-height: 1.45; }
     .pp-portal-grid {
       display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 16px;
       width: 100%;
-      max-width: 1360px;
+      max-width: 1200px;
     }
     .pp-portal-card {
       background: #FFFFFF;
@@ -2045,7 +2045,7 @@
       </div>
     </div>
     <div class="brand-center" style="text-align:center;flex:1;padding:0 12px;">
-      <div class="brand-title" data-i18n="brand_title" style="font-size:20px;font-weight:800;letter-spacing:0.6px;line-height:1.15;">Dự án Pro Poor</div>
+      <div class="brand-title" data-i18n="brand_title" style="font-size:20px;font-weight:800;letter-spacing:0.6px;line-height:1.15;">PRO-POOR</div>
       <div class="pp-full-title-top" data-i18n="project_full_name" style="font-size:12.5px;font-weight:600;opacity:0.96;line-height:1.25;margin-top:2px;"></div>
       <small data-i18n="brand_sub" style="font-size:11.5px;opacity:0.85;"></small>
     </div>
@@ -2131,7 +2131,7 @@
                 <option value="HO">HO — Hộ cá thể</option>
                 <option value="NT">NT — Nông trại</option>
                 <option value="MN">MN — Trường Mầm non</option>
-                <option value="TYT">TYT — Trạm Y tế</option>
+                
               </select></div>
             <div class="fld"><label class="fl" data-i18n="f_commune"></label><select id="mf-commune"
                 onchange="mapFilterChanged('commune')"></select></div>
@@ -2269,7 +2269,7 @@
             <option value="HO">HO — Hộ cá thể</option>
             <option value="NT">NT — Nông trại</option>
             <option value="MN">MN — Trường Mầm non</option>
-            <option value="TYT">TYT — Trạm Y tế</option>
+            
           </select>
           <select id="hl-commune" data-all="f_commune" onchange="hlCommuneChanged()"></select>
           <select id="hl-village" data-all="f_village" onchange="renderHouseholds()"></select>
@@ -2629,7 +2629,7 @@
               <option value="HO">HO — Hộ cá thể (SXNN &amp; phi NN)</option>
               <option value="NT">NT — SX&amp;KD nông trại</option>
               <option value="MN">MN — Trường Mầm non</option>
-              <option value="TYT">TYT — Trạm Y tế</option>
+              
             </select></div>
           <div class="full" id="f-support-wrap" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
             <div class="full muted" style="font-size:12px;grid-column:1/-1" data-i18n="fm_initial_support_hint"></div>
@@ -2838,8 +2838,8 @@
 
   <div class="toast-wrap" id="toasts"></div>
   <link rel="stylesheet" href="/static/ai/ai-copilot.css" />
-  <script src="/static/app.js?v=20261202-17"></script>
-  <script src="/static/propoor-blocks.js?v=20261202-17"></script>
+  <script src="/static/app.js?v=20261203-18"></script>
+  <script src="/static/propoor-blocks.js?v=20261203-18"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>
