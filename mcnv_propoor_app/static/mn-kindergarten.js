@@ -52,10 +52,9 @@ async function renderMnMilk() {
 
   host.innerHTML = `
     <div class="page-head">
-      <h2>${vi ? "Quản lý Sữa hạt & An toàn Trường Mầm non (Mẫu 01 & Mẫu 02)" : "Kindergarten Nut Milk & Safety Management (Forms 01 & 02)"}</h2>
+      <h2>${vi ? "Quản lý Sữa hạt & An toàn Trường Mầm non" : "Kindergarten Nut Milk & Safety Management"}</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <a class="btn ghost" href="/api/mn/export-excel" onclick="downloadMnExcel(event)">📥 ${vi ? "Xuất Excel Mẫu 01 & 02" : "Export Excel Forms 01 & 02"}</a>
-        ${can("create", "edit") ? `<button class="btn" onclick="openMnMilkForm()">+ ${vi ? "Ghi nhận sữa hạt (Mẫu 01)" : "Add Milk Log (Form 01)"}</button>` : ""}
+        <a class="btn ghost" href="/api/mn/export-excel" onclick="downloadMnExcel(event)">📥 ${vi ? "Xuất Excel" : "Export Excel"}</a>
       </div>
     </div>
 
@@ -72,7 +71,7 @@ async function renderMnMilk() {
     <div class="kpi-grid" style="margin-bottom:14px">
       <div class="kpi clickable" onclick="MN.tab='milk';renderMnTabContent()">
         <div class="kpi-val">${k.total_sessions || 0}</div>
-        <div class="kpi-lbl">${vi ? "Số buổi uống sữa (Mẫu 01)" : "Milk Sessions (Form 01)"}</div>
+        <div class="kpi-lbl">${vi ? "Số buổi uống sữa" : "Milk Sessions"}</div>
       </div>
       <div class="kpi clickable" onclick="MN.tab='milk';renderMnTabContent()">
         <div class="kpi-val">${k.total_liters || 0} L</div>
@@ -88,18 +87,18 @@ async function renderMnMilk() {
       </div>
       <div class="kpi ${k.active_allergies ? "warn" : ""} clickable" onclick="MN.tab='allergy';renderMnTabContent()">
         <div class="kpi-val">${k.active_allergies || 0}</div>
-        <div class="kpi-lbl">${vi ? "Trẻ có nguy cơ dị ứng (Mẫu 02)" : "Children with Allergies"}</div>
+        <div class="kpi-lbl">${vi ? "Trẻ có nguy cơ dị ứng" : "Children with Allergies"}</div>
       </div>
       <div class="kpi ${k.total_incidents ? "bad" : ""} clickable" onclick="MN.tab='incident';renderMnTabContent()">
         <div class="kpi-val">${k.total_incidents || 0}</div>
-        <div class="kpi-lbl">${vi ? "Sự cố phát sinh (Mẫu 02)" : "Incidents Logged"}</div>
+        <div class="kpi-lbl">${vi ? "Sự cố phát sinh" : "Incidents Logged"}</div>
       </div>
     </div>
 
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px" id="mn-subtabs">
-      <button class="btn ${MN.tab === "milk" ? "" : "ghost"}" onclick="MN.tab='milk';renderMnTabContent()">🥛 ${vi ? "Mẫu 01: Nhật ký Chế biến & Cấp phát sữa" : "Form 01: Daily Nut Milk Log"}</button>
-      <button class="btn ${MN.tab === "allergy" ? "" : "ghost"}" onclick="MN.tab='allergy';renderMnTabContent()">⚠️ ${vi ? "Mẫu 02 (P1): Danh sách Trẻ dị ứng" : "Form 02 (P1): Food Allergies"}</button>
-      <button class="btn ${MN.tab === "incident" ? "" : "ghost"}" onclick="MN.tab='incident';renderMnTabContent()">📋 ${vi ? "Mẫu 02 (P2): Nhật ký Sự cố" : "Form 02 (P2): Incident Log"}</button>
+      <button class="btn ${MN.tab === "milk" ? "" : "ghost"}" onclick="MN.tab='milk';renderMnTabContent()">🥛 ${vi ? "Nhật ký Chế biến & Cấp phát sữa" : "Daily Nut Milk Log"}</button>
+      <button class="btn ${MN.tab === "allergy" ? "" : "ghost"}" onclick="MN.tab='allergy';renderMnTabContent()">⚠️ ${vi ? "Danh sách Trẻ dị ứng" : "Food Allergies"}</button>
+      <button class="btn ${MN.tab === "incident" ? "" : "ghost"}" onclick="MN.tab='incident';renderMnTabContent()">📋 ${vi ? "Nhật ký Sự cố" : "Incident Log"}</button>
     </div>
 
     <div id="mn-tab-body"></div>
@@ -120,7 +119,7 @@ function renderMnTabContent() {
     body.innerHTML = `
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
-          <h3 style="margin:0">${vi ? "Mẫu 01: Theo dõi chế biến & cấp phát sữa hạt hằng ngày (Khẩu phần 150 ml/trẻ)" : "Form 01: Daily Nut Milk Preparation & Distribution (150 ml/child)"}</h3>
+          <h3 style="margin:0">${vi ? "Theo dõi chế biến & cấp phát sữa hạt hằng ngày (Khẩu phần 150 ml/trẻ)" : "Daily Nut Milk Preparation & Distribution (150 ml/child)"}</h3>
           ${can("create", "edit") ? `<button class="btn sm" onclick="openMnMilkForm()">+ ${vi ? "Thêm buổi uống sữa" : "Add Session"}</button>` : ""}
         </div>
         <div class="tbl-wrap"><table>
@@ -168,7 +167,7 @@ function renderMnTabContent() {
     body.innerHTML = `
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
-          <h3 style="margin:0">${vi ? "Mẫu 02 (Phần 1): Danh sách trẻ có tiền sử dị ứng thực phẩm" : "Form 02 (Part 1): Children with Food Allergies"}</h3>
+          <h3 style="margin:0">${vi ? "Danh sách trẻ có tiền sử dị ứng thực phẩm" : "Children with Food Allergies"}</h3>
           ${can("create", "edit") ? `<button class="btn sm" onclick="openMnAllergyForm()">+ ${vi ? "Thêm trẻ dị ứng" : "Add Child Allergy"}</button>` : ""}
         </div>
         <div class="tbl-wrap"><table>
@@ -206,7 +205,7 @@ function renderMnTabContent() {
     body.innerHTML = `
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
-          <h3 style="margin:0">${vi ? "Mẫu 02 (Phần 2): Nhật ký theo dõi sự cố & xử trí tình huống bất lợi" : "Form 02 (Part 2): Incident & Adverse Situation Log"}</h3>
+          <h3 style="margin:0">${vi ? "Nhật ký theo dõi sự cố & xử trí tình huống bất lợi" : "Incident & Adverse Situation Log"}</h3>
           ${can("create", "edit") ? `<button class="btn sm" onclick="openMnIncidentForm()">+ ${vi ? "Ghi nhận sự cố" : "Log Incident"}</button>` : ""}
         </div>
         <div class="tbl-wrap"><table>
