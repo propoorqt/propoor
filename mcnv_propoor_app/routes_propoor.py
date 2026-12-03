@@ -1209,8 +1209,12 @@ async def create_photo_log(
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
 ):
-    if getattr(user, "role", "") == "guest":
-        raise HTTPException(403, "Khách không có quyền ghi nhật ký ảnh")
+    role_code = getattr(getattr(user, "role", None), "code", "") or ""
+    if role_code in ("guest", "viewer") or ("create" not in perms_of(user) and "edit" not in perms_of(user) and role_code != "admin"):
+        raise HTTPException(403, "Tài khoản này chỉ có quyền xem, không có quyền thêm/chụp ảnh")
+    blks = allowed_blocks_of(user)
+    if blks and target_group_code not in blks:
+        raise HTTPException(403, f"Bạn không có quyền thêm ảnh cho trụ cột {target_group_code}")
     content = await file.read()
     if not content:
         raise HTTPException(400, "Tệp ảnh trống")
@@ -1274,7 +1278,8 @@ def delete_photo_log(photo_id: int, db: Session = Depends(get_db), user=Depends(
     row = db.query(FieldPhotoLog).filter(FieldPhotoLog.id == photo_id).first()
     if not row:
         raise HTTPException(404, "Photo not found")
-    if row.created_by != user.id and getattr(user, "role", "") != "admin" and "delete" not in perms_of(user):
+    role_code = getattr(getattr(user, "role", None), "code", "") or ""
+    if row.created_by != user.id and role_code != "admin" and "delete" not in perms_of(user):
         raise HTTPException(403, "Không có quyền xóa ảnh này")
     db.delete(row)
     audit(db, user, "delete", "field_photo_logs", photo_id, f"Deleted photo {photo_id}")

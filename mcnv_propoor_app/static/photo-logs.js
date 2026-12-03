@@ -12,13 +12,17 @@
   }
 
   function currentUserInfo() {
+    if (typeof me !== "undefined" && me && (me.id || me.username)) return me;
     if (window.S && S.user) return S.user;
     try { return JSON.parse(localStorage.getItem("mcnv_user") || "{}"); } catch (_) { return {}; }
   }
 
   function isLoggedInWriter() {
     const u = currentUserInfo();
-    return u && u.role && u.role !== "guest";
+    const rc = String(u.role_code || u.role || "").toLowerCase();
+    if (!u || !rc || rc === "guest" || rc === "viewer") return false;
+    if (typeof can === "function") return can("create", "edit") || rc === "admin";
+    return true;
   }
 
   function villagesList() {
@@ -190,7 +194,8 @@
   function renderPhotoCard(p, allowDel) {
     const vi = isVi();
     const u = currentUserInfo();
-    const canDel = allowDel && (u.role === "admin" || p.created_by === u.id || (typeof can === "function" && can("delete")));
+    const rc = String(u.role_code || u.role || "").toLowerCase();
+    const canDel = allowDel && (rc === "admin" || p.created_by === u.id || (typeof can === "function" && can("delete")));
     const isUp = p.capture_source === "upload";
     return `
       <div class="pp-photo-card">
