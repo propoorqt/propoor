@@ -2110,8 +2110,14 @@ function enhanceSingleTable(tbl) {
     });
   });
 
-  // 2. Quick filter bar above .tbl-wrap (or directly above table)
-  const wrap = tbl.closest(".tbl-wrap");
+  // 2. Ensure table is wrapped in .tbl-wrap (for frozen sticky headers) and add quick filter bar
+  let wrap = tbl.closest(".tbl-wrap");
+  if (!wrap && tbl.parentNode) {
+    wrap = document.createElement("div");
+    wrap.className = "tbl-wrap";
+    tbl.parentNode.insertBefore(wrap, tbl);
+    wrap.appendChild(tbl);
+  }
   const anchor = wrap || tbl;
   if (!anchor.parentNode || anchor.previousElementSibling?.classList?.contains("excel-bar")) return;
   const bar = document.createElement("div");
