@@ -230,7 +230,7 @@ function renderBlockTabs() {
     ...(PP.activeBlock === "MN" ? [["mn_milk", vi ? "Sữa hạt & Dị ứng" : "Nut Milk & Safety"]] : []),
   ].filter(([id]) => canV(id));
   el.innerHTML = tabs.map(([id, lbl]) =>
-    `<button class="pp-tab-btn${S.view === id ? " active" : ""}" onclick="go('${id}')">${esc(lbl)}</button>`
+    `<button class="pp-tab-btn pp-tab-${id}${S.view === id ? " active" : ""}" onclick="go('${id}')">${esc(lbl)}</button>`
   ).join("");
 }
 

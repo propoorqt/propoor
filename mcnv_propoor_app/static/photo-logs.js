@@ -233,7 +233,9 @@
     const vi = isVi();
     const writer = isLoggedInWriter();
     const allPhotos = (window.PP && Array.isArray(PP.photos)) ? PP.photos : [];
-    const pillar = (window.PP && PP.photoPillarFilter) || "ALL";
+    const activeBlk = (window.PP && PP.activeBlock) ? PP.activeBlock : "ALL";
+    const isCenterMode = activeBlk === "ALL";
+    const pillar = isCenterMode ? ((window.PP && PP.photoPillarFilter) || "ALL") : activeBlk;
     const vil = (window.PP && PP.photoVillageFilter) || "ALL";
     const blks = typeof allowedBlockCodes === "function" ? allowedBlockCodes() : ["THT", "HO", "NT", "MN"];
 
@@ -246,7 +248,7 @@
 
     host.innerHTML = `
       <div class="page-head" style="flex-wrap:wrap;gap:10px;">
-        <h2>📷 ${vi ? "Thư viện ảnh Hiện trường theo Thôn" : "Field Photo Gallery (by Village)"} (${filtered.length})</h2>
+        <h2>📷 ${!isCenterMode ? `${esc(grpLabel(activeBlk))} — ` : ""}${vi ? "Thư viện ảnh Hiện trường theo Thôn" : "Field Photo Gallery (by Village)"} (${filtered.length})</h2>
         ${writer ? `
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="button" class="btn" onclick="openPhotoCaptureModal('camera')">📷 ${vi ? "Chụp ảnh trực tiếp" : "Take Photo"}</button>
@@ -254,14 +256,15 @@
           </div>` : ""}
       </div>
       <div class="card" style="margin-bottom:12px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-          <b style="font-size:12.5px;color:#334155;">${vi ? "Lọc theo Trụ cột:" : "Filter by Pillar:"}</b>
-          <button type="button" class="btn sm ${pillar === "ALL" ? "" : "ghost"}" onclick="setPhotoPillarFilter('ALL')">${vi ? "Tất cả" : "All"} (${allPhotos.length})</button>
-          ${blks.map(c => {
-            const cnt = allPhotos.filter(p => p.target_group_code === c).length;
-            return `<button type="button" class="btn sm ${pillar === c ? "" : "ghost"}" onclick="setPhotoPillarFilter('${c}')">${esc(c)} — ${esc(grpLabel(c))} (${cnt})</button>`;
-          }).join("")}
-        </div>
+        ${isCenterMode ? `
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <b style="font-size:12.5px;color:#334155;">${vi ? "Chuyên đề:" : "Thematic Group:"}</b>
+            <button type="button" class="btn sm ${pillar === "ALL" ? "" : "ghost"}" onclick="setPhotoPillarFilter('ALL')">${vi ? "Tất cả" : "All"} (${allPhotos.length})</button>
+            ${blks.map(c => {
+              const cnt = allPhotos.filter(p => p.target_group_code === c).length;
+              return `<button type="button" class="btn sm ${pillar === c ? "" : "ghost"}" onclick="setPhotoPillarFilter('${c}')">${esc(grpLabel(c))} (${cnt})</button>`;
+            }).join("")}
+          </div>` : `<div style="font-size:13px;font-weight:700;color:#1B5E20;">📌 ${esc(grpLabel(activeBlk))}</div>`}
         <div style="display:flex;gap:6px;align-items:center;">
           <b style="font-size:12.5px;color:#334155;">${vi ? "Thôn:" : "Village:"}</b>
           <select onchange="setPhotoVillageFilter(this.value)" style="padding:5px 10px;border-radius:4px;border:1px solid #CBD5E1;font-size:12.5px;">
