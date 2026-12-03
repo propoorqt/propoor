@@ -2244,11 +2244,12 @@
     }
     .excel-mob-toggle { display: none; }
     @media (max-width: 768px) {
+      body { font-size: 15px !important; }
       main { padding: 4px !important; }
       .view.on { padding: 4px 2px !important; }
       .card { padding: 8px 9px !important; margin-bottom: 8px !important; border-radius: 6px !important; }
       .page-head { gap: 6px !important; margin-bottom: 8px !important; }
-      .page-head h2 { font-size: 15px !important; line-height: 1.25; }
+      .page-head h2 { font-size: 16px !important; line-height: 1.25; }
       .filters {
         display: grid !important;
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -2260,17 +2261,17 @@
       .filters input:first-child { grid-column: 1 / -1; }
       .filters input, .filters select {
         width: 100% !important; min-width: 0 !important;
-        padding: 6px 8px !important; font-size: 12px !important;
+        padding: 6px 8px !important; font-size: 13px !important;
       }
       .excel-bar {
         padding: 4px 6px !important; gap: 5px !important; margin-bottom: 6px !important; flex-wrap: nowrap !important;
       }
-      .excel-fx { padding: 2px 6px !important; font-size: 11px !important; }
-      .excel-search { padding: 4px 7px !important; font-size: 12px !important; min-width: 0 !important; }
-      .excel-count { font-size: 11px !important; white-space: nowrap; }
-      .excel-mob-toggle { display: inline-flex !important; padding: 3px 7px !important; font-size: 11px !important; }
+      .excel-fx { padding: 2px 6px !important; font-size: 12px !important; }
+      .excel-search { padding: 4px 7px !important; font-size: 13px !important; min-width: 0 !important; }
+      .excel-count { font-size: 12px !important; white-space: nowrap; }
+      .excel-mob-toggle { display: inline-flex !important; padding: 3px 7px !important; font-size: 12px !important; }
       .tbl-wrap { max-height: 70vh !important; -webkit-overflow-scrolling: touch; }
-      .tbl-wrap td, .tbl-wrap th { white-space: nowrap !important; padding: 5px 8px !important; font-size: 12px !important; line-height: 1.25; }
+      .tbl-wrap td, .tbl-wrap th { white-space: nowrap !important; padding: 5px 8px !important; font-size: 13px !important; line-height: 1.25; }
       .tbl-wrap td br { display: none; }
       .tbl-wrap td > div { display: inline-block; margin-right: 6px; }
       table.pp-mob-cards { border: none !important; background: transparent !important; width: 100% !important; }
@@ -2328,9 +2329,9 @@
       .brand { min-width: 0 !important; gap: 5px !important; flex-shrink: 0; }
       .brand img { height: 26px !important; padding: 2px 5px !important; }
       .pp-dofa-badge { min-height: 26px !important; padding: 2px 6px !important; }
-      .pp-dofa-badge span { font-size: 9.5px !important; line-height: 1.1 !important; }
+      .pp-dofa-badge span { font-size: 10.5px !important; line-height: 1.1 !important; }
       .brand-center { padding: 0 2px !important; text-align: right !important; }
-      .brand-title { font-size: 13.5px !important; white-space: nowrap; }
+      .brand-title { font-size: 14.5px !important; white-space: nowrap; }
       .pp-full-title-top, .brand-center small, .brand-spacer { display: none !important; }
       .subbar { padding: 5px 10px !important; gap: 6px !important; }
       .user-badge, .top-right .ribbon-tile-wrap, #btn-settings, #btn-auth-action { display: none !important; }
@@ -2376,7 +2377,7 @@
         align-items: center;
       }
       .pp-portal-title {
-        font-size: 12px;
+        font-size: 13px;
         font-weight: 800;
         text-align: center;
         line-height: 1.25;
@@ -2387,10 +2388,11 @@
       .pp-portal-settings { display: flex; }
       .pp-portal-actions { display: none; margin-top: 12px; gap: 8px; flex-direction: column; }
       .pp-portal-actions.mob-open { display: flex; }
-      .pp-portal-actions .btn { width: 100%; justify-content: center; font-size: 13px; padding: 9px 12px; }
-      body.in-portal .pp-footer { font-size: 11px; padding: 8px 10px 56px; }
+      .pp-portal-actions .btn { width: 100%; justify-content: center; font-size: 14px; padding: 9px 12px; }
+      body.in-portal .pp-footer { font-size: 12px; padding: 8px 10px 56px; }
       #mobile-nav, #mobile-nav.on { display: none !important; }
       .pp-sidebar { position: fixed; left: 0; top: 48px; bottom: 0; z-index: 1300; display: none !important; }
+      .pp-sb-item { font-size: 15px !important; }
       body.sb-open .pp-sidebar { display: flex !important; box-shadow: 6px 0 24px rgba(15, 23, 42, 0.26); }
       body.in-workspace .pp-block-tabs {
         display: grid !important;
@@ -2399,8 +2401,9 @@
         padding: 8px 10px;
       }
       .pp-tab-btn {
-        padding: 7px 4px;
-        font-size: 11px;
+        padding: 8px 4px;
+        font-size: 12.5px !important;
+        font-weight: 800 !important;
         line-height: 1.2;
         text-align: center;
         white-space: nowrap;
@@ -3324,18 +3327,18 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261203-67" />
-  <script src="/static/app.js?v=20261203-67"></script>
-  <script src="/static/validation-alerts.js?v=20261203-67"></script>
-  <script src="/static/photo-logs.js?v=20261203-67"></script>
-  <script src="/static/propoor-blocks.js?v=20261203-67"></script>
-  <script src="/static/mn-kindergarten.js?v=20261203-67"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261203-68" />
+  <script src="/static/app.js?v=20261203-68"></script>
+  <script src="/static/validation-alerts.js?v=20261203-68"></script>
+  <script src="/static/photo-logs.js?v=20261203-68"></script>
+  <script src="/static/propoor-blocks.js?v=20261203-68"></script>
+  <script src="/static/mn-kindergarten.js?v=20261203-68"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>
   <script src="/static/ai/ai-knowledge.js"></script>
-  <script src="/static/ai/ai-copilot.js?v=20261203-67"></script>
-  <script src="/static/ai/mcnv-ai.js?v=20261203-67"></script>
+  <script src="/static/ai/ai-copilot.js?v=20261203-68"></script>
+  <script src="/static/ai/mcnv-ai.js?v=20261203-68"></script>
 </body>
 
 </html>
