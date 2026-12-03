@@ -16,6 +16,43 @@
       justify-content: center;
       padding: 16px;
     }
+    .login-top-logos {
+      position: fixed;
+      top: 16px;
+      left: 20px;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .login-top-logos img {
+      height: 46px;
+      background: #FFFFFF;
+      padding: 4px 10px;
+      border-radius: 6px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.18);
+    }
+    .login-dofa-badge {
+      display: inline-flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: 46px;
+      background: rgba(27, 94, 32, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      padding: 4px 14px;
+      border-radius: 6px;
+      line-height: 1.2;
+      color: #FFFFFF;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.18);
+    }
+    .login-dofa-badge span { font-size: 14px; font-weight: 800; white-space: nowrap; }
+    @media (max-width: 600px) {
+      .login-top-logos { top: 10px; left: 10px; gap: 6px; }
+      .login-top-logos img { height: 34px; padding: 3px 6px; }
+      .login-dofa-badge { min-height: 34px; padding: 3px 8px; }
+      .login-dofa-badge span { font-size: 11px; }
+      body { padding-top: 64px; }
+    }
     .login-card {
       background: rgba(255, 255, 255, 0.96);
       width: 100%;
@@ -110,6 +147,13 @@
   </style>
 </head>
 <body>
+  <div class="login-top-logos">
+    <img src="/static/mcnv_logo.png" alt="MCNV">
+    <div class="login-dofa-badge">
+      <span data-i18n="partner_dofa_l1">Sở Ngoại vụ</span>
+      <span data-i18n="partner_dofa_l2">Tỉnh Quảng Trị</span>
+    </div>
+  </div>
   <div class="login-card">
     <div class="card-header">
       <div class="lang-switch">
