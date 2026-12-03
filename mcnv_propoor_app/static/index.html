@@ -398,36 +398,44 @@
     }
 
     .btn {
-      background: var(--g);
+      background: #107C41;
       color: #fff;
-      border: 1px solid var(--g);
-      padding: 7px 14px;
-      border-radius: 6px;
-      font-weight: 700;
+      border: 1px solid #0B5A2F;
+      padding: 5px 12px;
+      border-radius: 3px;
+      font-weight: 600;
       font-size: 13.5px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.18);
     }
 
     .btn:hover {
-      background: var(--g2);
+      background: #0D6836;
     }
 
     .btn.ghost {
-      background: #fff;
-      color: var(--g);
+      background: #F4F5F7;
+      color: #1E293B;
+      border: 1px solid #ADADAD;
+      box-shadow: inset 0 1px 0 #FFFFFF;
     }
 
     .btn.ghost:hover {
-      background: var(--g-soft);
+      background: #E5E7EB;
+      border-color: #787878;
     }
 
     .btn.danger {
-      background: #fff;
+      background: #FFF5F5;
       color: var(--danger);
-      border-color: var(--danger);
+      border: 1px solid #E5A0A0;
+    }
+
+    .btn.danger:hover {
+      background: #FEE2E2;
     }
 
     .btn.sm {
-      padding: 3px 9px;
+      padding: 3px 8px;
       font-size: 12.5px;
     }
 
@@ -440,18 +448,21 @@
     select,
     textarea {
       font: inherit;
-      color: var(--tx);
-      background: #fff;
-      border: 1px solid var(--bd);
-      border-radius: 6px;
-      padding: 7px 10px;
+      font-size: 13.5px;
+      color: #0F172A;
+      background: #FFFFFF;
+      border: 1px solid #ACACAC;
+      border-radius: 3px;
+      padding: 5px 8px;
       width: 100%;
     }
 
     input:focus,
-    select:focus {
-      outline: 2px solid var(--g-line);
-      border-color: var(--g);
+    select:focus,
+    textarea:focus {
+      outline: none;
+      border-color: #107C41;
+      box-shadow: 0 0 0 2px rgba(16, 124, 65, 0.18);
     }
 
     input[type=checkbox] {
@@ -476,23 +487,23 @@
     .tbl-wrap {
       overflow: auto;
       -webkit-overflow-scrolling: touch;
-      border: 1px solid #C6D6CC;
-      border-radius: 6px;
+      border: 1px solid #B0B8C2;
+      border-radius: 3px;
       background: #FFFFFF;
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+      box-shadow: none;
     }
 
     .excel-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
       flex-wrap: wrap;
-      padding: 7px 12px;
-      background: #F3F6F4;
-      border: 1px solid #C6D6CC;
+      padding: 5px 8px;
+      background: #F0F0F0;
+      border: 1px solid #B0B8C2;
       border-bottom: none;
-      border-radius: 6px 6px 0 0;
+      border-radius: 3px 3px 0 0;
     }
     .excel-fx {
       display: inline-flex;
@@ -576,13 +587,13 @@
     }
 
     th {
-      background: #EBF3EE;
-      color: #14532D;
-      font-size: 14px;
+      background: #ECEFF1;
+      color: #1E293B;
+      font-size: 13.5px;
       font-weight: 700;
-      padding: 10px 13px;
+      padding: 7px 10px;
       text-align: left;
-      border: 1px solid #C6D6CC;
+      border: 1px solid #BFC7D0;
       border-bottom: 2px solid #107C41;
       position: sticky;
       top: 0;
@@ -591,11 +602,11 @@
     }
 
     td {
-      padding: 9px 13px;
-      border: 1px solid #D0D7DE;
+      padding: 6px 10px;
+      border: 1px solid #D4D8DD;
       vertical-align: middle;
       color: #0F172A;
-      line-height: 1.45;
+      line-height: 1.4;
       white-space: nowrap;
       text-align: left;
     }
@@ -2988,16 +2999,16 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261203-36" />
-  <script src="/static/app.js?v=20261203-36"></script>
-  <script src="/static/propoor-blocks.js?v=20261203-36"></script>
-  <script src="/static/mn-kindergarten.js?v=20261203-36"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261203-37" />
+  <script src="/static/app.js?v=20261203-37"></script>
+  <script src="/static/propoor-blocks.js?v=20261203-37"></script>
+  <script src="/static/mn-kindergarten.js?v=20261203-37"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>
   <script src="/static/ai/ai-knowledge.js"></script>
-  <script src="/static/ai/ai-copilot.js?v=20261203-36"></script>
-  <script src="/static/ai/mcnv-ai.js?v=20261203-36"></script>
+  <script src="/static/ai/ai-copilot.js?v=20261203-37"></script>
+  <script src="/static/ai/mcnv-ai.js?v=20261203-37"></script>
 </body>
 
 </html>
