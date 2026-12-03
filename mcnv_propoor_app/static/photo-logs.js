@@ -26,8 +26,12 @@
   }
 
   function villagesList() {
-    if (window.S && S.meta && Array.isArray(S.meta.villages)) return S.meta.villages;
-    if (window.PP && Array.isArray(PP.leaders)) return PP.leaders;
+    if (typeof S !== "undefined" && S && S.meta && Array.isArray(S.meta.villages) && S.meta.villages.length) {
+      return S.meta.villages;
+    }
+    if (typeof PP !== "undefined" && PP && Array.isArray(PP.leaders) && PP.leaders.length) {
+      return PP.leaders;
+    }
     return [];
   }
 
@@ -184,15 +188,13 @@
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center;">
                   <button type="button" id="dph-btn-snap" class="btn" onclick="snapPhotoFrame()">📸 ${vi ? "Chụp ảnh ngay" : "Snap Photo"}</button>
                   <button type="button" id="dph-btn-retake" class="btn ghost" style="display:none" onclick="startPhotoCamera()">🔄 ${vi ? "Chụp lại" : "Retake"}</button>
-                  <button type="button" class="btn ghost sm" onclick="switchPhotoCamera()">🔁 ${vi ? "Đổi camera" : "Flip"}</button>
-                  <label class="btn ghost sm" style="cursor:pointer;margin:0;">
-                    📱 ${vi ? "Mở Camera gốc" : "Device Camera"}
-                    <input type="file" id="dph-file" accept="image/*" capture="environment" style="display:none" onchange="onNativeCamFilePicked(this)">
-                  </label>
                 </div>
                 <div id="dph-cam-fallback" style="display:none;margin-top:8px;">
                   <div id="dph-cam-err" class="muted" style="font-size:12px;margin-bottom:6px;"></div>
-                  <label for="dph-file" class="btn" style="cursor:pointer;display:inline-flex;">📷 ${vi ? "Bấm để chụp bằng Camera điện thoại" : "Tap to open Phone Camera"}</label>
+                  <label class="btn" style="cursor:pointer;display:inline-flex;">
+                    📷 ${vi ? "Bấm để chụp bằng Camera điện thoại" : "Tap to open Phone Camera"}
+                    <input type="file" id="dph-file" accept="image/*" capture="environment" style="display:none" onchange="onNativeCamFilePicked(this)">
+                  </label>
                 </div>
               </div>`;
 
