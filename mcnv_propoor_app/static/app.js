@@ -1616,12 +1616,44 @@ async function renderUsers() {
   $("users-body").innerHTML = users.map(u => {
     const blkText = !u.allowed_blocks || u.allowed_blocks === "ALL" ? "Tất cả (04 CĐ)" : u.allowed_blocks;
     const customBadge = u.custom_permissions ? `<span class="badge b-ok" style="margin-left:4px">Chi tiết (${(u.custom_permissions.views || []).length} view)</span>` : "";
-    return `<tr><td><b>${esc(u.username)}</b></td><td>${esc(u.full_name)}</td><td>${esc(nm(u, "role_name"))}${customBadge}</td>
-    <td>${esc(u.assigned_commune === "ALL" ? t("usr_scope_all") : u.assigned_commune)}<div class="muted" style="font-size:11px">CĐ: ${esc(blkText)}</div></td><td>${yesNo(u.is_active)}</td>
-    <td><button class="btn ghost sm" onclick="openUserForm(${u.id})">${esc(t("btn_edit"))}</button></td></tr>`;
+    const isSelf = u.id === me.id;
+    const statusBadge = u.is_active
+      ? `<span class="badge b-ok">Active</span>`
+      : `<span class="badge b-bad">Ngừng HĐ</span>`;
+    return `<tr>
+      <td><b>${esc(u.username)}</b></td>
+      <td>${esc(u.full_name)}</td>
+      <td>${esc(nm(u, "role_name"))}${customBadge}</td>
+      <td>${esc(u.assigned_commune === "ALL" ? t("usr_scope_all") : u.assigned_commune)}<div class="muted" style="font-size:11px">CĐ: ${esc(blkText)}</div></td>
+      <td>${statusBadge}</td>
+      <td style="white-space:nowrap">
+        <button class="btn ghost sm" onclick="openUserForm(${u.id})">🔐 Phân quyền</button>
+        ${!isSelf ? `<button class="btn ghost sm" onclick="toggleUserActive(${u.id}, ${!u.is_active})">${u.is_active ? "⏸️ Ngừng HĐ" : "▶️ Active"}</button>` : ""}
+        ${!isSelf ? `<button class="btn danger sm" onclick="deleteUser(${u.id}, '${esc(u.username)}')">🗑️ Xóa</button>` : ""}
+      </td>
+    </tr>`;
   }).join("");
   $("roles-body").innerHTML = roles.map(r => `<tr><td><b>${esc(nm(r, "name"))}</b><br><span class="muted">${esc(r.code)}</span></td>
     <td>${r.permissions.map(p => `<span class="perm-chip">${esc(p)}</span>`).join("")}</td><td>${esc(nm(r, "description"))}</td></tr>`).join("");
+}
+
+async function toggleUserActive(id, nextActive) {
+  const msg = nextActive ? "Kích hoạt (Active) tài khoản này?" : "Ngừng hoạt động (Inactive) tài khoản này?";
+  if (!confirm(msg)) return;
+  try {
+    await api("/api/users/" + id, { method: "PUT", body: { is_active: nextActive } });
+    toast(t("saved_ok"));
+    await renderUsers();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function deleteUser(id, username) {
+  if (!confirm(`Xóa vĩnh viễn tài khoản "${username}"?`)) return;
+  try {
+    await api("/api/users/" + id, { method: "DELETE" });
+    toast("Đã xóa tài khoản " + username);
+    await renderUsers();
+  } catch (e) { toast(e.message, true); }
 }
 
 const PERM_BLOCKS = [
@@ -1852,6 +1884,106 @@ async function boot() {
   const want = location.hash.replace("#", "");
   await go(allowedViews().includes(want) ? want : "portal");
   if (Offline.ready()) Offline.sync();
+  if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+    navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.update())).catch(() => {});
+  }
+  enhanceExcelTables();
 }
+
+// ---------------------------------------------------------------- Modern Excel quick filter + sort for all tables
+function parseExcelSortVal(text) {
+  const s = String(text || "").trim();
+  const numStr = s.replace(/[₫,\s%]/g, "").replace(/\./g, (m, off, full) => (/^\d{1,3}(\.\d{3})+$/.test(full.replace(/[₫\s%]/g, "")) ? "" : "."));
+  if (/^-?\d+(\.\d+)?$/.test(numStr)) return { num: parseFloat(numStr), isNum: true };
+  return { str: s.toLowerCase(), isNum: false };
+}
+
+function enhanceSingleTable(tbl) {
+  if (!tbl || tbl.dataset.excelReady === "1") return;
+  if (tbl.closest("#u-perm-matrix") || tbl.closest("#de-ind-box") || tbl.classList.contains("ftable")) return;
+  const thead = tbl.tHead;
+  const tbody = tbl.tBodies && tbl.tBodies[0];
+  if (!thead || !tbody) return;
+  const ths = [...thead.querySelectorAll("th")];
+  if (!ths.length) return;
+  tbl.dataset.excelReady = "1";
+
+  // 1. Click-to-sort on every th
+  ths.forEach((th, colIdx) => {
+    const lbl = (th.textContent || "").trim();
+    if (!lbl || lbl === "Thao tác" || lbl === "Actions") return;
+    th.classList.add("excel-sort");
+    th.title = "Bấm để sắp xếp tăng / giảm";
+    th.addEventListener("click", () => {
+      const curDir = th.dataset.dir || "";
+      const nextDir = curDir === "asc" ? "desc" : "asc";
+      ths.forEach(x => { if (x !== th) delete x.dataset.dir; });
+      th.dataset.dir = nextDir;
+      const rows = [...tbody.querySelectorAll("tr")];
+      rows.sort((a, b) => {
+        const ca = a.cells[colIdx] ? a.cells[colIdx].innerText : "";
+        const cb = b.cells[colIdx] ? b.cells[colIdx].innerText : "";
+        const va = parseExcelSortVal(ca);
+        const vb = parseExcelSortVal(cb);
+        let cmp = 0;
+        if (va.isNum && vb.isNum) cmp = va.num - vb.num;
+        else cmp = String(ca).localeCompare(String(cb), "vi", { numeric: true, sensitivity: "base" });
+        return nextDir === "asc" ? cmp : -cmp;
+      });
+      rows.forEach(r => tbody.appendChild(r));
+    });
+  });
+
+  // 2. Quick filter bar above .tbl-wrap (or directly above table)
+  const wrap = tbl.closest(".tbl-wrap");
+  const anchor = wrap || tbl;
+  if (!anchor.parentNode || anchor.previousElementSibling?.classList?.contains("excel-bar")) return;
+  const bar = document.createElement("div");
+  bar.className = "excel-bar";
+  const countRows = () => {
+    const all = [...tbody.querySelectorAll("tr")];
+    const vis = all.filter(r => r.style.display !== "none");
+    return { total: all.length, vis: vis.length };
+  };
+  bar.innerHTML = `
+    <input type="search" class="excel-search" placeholder="🔍 Lọc nhanh dữ liệu trong bảng...">
+    <div class="excel-meta">
+      <span class="excel-count"></span>
+      <button type="button" class="btn ghost sm excel-clear" style="display:none">↺ Xóa lọc</button>
+    </div>
+  `;
+  anchor.parentNode.insertBefore(bar, anchor);
+  const inp = bar.querySelector(".excel-search");
+  const cntEl = bar.querySelector(".excel-count");
+  const clrBtn = bar.querySelector(".excel-clear");
+
+  const applyFilter = () => {
+    const q = fold(inp.value.trim());
+    const rows = [...tbody.querySelectorAll("tr")];
+    rows.forEach(r => {
+      if (!q) { r.style.display = ""; return; }
+      const txt = fold(r.innerText || r.textContent || "");
+      r.style.display = txt.includes(q) ? "" : "none";
+    });
+    const { total, vis } = countRows();
+    cntEl.textContent = q ? `${vis} / ${total} dòng` : `${total} dòng`;
+    clrBtn.style.display = q ? "" : "none";
+  };
+  inp.addEventListener("input", applyFilter);
+  clrBtn.addEventListener("click", () => { inp.value = ""; applyFilter(); });
+  // Update count when tbody rows change dynamically
+  new MutationObserver(() => applyFilter()).observe(tbody, { childList: true });
+  applyFilter();
+}
+
+let _excelTimer = null;
+function enhanceExcelTables() {
+  clearTimeout(_excelTimer);
+  _excelTimer = setTimeout(() => {
+    document.querySelectorAll("table").forEach(enhanceSingleTable);
+  }, 60);
+}
+new MutationObserver(() => enhanceExcelTables()).observe(document.documentElement, { childList: true, subtree: true });
+
 // after every script on the page has loaded
 document.addEventListener("DOMContentLoaded", boot);

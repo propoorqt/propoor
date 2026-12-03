@@ -1641,6 +1641,26 @@ def update_user(
             "assigned_commune": target.assigned_commune, "is_active": target.is_active}
 
 
+@app.delete("/api/users/{user_id}")
+def delete_user(
+    user_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    require(user, "manage_users")
+    target = db.query(User).filter(User.id == user_id).first()
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+    if target.id == user.id:
+        raise HTTPException(status_code=400, detail="Không thể tự xóa tài khoản đang đăng nhập / Cannot delete your own account")
+    uname = target.username
+    revoke_sessions(target.id)
+    audit(db, user, "DELETE", "users", target.id, f"Deleted user {uname}")
+    db.delete(target)
+    db.commit()
+    return {"ok": True, "username": uname}
+
+
 # --- Backup (ToR §4.3): one zip holding a consistent database snapshot plus the evidence files ---
 @app.get("/api/admin/backup")
 def download_backup(user: User = Depends(get_current_user), db: Session = Depends(get_db)):

@@ -2,11 +2,10 @@
    network. Personal data (/api/...) is never cached here: offline.js keeps it encrypted instead. */
 "use strict";
 
-const CACHE = "mcnv-shell-v21";
+const CACHE = "mcnv-shell-v22";
 const SHELL = [
   "/", "/login",
   "/static/i18n.js", "/static/app.js", "/static/propoor-blocks.js", "/static/forms.js", "/static/safety-ui.js", "/static/offline.js",
-  "/static/ai/ai-copilot.css", "/static/ai/ai-copilot.js", "/static/ai/ai-knowledge.js", "/static/ai/mcnv-ai.js",
   "/static/vendor/leaflet.css", "/static/vendor/leaflet.js", "/static/vendor/MarkerCluster.css",
   "/static/vendor/MarkerCluster.Default.css", "/static/vendor/leaflet.markercluster.js", "/static/vendor/chart.umd.js",
   "/static/mcnv_logo.png", "/static/manifest.webmanifest"
