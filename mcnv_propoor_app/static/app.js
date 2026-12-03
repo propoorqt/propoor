@@ -551,6 +551,7 @@ async function loadDash() {
     },
     options: {
       responsive: true, maintainAspectRatio: false,
+      onHover: (e, els) => { if (e?.native?.target) e.native.target.style.cursor = els.length ? "pointer" : "default"; },
       onClick: (_, els) => {
         if (!els.length || !can("view")) return;
         const cat = pieCats[els[0].index];
@@ -558,7 +559,16 @@ async function loadDash() {
         toast(`${vi ? "Đang lọc nhóm" : "Filtered by"}: ${cat.label}`);
       },
       plugins: {
-        legend: { position: "bottom" },
+        legend: {
+          position: "bottom",
+          onClick: (_, legendItem) => {
+            if (!can("view") || legendItem.index == null) return;
+            const cat = pieCats[legendItem.index];
+            if (!cat) return;
+            goHouseholds({ modelCat: cat.key });
+            toast(`${vi ? "Đang lọc nhóm" : "Filtered by"}: ${cat.label}`);
+          }
+        },
         tooltip: {
           callbacks: {
             label: ctx => {
@@ -582,6 +592,7 @@ async function loadDash() {
     },
     options: {
       responsive: true, maintainAspectRatio: false,
+      onHover: (e, els) => { if (e?.native?.target) e.native.target.style.cursor = els.length ? "pointer" : "default"; },
       onClick: (_, els) => { if (els.length && can("view")) goHouseholds({ "hl-village": c.village_stats[els[0].index].code }); },
       scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
       plugins: { legend: { position: "bottom" } }
@@ -594,8 +605,18 @@ async function loadDash() {
     data: { labels: sdKeys.map(tv), datasets: [{ data: Object.values(sd), backgroundColor: ["#1B5E20", "#86EFAC", "#F59E0B", "#94A3B8"] }] },
     options: {
       responsive: true, maintainAspectRatio: false,
+      onHover: (e, els) => { if (e?.native?.target) e.native.target.style.cursor = els.length ? "pointer" : "default"; },
       onClick: (_, els) => { if (els.length && can("view")) goHouseholds({ "hl-status": sdKeys[els[0].index] }); },
-      plugins: { legend: { position: "bottom" } }
+      plugins: {
+        legend: {
+          position: "bottom",
+          onClick: (_, legendItem) => {
+            if (can("view") && legendItem.index != null && sdKeys[legendItem.index]) {
+              goHouseholds({ "hl-status": sdKeys[legendItem.index] });
+            }
+          }
+        }
+      }
     }
   });
 
@@ -1071,7 +1092,13 @@ function exportFiltered() { downloadXlsx(S.hh.filter(h => matchHH(h, hlFilters()
 function renderHouseholds() {
   const activeBlk = (typeof PP !== "undefined" && PP.activeBlock && PP.activeBlock !== "ALL") ? PP.activeBlock : val("f-block");
   const rows = S.hh.filter(h => (!activeBlk || (h.target_group_code || "HO") === activeBlk) && matchHH(h, hlFilters()));
-  $("hl-count").textContent = `${rows.length} / ${S.hh.length}`;
+  const catLabels = getLang() === "vi"
+    ? { livestock: "Chăn nuôi", crop: "Trồng trọt", forestry: "Lâm nghiệp", nonagri: "Kinh doanh phi nông nghiệp", other: "Khác" }
+    : { livestock: "Livestock", crop: "Crop Farming", forestry: "Forestry", nonagri: "Non-agri Business", other: "Other" };
+  const catBadge = S.modelCatFilter
+    ? ` <span class="badge b-ok" style="margin-left:8px">${esc(catLabels[S.modelCatFilter] || S.modelCatFilter)} <button type="button" onclick="S.modelCatFilter='';renderHouseholds()" style="border:none;background:none;color:inherit;font-weight:800;margin-left:4px;cursor:pointer">✕</button></span>`
+    : "";
+  $("hl-count").innerHTML = `${rows.length} / ${S.hh.length}${catBadge}`;
   $("hl-body").innerHTML = rows.length ? rows.map(h => `<tr class="clickable" onclick="openProfile(${h.id})">
     <td><b>${esc(h.smart_id)}</b></td>
     <td class="ctr" onclick="event.stopPropagation();goHouseholds({'hl-model':'${esc(h.model_type)}'})">${modelChip(h.model_type)}</td>
