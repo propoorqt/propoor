@@ -476,10 +476,10 @@
     .tbl-wrap {
       overflow: auto;
       -webkit-overflow-scrolling: touch;
-      border: 1.5px solid #94A3B8;
-      border-radius: 8px;
+      border: 1px solid #C6D6CC;
+      border-radius: 6px;
       background: #FFFFFF;
-      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.07);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
     }
 
     .excel-bar {
@@ -488,11 +488,26 @@
       justify-content: space-between;
       gap: 10px;
       flex-wrap: wrap;
-      padding: 8px 12px;
-      background: #F1F5F9;
-      border: 1.5px solid #94A3B8;
+      padding: 7px 12px;
+      background: #F3F6F4;
+      border: 1px solid #C6D6CC;
       border-bottom: none;
-      border-radius: 8px 8px 0 0;
+      border-radius: 6px 6px 0 0;
+    }
+    .excel-fx {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: Georgia, serif;
+      font-style: italic;
+      font-weight: 700;
+      font-size: 14px;
+      color: #107C41;
+      background: #E6F4EA;
+      border: 1px solid #B7DEC4;
+      border-radius: 4px;
+      padding: 2px 8px;
+      user-select: none;
     }
     .excel-bar + .tbl-wrap,
     .excel-bar + table {
@@ -501,13 +516,18 @@
     }
     .excel-search {
       flex: 1;
-      min-width: 210px;
-      max-width: 380px;
-      padding: 6px 11px !important;
-      border: 1px solid #94A3B8 !important;
-      border-radius: 6px !important;
+      min-width: 200px;
+      max-width: 420px;
+      padding: 5px 11px !important;
+      border: 1px solid #CBD5E1 !important;
+      border-radius: 4px !important;
       background: #FFFFFF !important;
       font-size: 14px !important;
+    }
+    .excel-search:focus {
+      outline: none;
+      border-color: #107C41 !important;
+      box-shadow: 0 0 0 2px rgba(16, 124, 65, 0.14);
     }
     .excel-meta {
       display: flex;
@@ -517,6 +537,14 @@
       font-weight: 600;
       color: #334155;
     }
+    .excel-count {
+      background: #FFFFFF;
+      border: 1px solid #CBD5E1;
+      border-radius: 4px;
+      padding: 2px 8px;
+      color: #107C41;
+      font-weight: 700;
+    }
     th.excel-sort {
       cursor: pointer;
       user-select: none;
@@ -525,7 +553,7 @@
       top: 0;
     }
     th.excel-sort:hover {
-      background: #14532D;
+      background: #DCECE2;
     }
     th.excel-sort::after {
       content: "⇅";
@@ -534,10 +562,10 @@
       top: 50%;
       transform: translateY(-50%);
       font-size: 11px;
-      opacity: 0.65;
+      color: #64748B;
     }
-    th.excel-sort[data-dir="asc"]::after { content: "▲"; opacity: 1; color: #BBF7D0; }
-    th.excel-sort[data-dir="desc"]::after { content: "▼"; opacity: 1; color: #BBF7D0; }
+    th.excel-sort[data-dir="asc"]::after { content: "▲"; color: #107C41; }
+    th.excel-sort[data-dir="desc"]::after { content: "▼"; color: #107C41; }
 
     table {
       width: 100%;
@@ -548,13 +576,14 @@
     }
 
     th {
-      background: #1B5E20;
-      color: #FFFFFF;
+      background: #EBF3EE;
+      color: #14532D;
       font-size: 14px;
       font-weight: 700;
-      padding: 11px 13px;
+      padding: 10px 13px;
       text-align: left;
-      border: 1px solid #14532D;
+      border: 1px solid #C6D6CC;
+      border-bottom: 2px solid #107C41;
       position: sticky;
       top: 0;
       white-space: nowrap;
@@ -562,19 +591,20 @@
     }
 
     td {
-      padding: 10px 13px;
-      border: 1px solid #CBD5E1;
+      padding: 9px 13px;
+      border: 1px solid #D0D7DE;
       vertical-align: middle;
       color: #0F172A;
       line-height: 1.45;
     }
 
     tbody tr:nth-child(even) {
-      background: #F4F7F5;
+      background: #F8FAFC;
     }
 
     tbody tr:hover {
       background: #E6F4EA !important;
+      box-shadow: inset 3px 0 0 #107C41;
     }
 
     tbody tr.clickable {
@@ -584,6 +614,7 @@
     tbody tr.clickable:hover,
     tbody tr.sel {
       background: #DCFCE7 !important;
+      box-shadow: inset 3px 0 0 #107C41;
     }
 
     @media (max-width: 768px) {
@@ -2950,9 +2981,9 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261203-29" />
-  <script src="/static/app.js?v=20261203-29"></script>
-  <script src="/static/propoor-blocks.js?v=20261203-29"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261203-30" />
+  <script src="/static/app.js?v=20261203-30"></script>
+  <script src="/static/propoor-blocks.js?v=20261203-30"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>

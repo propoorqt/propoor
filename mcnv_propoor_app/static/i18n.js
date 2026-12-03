@@ -548,6 +548,8 @@ const DATA_EN = {
   "Nuôi dê": "Goat raising", "Nuôi gà": "Chicken raising", "Nuôi gia cầm khác": "Other poultry", "Nuôi cá": "Fish farming",
   "Mô hình kết hợp": "Combined model", "Kinh doanh nhỏ": "Small business", "Dịch vụ xay xát": "Milling service",
   "Dịch vụ làm đẹp": "Beauty service",
+  "Lâm nghiệp / Vườn ươm": "Forestry / Nursery", "Dinh dưỡng học đường": "School Nutrition",
+  "Nông trại chăn nuôi": "Livestock Farm", "6/8 TV thuộc hộ nghèo": "6/8 poor members", "Đơn vị trường học": "School unit",
   // Support stage / household status / disbursement status codes (not Vietnamese text, unlike the rows above)
   "cap_phat": "Disbursed", "theo_doi_3m": "3-month follow-up", "theo_doi_6m": "6-month follow-up", "nghiem_thu": "Final review",
   "tot": "Good", "can_ho_tro": "Needs support", "rui_ro": "At risk",

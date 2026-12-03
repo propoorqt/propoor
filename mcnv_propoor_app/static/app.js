@@ -409,6 +409,8 @@ function changeLang(lang) {
     if (clr) clr.textContent = vi ? "↺ Xóa lọc" : "↺ Clear";
   });
   if (typeof renderBlocksBar === "function") renderBlocksBar();
+  const aiFab = document.querySelector(".ai-fab span");
+  if (aiFab) aiFab.textContent = lang === "vi" ? "Hỏi AI M&E" : "Ask AI M&E";
   if (S.view) renderView(S.view).catch(() => { });
   if (S.profileId && $("prof-panel").classList.contains("on")) openProfile(S.profileId);
 }
@@ -2067,6 +2069,7 @@ function enhanceSingleTable(tbl) {
   };
   const vi = getLang() === "vi";
   bar.innerHTML = `
+    <span class="excel-fx">fx</span>
     <input type="search" class="excel-search" placeholder="${vi ? "🔍 Lọc nhanh dữ liệu trong bảng..." : "🔍 Quick filter table..."}">
     <div class="excel-meta">
       <span class="excel-count"></span>

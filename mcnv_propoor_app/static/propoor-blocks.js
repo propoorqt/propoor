@@ -73,12 +73,18 @@ async function loadBlocksBar() {
 function renderBlocksBar() {
   renderPortal();
   renderSidebar();
+  if (typeof renderBlockTabs === "function") renderBlockTabs();
   const allowed = new Set(allowedBlockCodes());
   ["f-block", "mf-block"].forEach(id => {
     const sel = $(id);
     if (!sel) return;
     [...sel.options].forEach(opt => {
-      if (opt.value && !allowed.has(opt.value)) opt.style.display = "none";
+      if (!opt.value) {
+        opt.textContent = ppGroupLabel("ALL");
+      } else {
+        opt.textContent = ppGroupLabel(opt.value);
+        opt.style.display = allowed.has(opt.value) ? "" : "none";
+      }
     });
   });
 }
