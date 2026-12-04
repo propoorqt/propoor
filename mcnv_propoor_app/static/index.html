@@ -2044,6 +2044,12 @@
     .pp-portal-grid.pp-cols-1 { grid-template-columns: 1fr; max-width: 340px; }
     .pp-portal-grid.pp-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 640px; }
     .pp-portal-grid.pp-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 920px; }
+    .pp-portal-grid.pp-cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); max-width: 1380px; gap: 12px; }
+    .pp-tht-split { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 14px; align-items: start; }
+    @media (max-width: 900px) {
+      .pp-portal-grid.pp-cols-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .pp-tht-split { grid-template-columns: 1fr; }
+    }
     .pp-portal-card {
       background: #FFFFFF;
       border: 1px solid rgba(255, 255, 255, 0.92);
@@ -3367,20 +3373,20 @@
 
   <div id="pp-bottom-ticker" class="pp-ticker-bar"><div class="pp-ticker-track" id="pp-ticker-track"></div></div>
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261204-78" />
-  <script src="/static/app.js?v=20261204-78"></script>
-  <script src="/static/calculator-money.js?v=20261204-78"></script>
-  <script src="/static/validation-alerts.js?v=20261204-78"></script>
-  <script src="/static/photo-logs.js?v=20261204-78"></script>
-  <script src="/static/operations-suite.js?v=20261204-78"></script>
-  <script src="/static/propoor-blocks.js?v=20261204-78"></script>
-  <script src="/static/mn-kindergarten.js?v=20261204-78"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261204-79" />
+  <script src="/static/app.js?v=20261204-79"></script>
+  <script src="/static/calculator-money.js?v=20261204-79"></script>
+  <script src="/static/validation-alerts.js?v=20261204-79"></script>
+  <script src="/static/photo-logs.js?v=20261204-79"></script>
+  <script src="/static/operations-suite.js?v=20261204-79"></script>
+  <script src="/static/propoor-blocks.js?v=20261204-79"></script>
+  <script src="/static/mn-kindergarten.js?v=20261204-79"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>
   <script src="/static/ai/ai-knowledge.js"></script>
-  <script src="/static/ai/ai-copilot.js?v=20261204-78"></script>
-  <script src="/static/ai/mcnv-ai.js?v=20261204-78"></script>
+  <script src="/static/ai/ai-copilot.js?v=20261204-79"></script>
+  <script src="/static/ai/mcnv-ai.js?v=20261204-79"></script>
 </body>
 
 </html>

@@ -181,7 +181,7 @@
             🏢 CÁC TỔ HỢP TÁC (Chọn Tổ để xem Nhật ký SX, Tài chính, Chấm công & Tài liệu)
           </span>
         </div>
-        <div class="pp-portal-grid pp-cols-${Math.min(4, Math.max(1, OPS.teams.length))}">${cards}</div>
+        <div class="pp-portal-grid pp-cols-${Math.min(5, Math.max(1, OPS.teams.length))}">${cards}</div>
         <div class="pp-portal-actions" style="display:flex;margin-top:16px;">
           <button type="button" class="btn" onclick="openPortal()">← Về Trang chủ</button>
           <button type="button" class="btn" onclick="go('propoor_ops')">📒 Mở Sổ tay THT</button>
@@ -227,7 +227,7 @@
     else if (OPS.tab === "plan3y") await renderOpsPlan3Y();
   };
 
-  // --- TAB 1: 5 THT TEAMS + 6 PILLARS + CHART ---
+  // --- TAB 1: 5 THT TEAMS — LEFT INFO PANEL + RIGHT 6 STACKED ROWS ---
   async function renderOpsTht() {
     const body = document.getElementById("ops-tab-body");
     if (!body) return;
@@ -237,118 +237,184 @@
     const team = OPS.teams.find(x => x.id === OPS.selectedTeamId) || OPS.teams[0];
     if (!team) { body.innerHTML = `<div class="card">Chưa có Tổ hợp tác</div>`; return; }
 
-    const [finRes, attRes, prodRes, docRes] = await Promise.all([
+    const [finRes, attRes, prodRes, docRes, actRes] = await Promise.all([
       api(`/api/ops/finances?scope_type=THT&team_id=${team.id}`),
       api(`/api/ops/attendance?team_id=${team.id}`),
       api(`/api/ops/production?scope_type=THT&team_id=${team.id}`),
       api(`/api/ops/documents?scope_type=THT&team_id=${team.id}`),
+      api("/api/propoor/activities").catch(() => ({ activities: [] })),
     ]);
 
     const hhs = (typeof S !== "undefined" && Array.isArray(S.hh)) ? S.hh : [];
     const memberHhs = hhs.filter(h => (team.member_households || []).includes(h.id));
     const fs = finRes.summary || { total_in: 0, total_out: 0, balance: 0, by_source: {} };
+    const prodItems = (prodRes.items || []).filter(x => x.log_kind !== "fixed_asset");
+    const assetItems = (prodRes.items || []).filter(x => x.log_kind === "fixed_asset");
+    const thtActs = (actRes.activities || []).filter(a => a.target_group_code === "THT" || a.target_group_code === "ALL");
+    const covers = ["/static/images/groups/tht.jpg", "/static/images/groups/nt.jpg", "/static/images/groups/ho.jpg"];
+    const tIdx = OPS.teams.findIndex(x => x.id === team.id);
+    const coverUrl = team.photo_url || covers[Math.max(0, tIdx) % covers.length];
 
     body.innerHTML = `
-      <div class="card" style="margin-bottom:12px;">
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            ${OPS.teams.map(t => `<button type="button" class="btn sm ${t.id === team.id ? "" : "ghost"}" onclick="OPS.selectedTeamId=${t.id};renderPropoorOps();">${esc(t.name_vi)}</button>`).join("")}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <button type="button" class="btn ghost sm" onclick="go('tht_portal')">← 5 Tổ hợp tác</button>
+          ${OPS.teams.map(t => `<button type="button" class="btn sm ${t.id === team.id ? "" : "ghost"}" onclick="OPS.selectedTeamId=${t.id};renderPropoorOps();">${esc(t.name_vi)}</button>`).join("")}
+        </div>
+      </div>
+
+      <div class="pp-tht-split">
+        <!-- BÊN TRÁI: THÔNG TIN TỔ HỢP TÁC -->
+        <div class="card" style="position:sticky;top:12px;">
+          <div style="height:150px;border-radius:6px;overflow:hidden;margin-bottom:10px;background:#E2E8F0;">
+            <img src="${esc(coverUrl)}" alt="${esc(team.code)}" style="width:100%;height:100%;object-fit:cover;">
           </div>
-          ${can("edit", "create") ? `<button type="button" class="btn ghost sm" onclick="openTeamEditModal(${team.id})">✏️ Sửa thông tin Tổ & GPS</button>` : ""}
-        </div>
-        <div style="margin-top:10px;padding-top:10px;border-top:1px solid #E2E8F0;display:flex;gap:14px;flex-wrap:wrap;font-size:13.5px;">
-          <div><b>Mã tổ:</b> ${esc(team.code)}</div>
-          <div><b>Loại hình:</b> ${esc(team.team_type)}</div>
-          <div><b>Thôn/Xã:</b> ${esc(team.village_name)} (${esc(team.commune_code)})</div>
-          <div><b>GPS:</b> ${team.lat && team.lng ? `${team.lat}, ${team.lng}` : "Chưa có"}</div>
-          <div><b>Tổ trưởng:</b> ${esc(team.leader_name || "Đang cập nhật")}</div>
-          <div><b>Ghi chú:</b> ${esc(team.notes)}</div>
-        </div>
-      </div>
-
-      <div class="kpi-grid" style="margin-bottom:12px;">
-        <div class="kpi"><div class="lbl">Tiền vào (Thu/Cấp)</div><div class="val">${moneyVal(fs.total_in)}</div></div>
-        <div class="kpi"><div class="lbl">Tiền ra (Chi SX)</div><div class="val">${moneyVal(fs.total_out)}</div></div>
-        <div class="kpi"><div class="lbl">Tồn quỹ THT</div><div class="val">${moneyVal(fs.balance)}</div></div>
-        <div class="kpi"><div class="lbl">Tổng công (1/2 ngày)</div><div class="val">${attRes.summary ? attRes.summary.total_days : 0} ngày</div></div>
-      </div>
-
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:12px;">
-        <div class="card">
-          <h3 style="margin-top:0;">📊 Biểu đồ Nguồn vốn Đầu tư (Dự án / Gia đình / THT)</h3>
-          <canvas id="ops-inv-chart" height="190"></canvas>
-        </div>
-        <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-            <h3 style="margin:0;">👥 Hộ tham gia mô hình (${memberHhs.length} hộ)</h3>
+          <div style="font-size:16px;font-weight:800;color:#1B5E20;margin-bottom:4px;">${esc(team.name_vi)}</div>
+          <div style="margin-bottom:8px;"><span class="badge">${esc(team.code)}</span> <span class="badge ok">${esc(team.status || "Đang hoạt động")}</span></div>
+          <div style="font-size:13px;line-height:1.6;color:#334155;">
+            <div><b>Loại hình:</b> ${esc(team.team_type)}</div>
+            <div><b>Địa bàn:</b> ${esc(team.village_name)} (${esc(team.commune_code)})</div>
+            <div><b>Tổ trưởng:</b> ${esc(team.leader_name || "Đang cập nhật")}</div>
+            <div><b>Tọa độ GPS:</b> ${team.lat && team.lng ? `${team.lat}, ${team.lng}` : "Chưa có"}</div>
+            <div><b>Số hộ tham gia:</b> ${memberHhs.length} hộ</div>
+            <div><b>Tồn quỹ THT:</b> <b style="color:#107C41;">${moneyVal(fs.balance)}</b></div>
+            <div><b>Tổng công (1/2 ngày):</b> ${attRes.summary ? attRes.summary.total_days : 0} ngày</div>
+            ${team.notes ? `<div style="margin-top:6px;padding-top:6px;border-top:1px solid #E2E8F0;"><b>Ghi chú:</b> ${esc(team.notes)}</div>` : ""}
           </div>
-          <div style="font-size:13px;">
-            ${memberHhs.length ? memberHhs.map(h => `<div style="padding:4px 0;border-bottom:1px solid #F1F5F9;"><b>${esc(h.smart_id)}</b> — ${esc(h.head_name)} (${esc(h.model_type)})</div>`).join("") : `<div class="muted">Bấm "Sửa thông tin Tổ & GPS" để chọn danh sách các hộ tham gia (VD: 4 hộ Vườn ươm keo giống).</div>`}
+          ${can("edit", "create") ? `<button type="button" class="btn sm" style="width:100%;margin-top:10px;justify-content:center;" onclick="openTeamEditModal(${team.id})">✏️ Sửa thông tin Tổ & Thành viên</button>` : ""}
+        </div>
+
+        <!-- BÊN PHẢI: 6 HÀNG CHI TIẾT -->
+        <div style="display:flex;flex-direction:column;gap:12px;min-width:0;">
+          <!-- 1. DANH SÁCH NHÂN SỰ -->
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+              <h3 style="margin:0;color:#1B5E20;">1. Danh sách Nhân sự & Chấm công 1/2 ngày (${memberHhs.length} hộ • ${(attRes.items || []).length} ca)</h3>
+              <div style="display:flex;gap:6px;">
+                ${can("edit", "create") ? `<button type="button" class="btn ghost sm" onclick="openTeamEditModal(${team.id})">+ Chọn hộ tham gia</button>` : ""}
+                ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openAttendanceModal(${team.id})">+ Chấm công 1/2 ngày</button>` : ""}
+              </div>
+            </div>
+            ${memberHhs.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">${memberHhs.map(h => `<span class="badge">${esc(h.smart_id)} — ${esc(h.head_name)}</span>`).join("")}</div>` : ""}
+            <table>
+              <thead><tr><th>Ngày</th><th>Buổi (0,5)</th><th>Nhân sự</th><th>Công việc</th><th class="num">Tiền công</th><th></th></tr></thead>
+              <tbody>
+                ${(attRes.items || []).map(a => `<tr>
+                  <td>${esc(a.work_date)}</td>
+                  <td><span class="badge ${a.session === "Sáng" ? "ok" : "warn"}">${esc(a.session)}</span></td>
+                  <td><b>${esc(a.member_name)}</b></td>
+                  <td>${esc(a.task_note)}</td>
+                  <td class="num">${moneyVal(a.wage_vnd)}</td>
+                  <td>${can("delete", "edit") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/attendance/${a.id}')">🗑️</button>` : ""}</td>
+                </tr>`).join("") || `<tr><td colspan="6" class="empty">Chưa có nhân sự / chấm công cho tổ này</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+
+          <!-- 2. NHẬT KÝ SẢN XUẤT -->
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+              <h3 style="margin:0;color:#1B5E20;">2. Nhật ký Sản xuất & Sổ Vật tư (${prodItems.length})</h3>
+              ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openProdModal('THT', null, ${team.id})">+ Ghi nhật ký SX / Vật tư</button>` : ""}
+            </div>
+            <table>
+              <thead><tr><th>Ngày</th><th>Phân loại</th><th>Nội dung / Vật tư</th><th class="num">SL</th><th>ĐVT</th><th class="num">Giá trị</th><th></th></tr></thead>
+              <tbody>
+                ${prodItems.map(x => `<tr>
+                  <td>${esc(x.log_date)}</td>
+                  <td><span class="badge">${x.log_kind === "nursery_supply" ? "Vật tư vườn ươm" : "Nhật ký SX"}</span></td>
+                  <td><b>${esc(x.item_name)}</b><div class="muted" style="font-size:11.5px">${esc(x.notes)}</div></td>
+                  <td class="num">${x.quantity}</td><td>${esc(x.unit)}</td><td class="num">${moneyVal(x.value_vnd)}</td>
+                  <td>${can("delete", "edit") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/production/${x.id}')">🗑️</button>` : ""}</td>
+                </tr>`).join("") || `<tr><td colspan="7" class="empty">Chưa có nhật ký sản xuất</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+
+          <!-- 3. NHẬT KÝ TÀI CHÍNH -->
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+              <h3 style="margin:0;color:#1B5E20;">3. Nhật ký Tài chính — Thu: ${moneyVal(fs.total_in)} | Chi: ${moneyVal(fs.total_out)}</h3>
+              ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openFinModal('THT', null, ${team.id})">+ Ghi thu/chi</button>` : ""}
+            </div>
+            <div style="max-width:460px;margin-bottom:10px;"><canvas id="ops-inv-chart" height="140"></canvas></div>
+            <table>
+              <thead><tr><th>Ngày</th><th>Loại</th><th>Nguồn vốn</th><th>Hạng mục</th><th class="num">Số tiền</th><th>Ghi chú</th><th></th></tr></thead>
+              <tbody>
+                ${(finRes.items || []).map(x => `<tr>
+                  <td>${esc(x.entry_date)}</td>
+                  <td>${x.direction === "in" ? "🟢 Thu" : "🔴 Chi"}</td>
+                  <td>${x.source_type === "project" ? "Dự án MCNV" : x.source_type === "family" ? "Gia đình" : "Quỹ THT"}</td>
+                  <td>${esc(x.category)}</td>
+                  <td class="num"><b>${moneyVal(x.amount_vnd)}</b></td>
+                  <td>${esc(x.note)}</td>
+                  <td>${can("delete", "edit") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/finances/${x.id}')">🗑️</button>` : ""}</td>
+                </tr>`).join("") || `<tr><td colspan="7" class="empty">Chưa có giao dịch tài chính</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+
+          <!-- 4. KẾ HOẠCH TIẾN ĐỘ -->
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+              <h3 style="margin:0;color:#1B5E20;">4. Kế hoạch Tiến độ (${thtActs.length})</h3>
+              <button type="button" class="btn ghost sm" onclick="go('propoor_plan')">Mở trang Kế hoạch</button>
+            </div>
+            <table>
+              <thead><tr><th>Mã</th><th>Hoạt động</th><th>Thời gian</th><th class="num">Dự toán</th><th>Trạng thái</th><th></th></tr></thead>
+              <tbody>
+                ${thtActs.map(a => `<tr>
+                  <td><b>${esc(a.code)}</b></td>
+                  <td><b>${esc(a.title_vi)}</b></td>
+                  <td>${esc(a.start_date)} → ${esc(a.end_date)}</td>
+                  <td class="num">${moneyVal(a.budget_planned)}</td>
+                  <td><span class="badge">${esc(a.status)}</span></td>
+                  <td><button type="button" class="btn ghost sm" onclick="openPlanDetailModal(${a.id})">🔍 Chi tiết</button></td>
+                </tr>`).join("") || `<tr><td colspan="6" class="empty">Chưa có kế hoạch riêng</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+
+          <!-- 5. TÀI SẢN CỐ ĐỊNH -->
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+              <h3 style="margin:0;color:#1B5E20;">5. Tài sản Cố định (${assetItems.length})</h3>
+              ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openProdModal('THT', null, ${team.id}, 'fixed_asset')">+ Thêm tài sản cố định</button>` : ""}
+            </div>
+            <table>
+              <thead><tr><th>Ngày ghi</th><th>Tên tài sản / Máy móc / Nhà xưởng</th><th class="num">SL</th><th>ĐVT</th><th class="num">Nguyên giá</th><th>Tình trạng</th><th></th></tr></thead>
+              <tbody>
+                ${assetItems.map(x => `<tr>
+                  <td>${esc(x.log_date)}</td>
+                  <td><b>${esc(x.item_name)}</b><div class="muted" style="font-size:11.5px">${esc(x.notes)}</div></td>
+                  <td class="num">${x.quantity}</td><td>${esc(x.unit)}</td><td class="num">${moneyVal(x.value_vnd)}</td><td>${esc(x.status)}</td>
+                  <td>${can("delete", "edit") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/production/${x.id}')">🗑️</button>` : ""}</td>
+                </tr>`).join("") || `<tr><td colspan="7" class="empty">Chưa có tài sản cố định</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+
+          <!-- 6. TÀI LIỆU -->
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+              <h3 style="margin:0;color:#1B5E20;">6. Tài liệu (Tập huấn, Phương án SX, Quy chế, Hợp đồng, Thành lập...)</h3>
+              ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openDocUploadModal('THT', null, ${team.id})">+ Tải tài liệu lên</button>` : ""}
+            </div>
+            <table>
+              <thead><tr><th>Loại tài liệu</th><th>Tiêu đề</th><th>Người tải</th><th>Ngày</th><th>Tệp</th><th></th></tr></thead>
+              <tbody>
+                ${(docRes.documents || []).map(d => `<tr>
+                  <td><span class="badge">${esc(d.doc_category)}</span></td>
+                  <td><b>${esc(d.title)}</b></td>
+                  <td>${esc(d.uploaded_by)}</td>
+                  <td>${esc(d.created_at)}</td>
+                  <td><a class="btn ghost sm" href="${esc(d.file_url)}" target="_blank">📄 Mở / Tải</a></td>
+                  <td>${can("delete", "edit") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/documents/${d.id}')">🗑️</button>` : ""}</td>
+                </tr>`).join("") || `<tr><td colspan="6" class="empty">Chưa có tài liệu nào</td></tr>`}
+              </tbody>
+            </table>
           </div>
         </div>
-      </div>
-
-      <div class="card" style="margin-bottom:12px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
-          <h3 style="margin:0;">📒 Nhật ký Tài chính Tổ hợp tác (Tiền vào / ra)</h3>
-          ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openFinModal('THT', null, ${team.id})">+ Ghi thu/chi</button>` : ""}
-        </div>
-        <table>
-          <thead><tr><th>Ngày</th><th>Loại</th><th>Nguồn vốn</th><th>Hạng mục</th><th class="num">Số tiền</th><th>Ghi chú</th><th></th></tr></thead>
-          <tbody>
-            ${(finRes.items || []).map(x => `<tr>
-              <td>${esc(x.entry_date)}</td>
-              <td>${x.direction === "in" ? "🟢 Thu" : "🔴 Chi"}</td>
-              <td>${x.source_type === "project" ? "Dự án MCNV" : x.source_type === "family" ? "Gia đình" : "Quỹ THT"}</td>
-              <td>${esc(x.category)}</td>
-              <td class="num"><b>${moneyVal(x.amount_vnd)}</b></td>
-              <td>${esc(x.note)}</td>
-              <td>${can("delete", "edit") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/finances/${x.id}')">🗑️</button>` : ""}</td>
-            </tr>`).join("") || `<tr><td colspan="7" class="empty">Chưa có giao dịch tài chính nào</td></tr>`}
-          </tbody>
-        </table>
-      </div>
-
-      <div class="card" style="margin-bottom:12px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
-          <h3 style="margin:0;">🏭 Nhật ký Sản xuất, Tài sản cố định & Sổ Vật tư Vườn ươm</h3>
-          ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openProdModal('THT', null, ${team.id})">+ Ghi nhật ký / Vật tư / TSCĐ</button>` : ""}
-        </div>
-        <table>
-          <thead><tr><th>Ngày</th><th>Phân loại</th><th>Nội dung / Vật tư / Tài sản</th><th class="num">SL</th><th>ĐVT</th><th class="num">Giá trị</th><th>Tình trạng</th><th></th></tr></thead>
-          <tbody>
-            ${(prodRes.items || []).map(x => `<tr>
-              <td>${esc(x.log_date)}</td>
-              <td><span class="badge">${x.log_kind === "fixed_asset" ? "Tài sản CĐ" : x.log_kind === "nursery_supply" ? "Vật tư vườn ươm" : "Nhật ký SX"}</span></td>
-              <td><b>${esc(x.item_name)}</b><div class="muted" style="font-size:11.5px">${esc(x.notes)}</div></td>
-              <td class="num">${x.quantity}</td>
-              <td>${esc(x.unit)}</td>
-              <td class="num">${moneyVal(x.value_vnd)}</td>
-              <td>${esc(x.status)}</td>
-              <td>${can("delete", "edit") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/production/${x.id}')">🗑️</button>` : ""}</td>
-            </tr>`).join("") || `<tr><td colspan="8" class="empty">Chưa có ghi nhận sản xuất / vật tư / tài sản cố định</td></tr>`}
-          </tbody>
-        </table>
-      </div>
-
-      <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
-          <h3 style="margin:0;">📁 Tài liệu THT (Tập huấn, Phương án SX, Đề án/Quy chế, Hợp đồng, Thành lập, Scan PTSX)</h3>
-          ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openDocUploadModal('THT', null, ${team.id})">+ Tải tài liệu lên</button>` : ""}
-        </div>
-        <table>
-          <thead><tr><th>Loại tài liệu</th><th>Tiêu đề</th><th>Người tải</th><th>Ngày</th><th>Tệp</th><th></th></tr></thead>
-          <tbody>
-            ${(docRes.documents || []).map(d => `<tr>
-              <td><span class="badge">${esc(d.doc_category)}</span></td>
-              <td><b>${esc(d.title)}</b></td>
-              <td>${esc(d.uploaded_by)}</td>
-              <td>${esc(d.created_at)}</td>
-              <td><a class="btn ghost sm" href="${esc(d.file_url)}" target="_blank">📄 Mở / Tải</a></td>
-              <td>${can("delete", "edit") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/documents/${d.id}')">🗑️</button>` : ""}</td>
-            </tr>`).join("") || `<tr><td colspan="6" class="empty">Chưa có tài liệu nào được tải lên</td></tr>`}
-          </tbody>
-        </table>
       </div>
     `;
 
@@ -762,7 +828,7 @@
     closeDynModal(); toast(t("saved_ok")); renderPropoorOps();
   };
 
-  window.openAttendanceModal = function () {
+  window.openAttendanceModal = function (preTeamId) {
     const html = `
       <div class="modal-backdrop on" id="modal-pp-dynamic">
         <div class="modal-box" style="max-width:480px;">
@@ -771,7 +837,7 @@
             <div class="form-grid">
               <div><label class="fl">Ngày công *</label><input type="date" id="oa-dt" value="${today()}" required></div>
               <div><label class="fl">Buổi (0,5 ngày)</label><select id="oa-ses"><option value="Sáng">Sáng (0,5 ngày)</option><option value="Chiều">Chiều (0,5 ngày)</option></select></div>
-              <div class="full"><label class="fl">Tổ hợp tác</label><select id="oa-team"><option value="">-- Hộ cá thể --</option>${OPS.teams.map(t => `<option value="${t.id}">${esc(t.name_vi)}</option>`).join("")}</select></div>
+              <div class="full"><label class="fl">Tổ hợp tác</label><select id="oa-team"><option value="">-- Hộ cá thể --</option>${OPS.teams.map(t => `<option value="${t.id}" ${preTeamId === t.id ? "selected" : ""}>${esc(t.name_vi)}</option>`).join("")}</select></div>
               <div class="full"><label class="fl">Họ tên nhân sự *</label><input id="oa-mem" required></div>
               <div><label class="fl">Công việc</label><input id="oa-task"></div>
               <div><label class="fl">Tiền công (VNĐ)</label><input id="op-att-wage" data-money="1" value="0"></div>
@@ -794,7 +860,7 @@
     closeDynModal(); toast(t("saved_ok")); renderPropoorOps();
   };
 
-  window.openProdModal = function (scope, hhId, teamId) {
+  window.openProdModal = function (scope, hhId, teamId, defKind) {
     const kinds = scope === "MN"
       ? [["supply", "Hạng mục vật tư Mầm non"], ["mn_raw", "Nguyên liệu nấu sữa"], ["mn_tech", "Hỗ trợ kỹ thuật"]]
       : scope === "HO"
@@ -807,7 +873,7 @@
           <form onsubmit="submitProd(event, '${scope}', ${hhId || "null"}, ${teamId || "null"})">
             <div class="form-grid">
               <div><label class="fl">Ngày *</label><input type="date" id="op-pdt" value="${today()}" required></div>
-              <div><label class="fl">Phân loại</label><select id="op-pkind">${kinds.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></div>
+              <div><label class="fl">Phân loại</label><select id="op-pkind">${kinds.map(([k, l]) => `<option value="${k}" ${defKind === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
               <div class="full"><label class="fl">Tên hạng mục / Vật tư / Tài sản *</label><input id="op-pitem" required></div>
               <div><label class="fl">Số lượng</label><input type="number" step="0.1" id="op-pqty" value="1"></div>
               <div><label class="fl">Đơn vị tính</label><input id="op-punit" placeholder="Cây, kg, cái..."></div>
