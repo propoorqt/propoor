@@ -205,8 +205,8 @@ def seed_propoor_normalized(db: Session):
             hh.cha_id = f"{pref}-{seq_by_prefix[pref]:02d}"
     db.flush()
 
-    # 4. Ensure extra block entities (THT, MN, and NT Hồ Văn Nghinh) exist
-    for smart_id, tg_code, vshort, mtype, head, woman, is_w, eth, pov, mem, phone, act_vi, act_en, scale, amt, cp_desc, addr in EXTRA_BLOCK_ENTITIES:
+    # 4. Legacy EXTRA_BLOCK_ENTITIES disabled (active dataset uses 45 HO households from Dot 1 & Dot 2).
+    for _disabled in ():
         exists = db.query(Household).filter(
             (Household.smart_id == smart_id) | (Household.cha_id == smart_id) | (Household.head_name == head)
         ).first()

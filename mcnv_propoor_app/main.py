@@ -61,7 +61,6 @@ ensure_schema()
 with SessionLocal() as _db:
     seed_database(_db)
     fix_legacy_model_groups(_db)
-    import_field_households(_db)
     ensure_review_permission(_db)
     seed_propoor_normalized(_db)
 safety.start_daily_backups(engine, media_store.UPLOAD_DIR)
