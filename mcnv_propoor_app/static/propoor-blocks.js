@@ -13,6 +13,7 @@ const PP = {
   budget: { summary: {}, items: [] },
   leaders: [],
 };
+window.PP = PP;
 
 const VND_PER_USD = 25000;  // Standard conversion rate: 1 USD = 25,000 VND
 
