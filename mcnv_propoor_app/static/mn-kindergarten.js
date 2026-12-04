@@ -51,21 +51,18 @@ async function renderMnMilk() {
     schools.map(s => `<option value="${s.id}" ${String(MN.filterSchool) === String(s.id) ? "selected" : ""}>${esc(s.name)}</option>`).join("");
 
   host.innerHTML = `
-    <div class="page-head">
-      <h2>${vi ? "Quản lý Sữa hạt & An toàn Trường Mầm non" : "Kindergarten Nut Milk & Safety Management"}</h2>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <a class="btn ghost" href="/api/mn/export-excel" onclick="downloadMnExcel(event)">📥 ${vi ? "Xuất Excel" : "Export Excel"}</a>
+    <div class="page-head" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+      <h2 style="margin:0;">${vi ? "Quản lý Sữa hạt & An toàn Trường Mầm non" : "Kindergarten Nut Milk & Safety Management"}</h2>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+        <label style="display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:13px;margin:0;">${vi ? "Trường:" : "School:"}
+          <select id="mn-f-school" onchange="MN.filterSchool=this.value;renderMnMilk()" style="width:auto;min-width:190px;">${schoolOpts}</select>
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:13px;margin:0;">${vi ? "Tháng:" : "Month:"}
+          <input type="month" id="mn-f-month" value="${esc(MN.filterMonth)}" onchange="MN.filterMonth=this.value;renderMnMilk()" style="width:auto;">
+        </label>
+        ${MN.filterMonth || MN.filterSchool ? `<button type="button" class="btn ghost sm" onclick="MN.filterSchool='';MN.filterMonth='';renderMnMilk()">↺ ${vi ? "Xem tất cả" : "Reset"}</button>` : ""}
+        <a class="btn ghost sm" href="/api/mn/export-excel" onclick="downloadMnExcel(event)">📥 ${vi ? "Xuất Excel" : "Export Excel"}</a>
       </div>
-    </div>
-
-    <div class="card" style="margin-bottom:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-      <label style="font-weight:600">${vi ? "Trường:" : "School:"}
-        <select id="mn-f-school" onchange="MN.filterSchool=this.value;renderMnMilk()">${schoolOpts}</select>
-      </label>
-      <label style="font-weight:600">${vi ? "Tháng:" : "Month:"}
-        <input type="month" id="mn-f-month" value="${esc(MN.filterMonth)}" onchange="MN.filterMonth=this.value;renderMnMilk()">
-      </label>
-      ${MN.filterMonth || MN.filterSchool ? `<button type="button" class="btn ghost sm" onclick="MN.filterSchool='';MN.filterMonth='';renderMnMilk()">↺ ${vi ? "Xem tất cả" : "Reset"}</button>` : ""}
     </div>
 
     <div class="kpi-grid" style="margin-bottom:14px">
