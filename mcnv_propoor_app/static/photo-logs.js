@@ -20,9 +20,14 @@
   function isLoggedInWriter() {
     const u = currentUserInfo();
     const rc = String(u.role_code || u.role || "").toLowerCase();
-    if (!u || !rc || rc === "guest" || rc === "viewer") return false;
-    if (typeof can === "function") return can("create", "edit") || rc === "admin";
-    return true;
+    if (!u || !rc || rc === "guest") return false;
+    if (rc === "admin") return true;
+    const cp = u.custom_permissions;
+    if (cp && cp.actions && Array.isArray(cp.actions.propoor_photos)) {
+      return cp.actions.propoor_photos.includes("create") || cp.actions.propoor_photos.includes("edit");
+    }
+    if (typeof can === "function" && can("create", "edit")) return true;
+    return rc !== "viewer";
   }
 
   function villagesList() {

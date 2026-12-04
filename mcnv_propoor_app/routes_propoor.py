@@ -1211,7 +1211,19 @@ async def create_photo_log(
     user=Depends(get_current_user),
 ):
     role_code = getattr(getattr(user, "role", None), "code", "") or ""
-    if role_code in ("guest", "viewer") or ("create" not in perms_of(user) and "edit" not in perms_of(user) and role_code != "admin"):
+    if role_code == "guest":
+        raise HTTPException(403, "Tài khoản khách chỉ có quyền xem")
+    cp = None
+    try:
+        from auth import user_custom_perms
+        cp = user_custom_perms(user)
+    except Exception:
+        cp = None
+    photo_acts = (cp or {}).get("actions", {}).get("propoor_photos") if cp else None
+    if isinstance(photo_acts, list):
+        if "create" not in photo_acts and "edit" not in photo_acts and role_code != "admin":
+            raise HTTPException(403, "Bạn chưa được phân quyền thêm/chụp ảnh")
+    elif role_code == "viewer" and "create" not in perms_of(user) and "edit" not in perms_of(user):
         raise HTTPException(403, "Tài khoản này chỉ có quyền xem, không có quyền thêm/chụp ảnh")
     blks = allowed_blocks_of(user)
     if blks and target_group_code not in blks:

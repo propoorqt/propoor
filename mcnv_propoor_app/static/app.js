@@ -13,11 +13,10 @@ const can = (...p) => {
   const curView = (typeof S !== "undefined" && S.view) ? S.view : "";
   const curBlk = (typeof PP !== "undefined" && PP.activeBlock && PP.activeBlock !== "ALL") ? PP.activeBlock : "";
   return p.some(x => {
-    if (!PERMS.has(x)) return false;
-    if (globalOnly.has(x)) return true;
-    if (curView && Array.isArray(actionsMap[curView]) && !actionsMap[curView].includes(x)) return false;
+    if (globalOnly.has(x)) return PERMS.has(x);
     if (curBlk && Array.isArray(actionsMap[curBlk]) && !actionsMap[curBlk].includes(x)) return false;
-    return true;
+    if (curView && Array.isArray(actionsMap[curView])) return actionsMap[curView].includes(x);
+    return PERMS.has(x);
   });
 };
 const canView = (viewId) => {
@@ -700,6 +699,7 @@ function initMap() {
     if (!el) return;
     el.querySelectorAll("[data-act]").forEach(b => { b.onclick = () => popupAct(b.dataset.act, +b.dataset.id); });
   });
+  startLocationWatch();
 }
 
 function switchBasemap(key) {
@@ -1098,14 +1098,34 @@ async function submitFeature(e) {
 }
 
 // ---- locate / export
+function drawUserLocation(pos, fly = false) {
+  if (!M.map || !M.locGroup || !pos || !pos.coords) return;
+  const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
+  M.lastUserPos = ll;
+  M.locGroup.clearLayers();
+  L.circle(ll, { radius: pos.coords.accuracy || 25, color: "#0284C7", weight: 1.5, fillColor: "#38BDF8", fillOpacity: 0.14, interactive: false }).addTo(M.locGroup);
+  const pulse = L.divIcon({ className: "pp-gps-dot", iconSize: [18, 18], iconAnchor: [9, 9] });
+  L.marker(ll, { icon: pulse, zIndexOffset: 900 }).bindTooltip(`📍 Vị trí của bạn (±${Math.round(pos.coords.accuracy || 0)}m)`).addTo(M.locGroup);
+  if (fly) M.map.flyTo(ll, Math.max(M.map.getZoom(), 16));
+}
+
+function startLocationWatch() {
+  if (!navigator.geolocation || M.watchId != null) return;
+  M.watchId = navigator.geolocation.watchPosition(
+    pos => drawUserLocation(pos, false),
+    () => {},
+    { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 }
+  );
+}
+
 function locateMe() {
-  navigator.geolocation.getCurrentPosition(pos => {
-    const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
-    M.locGroup.clearLayers();
-    L.circle(ll, { radius: pos.coords.accuracy, color: "#0369A1", weight: 1, fillOpacity: .1, interactive: false }).addTo(M.locGroup);
-    L.circleMarker(ll, { radius: 7, color: "#fff", weight: 2, fillColor: "#0369A1", fillOpacity: 1, interactive: false }).addTo(M.locGroup);
-    M.map.flyTo(ll, Math.max(M.map.getZoom(), 16));
-  }, () => toast(t("gps_unavailable"), true), { enableHighAccuracy: true, timeout: 15000 });
+  if (!navigator.geolocation) { toast(t("gps_unavailable"), true); return; }
+  if (M.lastUserPos && M.map) M.map.flyTo(M.lastUserPos, Math.max(M.map.getZoom(), 16));
+  navigator.geolocation.getCurrentPosition(
+    pos => drawUserLocation(pos, true),
+    () => { if (!M.lastUserPos) toast(t("gps_unavailable"), true); },
+    { enableHighAccuracy: true, timeout: 15000 }
+  );
 }
 
 function download(name, blob) {
@@ -1821,29 +1841,35 @@ async function renderUsers() {
     const customBadge = u.custom_permissions ? `<span class="badge b-ok" style="margin-left:4px">${vi ? "Chi tiết" : "Custom"} (${(u.custom_permissions.views || []).length})</span>` : "";
     const isSelf = u.id === me.id;
     const statusBadge = u.is_active
-      ? `<span class="badge b-ok">${vi ? "Hoạt động" : "Active"}</span>`
-      : `<span class="badge b-bad">${vi ? "Ngừng hoạt động" : "Inactive"}</span>`;
+      ? `<span title="${vi ? "Hoạt động" : "Active"}" style="font-size:15px;">🟢</span>`
+      : `<span title="${vi ? "Ngừng hoạt động" : "Inactive"}" style="font-size:15px;">🔴</span>`;
     return `<tr>
       <td><b>${esc(u.username)}</b></td>
       <td>${esc(u.full_name)}</td>
       <td>${esc(nm(u, "role_name"))}${customBadge}</td>
       <td>${esc(u.assigned_commune === "ALL" ? t("usr_scope_all") : u.assigned_commune)} <span class="muted">(${esc(blkText)})</span></td>
-      <td>${statusBadge}</td>
+      <td class="ctr">${statusBadge}</td>
       <td style="white-space:nowrap">
-        <button class="btn ghost sm" onclick="openUserForm(${u.id})">🔐 ${vi ? "Phân quyền" : "Permissions"}</button>
-        ${!isSelf ? `<button class="btn ghost sm" onclick="toggleUserActive(${u.id}, ${!u.is_active})">${u.is_active ? (vi ? "⏸️ Ngừng hoạt động" : "⏸️ Deactivate") : (vi ? "▶️ Kích hoạt" : "▶️ Activate")}</button>` : ""}
-        ${!isSelf ? `<button class="btn danger sm" onclick="deleteUser(${u.id}, '${esc(u.username)}')">🗑️ ${vi ? "Xóa" : "Delete"}</button>` : ""}
+        <button class="btn ghost sm" title="${vi ? "Phân quyền" : "Permissions"}" onclick="openUserForm(${u.id})">🔐</button>
+        ${!isSelf ? `<button class="btn ghost sm" title="${u.is_active ? (vi ? "Ngừng hoạt động" : "Deactivate") : (vi ? "Kích hoạt" : "Activate")}" onclick="toggleUserActive(${u.id}, ${!u.is_active})">${u.is_active ? "⏸️" : "▶️"}</button>` : ""}
+        ${!isSelf ? `<button class="btn danger sm" title="${vi ? "Xóa" : "Delete"}" onclick="deleteUser(${u.id}, '${esc(u.username)}')">🗑️</button>` : ""}
       </td>
     </tr>`;
   }).join("");
   const uTbl = $("users-body")?.closest("table");
   if (uTbl) {
     uTbl.classList.add("users-tbl");
-    const lastTh = uTbl.tHead?.rows[0]?.cells[5];
-    const w = lastTh ? lastTh.offsetWidth : 260;
-    uTbl.querySelectorAll("tr").forEach(tr => {
-      if (tr.cells[4]) tr.cells[4].style.right = w + "px";
-    });
+    if (window.innerWidth > 768) {
+      const lastTh = uTbl.tHead?.rows[0]?.cells[5];
+      const w = lastTh ? lastTh.offsetWidth : 150;
+      uTbl.querySelectorAll("tr").forEach(tr => {
+        if (tr.cells[4]) tr.cells[4].style.right = w + "px";
+      });
+    } else {
+      uTbl.querySelectorAll("tr").forEach(tr => {
+        if (tr.cells[4]) tr.cells[4].style.right = "";
+      });
+    }
   }
   $("roles-body").innerHTML = roles.map(r => `<tr><td><b>${esc(nm(r, "name"))}</b><br><span class="muted">${esc(r.code)}</span></td>
     <td>${r.permissions.map(p => `<span class="perm-chip">${esc(p)}</span>`).join("")}</td><td>${esc(nm(r, "description"))}</td></tr>`).join("");
