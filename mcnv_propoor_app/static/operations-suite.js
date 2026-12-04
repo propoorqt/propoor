@@ -57,13 +57,16 @@
     if (typeof toast === "function") toast(next ? "Đã bật dòng thông tin Thời tiết & Giá" : "Đã tắt dòng thông tin đáy màn hình");
   };
 
+  let _tickerTimer = null;
+  let _tickerIdx = 0;
+
   window.renderMarketWidget = async function (force = false) {
     const bar = document.getElementById("pp-bottom-ticker");
     const track = document.getElementById("pp-ticker-track");
     if (!bar || !track) return;
+    if (_tickerTimer) { clearInterval(_tickerTimer); _tickerTimer = null; }
     if (!window.isTickerEnabled()) {
       bar.classList.remove("on");
-      document.body.classList.remove("has-ticker");
       return;
     }
     try {
@@ -79,10 +82,25 @@
     const v = m.vcb || {};
     const e = m.electricity || {};
     const f = m.fuel || {};
-    const line = `🌤️ Thời tiết Hướng Hóa: ${w.temp_c != null ? w.temp_c + "°C" : "—"} (${esc(w.desc || "")}${w.wind_kmh != null ? " • Gió " + w.wind_kmh + " km/h" : ""})   |   💱 Tỷ giá VCB: USD Mua ${esc(v.usd_buy)} / Bán ${esc(v.usd_sell)} đ • EUR ${esc(v.eur_sell)} đ   |   ⚡ Giá điện EVN: B1 ${esc(e.tier1)} • B3 ${esc(e.tier3)} • B6 ${esc(e.tier6)}   |   ⛽ Petrolimex V2: RON95 ${esc(f.ron95)} • E5 ${esc(f.e5)} • DO ${esc(f.do)}`;
-    track.innerHTML = `<span class="pp-ticker-item">${line}</span><span class="pp-ticker-item">${line}</span>`;
+    const items = [
+      `🌤️ Thời tiết Hướng Hóa: ${w.temp_c != null ? w.temp_c + "°C" : "—"} (${esc(w.desc || "")}${w.wind_kmh != null ? " • Gió " + w.wind_kmh + " km/h" : ""})`,
+      `💱 Tỷ giá VCB: USD Mua ${esc(v.usd_buy)} / Bán ${esc(v.usd_sell)} đ • EUR ${esc(v.eur_sell)} đ`,
+      `⚡ Giá điện EVN: B1 ${esc(e.tier1)} • B3 ${esc(e.tier3)} • B6 ${esc(e.tier6)}`,
+      `⛽ Petrolimex V2: RON95 ${esc(f.ron95)} • E5 ${esc(f.e5)} • DO ${esc(f.do)}`,
+    ];
+    const showOne = () => {
+      track.innerHTML = items[_tickerIdx % items.length];
+    };
+    showOne();
+    track.onclick = () => {
+      _tickerIdx = (_tickerIdx + 1) % items.length;
+      showOne();
+    };
+    _tickerTimer = setInterval(() => {
+      _tickerIdx = (_tickerIdx + 1) % items.length;
+      showOne();
+    }, 4000);
     bar.classList.add("on");
-    document.body.classList.add("has-ticker");
   };
 
   // ---------------------------------------------------------------------------
