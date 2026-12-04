@@ -343,25 +343,30 @@ async function renderPropoorIndicators() {
   const tot = rep.totals || {};
 
   const blkFilter = PP.activeBlock && PP.activeBlock !== "ALL" ? PP.activeBlock : "";
+  const blkObj = blkFilter ? (PP.blocks || []).find(b => b.code === blkFilter) : null;
+  const dispEntities = blkFilter ? (blkObj ? blkObj.entities : (S.hh || []).filter(h => (h.target_group_code || "HO") === blkFilter).length) : tot.entities;
+  const dispMcnv = blkFilter && blkObj ? blkObj.budget_mcnv_vnd : tot.budget_mcnv_vnd;
+  const dispCounterpart = blkFilter && blkObj ? blkObj.budget_counterpart_vnd : tot.budget_counterpart_vnd;
+  const dispActs = blkFilter && blkObj ? blkObj.activities : (tot.activities || 0);
   const visPeriodic = blkFilter
-    ? PP.periodic.filter(p => !p.cha_id || p.cha_id.includes(`-${blkFilter}-`))
+    ? PP.periodic.filter(p => (p.cha_id || "").includes(`-${blkFilter}-`))
     : PP.periodic;
   const cur = ppCurUnit();
 
   host.innerHTML = `
     <div class="page-head">
-      <h2>${blkFilter ? `[${esc(blkFilter)}] ` : ""}${vi ? "Báo cáo Hợp nhất & Hệ thống Chỉ số Chuẩn hóa" : "Consolidated Report & M&E Indicators"}</h2>
+      <h2>${blkFilter ? `[${esc(ppGroupLabel(blkFilter))}] ` : ""}${vi ? "Báo cáo Hợp nhất & Hệ thống Chỉ số Chuẩn hóa" : "Consolidated Report & M&E Indicators"}</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <a class="btn" href="/api/propoor/export-consolidated" onclick="downloadConsolidatedExcel(event)">${vi ? "Xuất Excel Hợp nhất (04 Chuyên đề)" : "Export Consolidated Excel (4 Groups)"}</a>
       </div>
     </div>
 
     <div class="kpi-grid" style="margin-bottom:14px;">
-      <div class="kpi clickable" onclick="openProjectWide('${can("view") ? "households" : "propoor_indicators"}')"><div class="lbl">${vi ? "Tổng đối tượng hưởng lợi" : "Total Entities"}</div><div class="val">${ppFmt(tot.entities)}</div></div>
+      <div class="kpi clickable" onclick="go('${can("view") ? "households" : "propoor_indicators"}')"><div class="lbl">${vi ? "Tổng đối tượng hưởng lợi" : "Total Entities"}</div><div class="val">${ppFmt(dispEntities)}</div></div>
       <div class="kpi clickable" onclick="go('propoor_leaders')"><div class="lbl">${vi ? "Thôn chuẩn sau sáp nhập" : "Merged Villages"}</div><div class="val">${ppFmt(tot.villages)}</div></div>
-      <div class="kpi clickable" onclick="go('propoor_budget')"><div class="lbl">${vi ? `Ngân sách MCNV (${cur})` : `MCNV Budget (${cur})`}</div><div class="val">${ppMoney(tot.budget_mcnv_vnd)}</div></div>
-      <div class="kpi clickable" onclick="go('propoor_budget')"><div class="lbl">${vi ? `Vốn đối ứng (${cur})` : `Counterpart (${cur})`}</div><div class="val">${ppMoney(tot.budget_counterpart_vnd)}</div></div>
-      <div class="kpi clickable" onclick="go('propoor_plan')"><div class="lbl">${vi ? "Hoạt động / Chỉ số" : "Activities / Indicators"}</div><div class="val">${tot.activities || 0} / ${tot.indicators || 0}</div></div>
+      <div class="kpi clickable" onclick="go('propoor_budget')"><div class="lbl">${vi ? `Ngân sách MCNV (${cur})` : `MCNV Budget (${cur})`}</div><div class="val">${ppMoney(dispMcnv)}</div></div>
+      <div class="kpi clickable" onclick="go('propoor_budget')"><div class="lbl">${vi ? `Vốn đối ứng (${cur})` : `Counterpart (${cur})`}</div><div class="val">${ppMoney(dispCounterpart)}</div></div>
+      <div class="kpi clickable" onclick="go('propoor_plan')"><div class="lbl">${vi ? "Hoạt động / Chỉ số" : "Activities / Indicators"}</div><div class="val">${dispActs} / ${tot.indicators || 0}</div></div>
     </div>
 
     <div class="card" style="margin-bottom:14px;">
@@ -669,10 +674,10 @@ async function renderPropoorPlan() {
   const vi = ppIsVi();
   const blkFilter = PP.activeBlock && PP.activeBlock !== "ALL" ? PP.activeBlock : "";
   const visActs = blkFilter
-    ? PP.activities.filter(a => a.target_group_code === blkFilter || a.target_group_code === "ALL")
+    ? PP.activities.filter(a => a.target_group_code === blkFilter)
     : PP.activities;
   const visEvals = blkFilter
-    ? PP.activityEvals.filter(ev => ev.target_group_code === blkFilter || ev.target_group_code === "ALL")
+    ? PP.activityEvals.filter(ev => ev.target_group_code === blkFilter)
     : PP.activityEvals;
   const cur = ppCurUnit();
   const canEval = can("create", "edit");
@@ -1070,7 +1075,7 @@ async function renderPropoorBudget() {
   const vi = ppIsVi();
   const blkFilter = PP.activeBlock && PP.activeBlock !== "ALL" ? PP.activeBlock : "";
   const items = blkFilter
-    ? (PP.budget.items || []).filter(b => b.target_group_code === blkFilter || b.target_group_code === "ALL")
+    ? (PP.budget.items || []).filter(b => b.target_group_code === blkFilter)
     : (PP.budget.items || []);
   const totPlan = items.reduce((acc, b) => acc + (b.planned_vnd || 0), 0);
   const totDisb = items.reduce((acc, b) => acc + (b.disbursed_vnd || 0), 0);

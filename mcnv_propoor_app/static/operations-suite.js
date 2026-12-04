@@ -37,8 +37,36 @@
     "Danh sách thành viên tổ hợp tác",
   ];
 
+  function isEn() {
+    return typeof getLang === "function" && getLang() === "en";
+  }
+
+  function thtName(tm) {
+    if (!tm) return "";
+    if (!isEn()) return tm.name_vi || "";
+    const k = (tm.code || "") + " " + (tm.name_vi || "");
+    if (/keo|THT-01/i.test(k)) return "Acacia Seedling Nursery Cooperative";
+    if (/lạc|THT-02/i.test(k)) return "Peanut Oil Production Cooperative";
+    if (/măng|THT-03/i.test(k)) return "Bamboo Shoot Production Cooperative";
+    if (/phân|cà phê|THT-04/i.test(k)) return "Coffee Byproduct Organic Compost Cooperative";
+    if (/du lịch|THT-05/i.test(k)) return "Community Ecotourism Cooperative";
+    return tm.name_vi || "";
+  }
+
+  function thtType(tm) {
+    if (!tm) return "";
+    if (!isEn()) return tm.team_type || "";
+    const k = (tm.code || "") + " " + (tm.team_type || "") + " " + (tm.name_vi || "");
+    if (/keo|THT-01/i.test(k)) return "Acacia Seedling";
+    if (/lạc|THT-02/i.test(k)) return "Peanut Oil Production";
+    if (/măng|THT-03/i.test(k)) return "Bamboo Shoot Production";
+    if (/phân|cà phê|THT-04/i.test(k)) return "Organic Compost Production";
+    if (/du lịch|THT-05/i.test(k)) return "Community Ecotourism";
+    return tm.team_type || "";
+  }
+
   function moneyVal(n) {
-    return Number(n || 0).toLocaleString("vi-VN") + " đ";
+    return Number(n || 0).toLocaleString(isEn() ? "en-US" : "vi-VN") + (isEn() ? " VND" : " đ");
   }
 
   // ---------------------------------------------------------------------------
@@ -82,7 +110,13 @@
     const v = m.vcb || {};
     const e = m.electricity || {};
     const f = m.fuel || {};
-    const items = [
+    const en = isEn();
+    const items = en ? [
+      `🌤️ Huong Hoa Weather: ${w.temp_c != null ? w.temp_c + "°C" : "—"} (${w.wind_kmh != null ? "Wind " + w.wind_kmh + " km/h" : "Clear"})`,
+      `💱 VCB Rate: USD Buy ${esc(v.usd_buy)} / Sell ${esc(v.usd_sell)} VND • EUR ${esc(v.eur_sell)} VND`,
+      `⚡ EVN Tariff: T1 ${esc(e.tier1)} • T3 ${esc(e.tier3)} • T6 ${esc(e.tier6)}`,
+      `⛽ Petrolimex V2: RON95 ${esc(f.ron95)} • E5 ${esc(f.e5)} • DO ${esc(f.do)}`,
+    ] : [
       `🌤️ Thời tiết Hướng Hóa: ${w.temp_c != null ? w.temp_c + "°C" : "—"} (${esc(w.desc || "")}${w.wind_kmh != null ? " • Gió " + w.wind_kmh + " km/h" : ""})`,
       `💱 Tỷ giá VCB: USD Mua ${esc(v.usd_buy)} / Bán ${esc(v.usd_sell)} đ • EUR ${esc(v.eur_sell)} đ`,
       `⚡ Giá điện EVN: B1 ${esc(e.tier1)} • B3 ${esc(e.tier3)} • B6 ${esc(e.tier6)}`,
@@ -188,6 +222,7 @@
     OPS.teams = tRes.teams || [];
     const finItems = finRes.items || [];
     const attItems = attRes.items || [];
+    const en = isEn();
     const hhsAll = (typeof S !== "undefined" && Array.isArray(S.hh)) ? S.hh : [];
     const thtHhs = hhsAll.filter(h => h.target_group_code === "THT");
     const cards = OPS.teams.map((tm, idx) => {
@@ -207,10 +242,10 @@
             <img src="${esc(cover)}" alt="${esc(tm.code)}" loading="lazy">
           </div>
           <div class="pp-portal-body">
-            <div class="pp-portal-title">${esc(tm.name_vi)}</div>
+            <div class="pp-portal-title">${esc(thtName(tm))}</div>
             <div class="pp-portal-stats">
-              <div><b>${hhCnt}</b><span>Hộ tham gia</span></div>
-              <div><b>${totFin > 0 ? Math.round(totFin / 1e6) + "M" : totDays + "c"}</b><span>${totFin > 0 ? "Tài chính (VNĐ)" : "Ngày công"}</span></div>
+              <div><b>${hhCnt}</b><span>${en ? "Members" : "Hộ tham gia"}</span></div>
+              <div><b>${totFin > 0 ? Math.round(totFin / 1e6) + "M" : totDays + (en ? "d" : "c")}</b><span>${totFin > 0 ? (en ? "Finance (VND)" : "Tài chính (VNĐ)") : (en ? "Workdays" : "Ngày công")}</span></div>
             </div>
           </div>
         </div>`;
@@ -234,7 +269,15 @@
       return;
     }
 
-    const tabs = [
+    const en = isEn();
+    const tabs = en ? [
+      ["tht", "🏢 Cooperatives (5 Teams)"],
+      ["ho", "👨‍👩‍👧 Individual HH & Members"],
+      ["att", "⏱️ Attendance"],
+      ["chk", "🏡 Village Leader Check"],
+      ["mn_ops", "🍼 Kindergarten (Supplies/Tech)"],
+      ["plan3y", "📅 3-Year Plan & Disbursement"],
+    ] : [
       ["tht", "🏢 Tổ hợp tác (5 Tổ)"],
       ["ho", "👨‍👩‍👧 Hộ cá thể & Thành viên"],
       ["att", "⏱️ Chấm công 1/2 ngày"],
@@ -245,8 +288,8 @@
 
     const navHtml = `
       <div class="page-head" style="flex-wrap:wrap;gap:8px;">
-        <h2>📒 Sổ tay Vận hành, Tài chính, Chấm công & Tài liệu</h2>
-        <button type="button" class="btn ghost sm" onclick="openMoneyCalculator(null)">🧮 Máy tính cầm tay</button>
+        <h2>📒 ${en ? "Cooperative Operations, Finance & Documents" : "Sổ tay Vận hành, Tài chính, Chấm công & Tài liệu"}</h2>
+        <button type="button" class="btn ghost sm" onclick="openMoneyCalculator(null)">🧮 ${en ? "Calculator" : "Máy tính cầm tay"}</button>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
         ${tabs.map(([id, lbl]) => `<button type="button" class="pp-tab-btn${OPS.tab === id ? " active" : ""}" onclick="setOpsTab('${id}')">${lbl}</button>`).join("")}
@@ -294,9 +337,17 @@
     const tIdx = OPS.teams.findIndex(x => x.id === team.id);
     const coverUrl = thtCoverFor(team, tIdx);
 
+    const en = isEn();
     const bySrc = fs.by_source || {};
     const hasChartData = ((bySrc.project || 0) + (bySrc.family || 0) + (bySrc.tht || 0)) > 0;
-    const secMenus = [
+    const secMenus = en ? [
+      { id: "staff", icon: "👥", title: "1. Staff & Members", sub: `${memberHhs.length} households • ${(attRes.items || []).length} shifts` },
+      { id: "prod", icon: "🌱", title: "2. Production Logbook", sub: `${prodItems.length} production & supply records` },
+      { id: "fin", icon: "💰", title: "3. Financial Logbook", sub: `In: ${moneyVal(fs.total_in)} | Out: ${moneyVal(fs.total_out)}` },
+      { id: "plan", icon: "📅", title: "4. Workplan & Progress", sub: `${thtActs.length} planned activities` },
+      { id: "asset", icon: "🚜", title: "5. Fixed Assets", sub: `${assetItems.length} equipment & facilities` },
+      { id: "doc", icon: "📁", title: "6. Documents", sub: `${(docRes.documents || []).length} training, plans, charters, contracts` },
+    ] : [
       { id: "staff", icon: "👥", title: "1. Danh sách Nhân sự", sub: `${memberHhs.length} hộ tham gia • ${(attRes.items || []).length} ca` },
       { id: "prod", icon: "🌱", title: "2. Nhật ký Sản xuất", sub: `${prodItems.length} bản ghi nhật ký SX & sổ vật tư` },
       { id: "fin", icon: "💰", title: "3. Nhật ký Tài chính", sub: `Thu: ${moneyVal(fs.total_in)} | Chi: ${moneyVal(fs.total_out)}` },
@@ -307,7 +358,7 @@
 
     const secHeaderNav = OPS.thtSection ? `
       <div class="card" style="padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="btn ghost sm" onclick="setThtSection(null)">← 6 mục Tổ hợp tác</button>
+        <button type="button" class="btn ghost sm" onclick="setThtSection(null)">← ${en ? "6 Cooperative Sections" : "6 mục Tổ hợp tác"}</button>
         <div style="display:flex;gap:5px;flex-wrap:wrap;">
           ${secMenus.map(m => `<button type="button" class="pp-tab-btn${OPS.thtSection === m.id ? " active" : ""}" style="padding:5px 10px;font-size:12px;" onclick="setThtSection('${m.id}')">${m.icon} ${esc(m.title)}</button>`).join("")}
         </div>
@@ -463,10 +514,10 @@
     body.innerHTML = `
       <div class="page-head" style="flex-wrap:wrap;gap:8px;margin-bottom:10px;">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <button type="button" class="btn ghost sm" onclick="go('tht_portal')">← 5 Tổ hợp tác</button>
-          <h2 style="margin:0;">🏢 ${esc(team.name_vi)}</h2>
+          <button type="button" class="btn ghost sm" onclick="go('tht_portal')">← ${en ? "5 Cooperatives" : "5 Tổ hợp tác"}</button>
+          <h2 style="margin:0;">🏢 ${esc(thtName(team))}</h2>
         </div>
-        <button type="button" class="btn ghost sm" onclick="openMoneyCalculator(null)">🧮 Máy tính</button>
+        <button type="button" class="btn ghost sm" onclick="openMoneyCalculator(null)">🧮 ${en ? "Calculator" : "Máy tính"}</button>
       </div>
 
       <div class="pp-tht-split">
@@ -475,20 +526,20 @@
           <div style="height:150px;border-radius:6px;overflow:hidden;margin-bottom:10px;background:#E2E8F0;">
             <img src="${esc(coverUrl)}" alt="${esc(team.code)}" style="width:100%;height:100%;object-fit:cover;">
           </div>
-          <div style="font-size:16px;font-weight:800;color:#1B5E20;margin-bottom:4px;">${esc(team.name_vi)}</div>
-          <div style="margin-bottom:8px;"><span class="badge">${esc(team.code)}</span> <span class="badge ok">${esc(team.status || "Đang hoạt động")}</span></div>
+          <div style="font-size:16px;font-weight:800;color:#1B5E20;margin-bottom:4px;">${esc(thtName(team))}</div>
+          <div style="margin-bottom:8px;"><span class="badge">${esc(team.code)}</span> <span class="badge ok">${esc(en ? "Active" : (team.status || "Đang hoạt động"))}</span></div>
           <div style="font-size:13px;line-height:1.6;color:#334155;">
-            <div><b>Loại hình:</b> ${esc(team.team_type)}</div>
-            <div><b>Địa bàn:</b> ${esc(team.village_name)} (${esc(team.commune_code)})</div>
-            <div><b>Tổ trưởng:</b> ${esc(team.leader_name || "Đang cập nhật")}</div>
-            <div><b>Tọa độ GPS:</b> ${team.lat && team.lng ? `${team.lat}, ${team.lng}` : "Chưa có"}</div>
-            <div><b>Số hộ tham gia:</b> ${memberHhs.length} hộ</div>
-            ${memberBudgetApproved > 0 ? `<div><b>Ngân sách dự án duyệt:</b> <b style="color:#107C41;">${moneyVal(memberBudgetApproved)}</b></div>` : ""}
-            <div><b>Tồn quỹ THT:</b> <b style="color:#107C41;">${moneyVal(fs.balance)}</b></div>
-            <div><b>Tổng công:</b> ${attRes.summary ? attRes.summary.total_days : 0} ngày</div>
-            ${(() => { const cn = (team.notes || "").replace(/\s*\(nhân công[^)]*\)/gi, "").trim(); return cn ? `<div style="margin-top:6px;padding-top:6px;border-top:1px solid #E2E8F0;"><b>Ghi chú:</b> ${esc(cn)}</div>` : ""; })()}
+            <div><b>${en ? "Type:" : "Loại hình:"}</b> ${esc(thtType(team))}</div>
+            <div><b>${en ? "Location:" : "Địa bàn:"}</b> ${esc(team.village_name)} (${esc(team.commune_code)})</div>
+            <div><b>${en ? "Team Leader:" : "Tổ trưởng:"}</b> ${esc(team.leader_name || (en ? "Updating" : "Đang cập nhật"))}</div>
+            <div><b>${en ? "GPS Coordinates:" : "Tọa độ GPS:"}</b> ${team.lat && team.lng ? `${team.lat}, ${team.lng}` : (en ? "N/A" : "Chưa có")}</div>
+            <div><b>${en ? "Members:" : "Số hộ tham gia:"}</b> ${memberHhs.length} ${en ? "households" : "hộ"}</div>
+            ${memberBudgetApproved > 0 ? `<div><b>${en ? "Approved Budget:" : "Ngân sách dự án duyệt:"}</b> <b style="color:#107C41;">${moneyVal(memberBudgetApproved)}</b></div>` : ""}
+            <div><b>${en ? "Fund Balance:" : "Tồn quỹ THT:"}</b> <b style="color:#107C41;">${moneyVal(fs.balance)}</b></div>
+            <div><b>${en ? "Total Workdays:" : "Tổng công:"}</b> ${attRes.summary ? attRes.summary.total_days : 0} ${en ? "days" : "ngày"}</div>
+            ${(() => { const cn = (team.notes || "").replace(/\s*\(nhân công[^)]*\)/gi, "").trim(); return cn && !en ? `<div style="margin-top:6px;padding-top:6px;border-top:1px solid #E2E8F0;"><b>Ghi chú:</b> ${esc(cn)}</div>` : ""; })()}
           </div>
-          ${can("edit", "create") ? `<button type="button" class="btn sm" style="width:100%;margin-top:10px;justify-content:center;" onclick="openTeamEditModal(${team.id})">✏️ Sửa thông tin Tổ & Thành viên</button>` : ""}
+          ${can("edit", "create") ? `<button type="button" class="btn sm" style="width:100%;margin-top:10px;justify-content:center;" onclick="openTeamEditModal(${team.id})">✏️ ${en ? "Edit Team & Members" : "Sửa thông tin Tổ & Thành viên"}</button>` : ""}
         </div>
 
         <!-- BÊN PHẢI: 6 MENU HOẶC CHI TIẾT MỤC ĐANG CHỌN -->

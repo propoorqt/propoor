@@ -436,6 +436,7 @@ function changeLang(lang) {
     if (clr) clr.textContent = vi ? "↺ Xóa lọc" : "↺ Clear";
   });
   if (typeof renderBlocksBar === "function") renderBlocksBar();
+  if (typeof renderMarketWidget === "function") renderMarketWidget();
   if (typeof window.mcnvAiRefreshLang === "function") window.mcnvAiRefreshLang();
   if (S.view) renderView(S.view).catch(() => { });
   if (S.profileId && $("prof-panel").classList.contains("on")) openProfile(S.profileId);
@@ -541,6 +542,13 @@ function drawChart(key, canvasId, cfg) {
 }
 
 async function loadDash() {
+  const activeBlk = (typeof PP !== "undefined" && PP.activeBlock && PP.activeBlock !== "ALL") ? PP.activeBlock : "";
+  const dashH2 = document.querySelector("#v-dashboard .page-head h2");
+  if (dashH2) {
+    const baseTitle = t("dash_title");
+    const blkName = activeBlk && typeof ppGroupLabel === "function" ? ppGroupLabel(activeBlk) : activeBlk;
+    dashH2.textContent = activeBlk ? `[${blkName}] ${baseTitle}` : baseTitle;
+  }
   const showMnKpi = (!me?.allowed_blocks || me.allowed_blocks === "ALL" || me.allowed_blocks.includes("MN"))
     && (typeof PP === "undefined" || PP.activeBlock === "ALL" || PP.activeBlock === "MN");
   const [dashRes, mnRes] = await Promise.all([
@@ -548,7 +556,55 @@ async function loadDash() {
     showMnKpi ? api("/api/mn/summary").catch(() => null) : Promise.resolve(null),
   ]);
   S.dash = dashRes;
-  const k = S.dash.kpis, c = S.dash.charts;
+  let k = S.dash.kpis, c = S.dash.charts, att = S.dash.attention || [];
+  if (activeBlk) {
+    const blkHhs = (S.hh || []).filter(h => (h.target_group_code || "HO") === activeBlk);
+    const blkSidSet = new Set(blkHhs.map(h => h.smart_id));
+    const md = {}, sd = {}, vMap = {};
+    let verified = 0, woman = 0, monitored = 0, notMon = 0, delayed = 0, risk = 0, unloc = 0, bud = 0, deliv = 0;
+    const vMeta = (S.meta && S.meta.villages) ? S.meta.villages : [];
+    blkHhs.forEach(h => {
+      if (h.is_verified) verified++;
+      if (h.woman_headed) woman++;
+      if (h.is_monitored) monitored++; else notMon++;
+      if (h.is_delayed) delayed++;
+      if (h.has_risk) risk++;
+      if (h.lat == null || h.lng == null) unloc++;
+      bud += Number(h.budget_approved || 0);
+      deliv += Number(h.budget_disbursed || 0);
+      const mt = h.model_type || "Khác";
+      md[mt] = (md[mt] || 0) + 1;
+      const st = h.impl_status || "other";
+      sd[st] = (sd[st] || 0) + 1;
+      const vc = h.village_code || "OTHER";
+      if (!vMap[vc]) {
+        const vm = vMeta.find(v => v.code === vc || v.short_code === vc);
+        vMap[vc] = { code: vc, name_vi: vm ? vm.name_vi : (h.village_name || vc), name_en: vm ? vm.name_en : (h.village_name || vc), count: 0, monitored: 0 };
+      }
+      vMap[vc].count++;
+      if (h.is_monitored) vMap[vc].monitored++;
+    });
+    k = {
+      ...k,
+      total_households: blkHhs.length,
+      target_households: blkHhs.length,
+      verified_households: verified,
+      total_budget_m: Math.round(bud / 1e5) / 10,
+      total_delivered_m: Math.round(deliv / 1e5) / 10,
+      woman_headed_pct: blkHhs.length ? Math.round(woman * 1000 / blkHhs.length) / 10 : 0,
+      monitored_households: monitored,
+      not_monitored_households: notMon,
+      delayed_households: delayed,
+      risk_alerts: risk,
+      unlocated_households: unloc,
+    };
+    c = {
+      model_distribution: md,
+      village_stats: Object.values(vMap),
+      status_distribution: sd,
+    };
+    att = att.filter(a => blkSidSet.has(a.smart_id));
+  }
   const pct = k.target_households ? Math.min(100, Math.round(k.total_households / k.target_households * 100)) : 0;
   const card = (cls, v, l, extra = "", onclick = "") => `<div class="kpi ${cls}${onclick ? " clickable" : ""}"${onclick ? ` onclick="${onclick}"` : ""}><div class="kpi-val">${v}</div><div class="kpi-lbl">${esc(l)}</div>${extra}</div>`;
   const cards = [
@@ -663,7 +719,6 @@ async function loadDash() {
   });
 
   $("attention-card").style.display = can("view") ? "" : "none";
-  const att = S.dash.attention;
   $("attention-body").innerHTML = !att.length ? `<div class="empty">${esc(t("att_empty"))}</div>` : `<div class="tbl-wrap"><table>
     <thead><tr><th>${esc(t("th_smart_id"))}</th><th>${esc(t("th_head"))}</th><th>${esc(t("th_village"))}</th><th>${esc(t("th_progress"))}</th><th>${esc(t("th_issue"))}</th><th>${esc(t("th_needs"))}</th></tr></thead>
     <tbody>${att.map(a => `<tr class="clickable" onclick="openProfileBySmartId('${esc(a.smart_id)}')">
@@ -798,6 +853,8 @@ function renderMap() {
   if (!M.map) return;
   if ($("mf-block") && typeof PP !== "undefined") {
     $("mf-block").value = PP.activeBlock === "ALL" ? "" : PP.activeBlock;
+    const fld = $("mf-block").closest(".fld");
+    if (fld) fld.style.display = PP.activeBlock === "ALL" ? "" : "none";
   }
   distinctGroupsInData().forEach(g => { if (!(g in S.layerVisible)) S.layerVisible[g] = true; });
   const f = mapFilters();
