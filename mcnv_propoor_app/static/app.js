@@ -22,6 +22,12 @@ const can = (...p) => {
 const canView = (viewId) => {
   const cp = me && me.custom_permissions;
   if (cp && Array.isArray(cp.views) && cp.views.length > 0) {
+    if (viewId === "tht_portal" || viewId === "propoor_ops") {
+      const blks = cp.blocks;
+      if (!Array.isArray(blks) || blks.length === 0 || blks.includes("THT")) {
+        return true;
+      }
+    }
     return cp.views.includes(viewId);
   }
   return true;
