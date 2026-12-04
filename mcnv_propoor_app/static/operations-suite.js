@@ -188,9 +188,17 @@
     OPS.teams = tRes.teams || [];
     const finItems = finRes.items || [];
     const attItems = attRes.items || [];
+    const hhsAll = (typeof S !== "undefined" && Array.isArray(S.hh)) ? S.hh : [];
+    const thtHhs = hhsAll.filter(h => h.target_group_code === "THT");
     const cards = OPS.teams.map((tm, idx) => {
-      const hhCnt = (tm.member_households || []).length;
-      const totFin = finItems.filter(x => x.team_id === tm.id).reduce((s, x) => s + (x.amount_vnd || 0), 0);
+      let memberIds = tm.member_households || [];
+      let linkedHhs = hhsAll.filter(h => memberIds.includes(h.id));
+      if (!linkedHhs.length && /keo|THT-01/i.test((tm.code || "") + " " + (tm.name_vi || ""))) {
+        linkedHhs = thtHhs;
+      }
+      const hhCnt = linkedHhs.length;
+      const hhBudget = linkedHhs.reduce((s, h) => s + (Number(h.budget_approved) || 0), 0);
+      const totFin = finItems.filter(x => x.team_id === tm.id).reduce((s, x) => s + (x.amount_vnd || 0), 0) + hhBudget;
       const totDays = attItems.filter(x => x.team_id === tm.id).length * 0.5;
       const cover = thtCoverFor(tm, idx);
       return `
@@ -210,11 +218,6 @@
 
     host.innerHTML = `
       <div class="pp-portal-bg" style="min-height:calc(100vh - 150px);border-radius:6px;">
-        <div style="text-align:center;margin-bottom:14px;">
-          <span style="display:inline-block;background:rgba(255,255,255,0.92);color:#1B5E20;padding:6px 18px;border-radius:999px;font-weight:800;font-size:15px;box-shadow:0 4px 12px rgba(15,23,42,0.14);">
-            🏢 CÁC TỔ HỢP TÁC (Chọn Tổ để xem Nhật ký SX, Tài chính, Chấm công & Tài liệu)
-          </span>
-        </div>
         <div class="pp-portal-grid pp-cols-${Math.min(5, Math.max(1, OPS.teams.length))}">${cards}</div>
       </div>
     `;
@@ -279,7 +282,11 @@
     ]);
 
     const hhs = (typeof S !== "undefined" && Array.isArray(S.hh)) ? S.hh : [];
-    const memberHhs = hhs.filter(h => (team.member_households || []).includes(h.id));
+    let memberHhs = hhs.filter(h => (team.member_households || []).includes(h.id));
+    if (!memberHhs.length && /keo|THT-01/i.test((team.code || "") + " " + (team.name_vi || ""))) {
+      memberHhs = hhs.filter(h => h.target_group_code === "THT");
+    }
+    const memberBudgetApproved = memberHhs.reduce((s, h) => s + (Number(h.budget_approved) || 0), 0);
     const fs = finRes.summary || { total_in: 0, total_out: 0, balance: 0, by_source: {} };
     const prodItems = (prodRes.items || []).filter(x => x.log_kind !== "fixed_asset");
     const assetItems = (prodRes.items || []).filter(x => x.log_kind === "fixed_asset");
@@ -476,6 +483,7 @@
             <div><b>Tổ trưởng:</b> ${esc(team.leader_name || "Đang cập nhật")}</div>
             <div><b>Tọa độ GPS:</b> ${team.lat && team.lng ? `${team.lat}, ${team.lng}` : "Chưa có"}</div>
             <div><b>Số hộ tham gia:</b> ${memberHhs.length} hộ</div>
+            ${memberBudgetApproved > 0 ? `<div><b>Ngân sách dự án duyệt:</b> <b style="color:#107C41;">${moneyVal(memberBudgetApproved)}</b></div>` : ""}
             <div><b>Tồn quỹ THT:</b> <b style="color:#107C41;">${moneyVal(fs.balance)}</b></div>
             <div><b>Tổng công (1/2 ngày):</b> ${attRes.summary ? attRes.summary.total_days : 0} ngày</div>
             ${team.notes ? `<div style="margin-top:6px;padding-top:6px;border-top:1px solid #E2E8F0;"><b>Ghi chú:</b> ${esc(team.notes)}</div>` : ""}
