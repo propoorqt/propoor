@@ -269,7 +269,9 @@ async function selectPropoorBlock(code) {
   PP.activeBlock = code || "ALL";
   const sel = $("f-block");
   if (sel) sel.value = PP.activeBlock === "ALL" ? "" : PP.activeBlock;
-  if (PP.activeBlock !== "ALL") {
+  if (PP.activeBlock === "THT") {
+    await go("tht_portal");
+  } else if (PP.activeBlock !== "ALL") {
     await go(can("view") ? "households" : "propoor_indicators");
   } else {
     await go("dashboard");

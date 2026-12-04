@@ -142,6 +142,67 @@
     renderPropoorOps();
   };
 
+  // ---------------------------------------------------------------------------
+  // 2B. THT PORTAL DOCKS (Home-style cards for Cooperative Teams)
+  // ---------------------------------------------------------------------------
+  window.renderThtPortal = async function () {
+    const host = document.getElementById("v-tht_portal");
+    if (!host) return;
+    host.innerHTML = `<div class="empty">Đang tải danh sách Tổ hợp tác...</div>`;
+    const [tRes, finRes, attRes] = await Promise.all([
+      api("/api/ops/tht-teams"),
+      api("/api/ops/finances?scope_type=THT").catch(() => ({ items: [] })),
+      api("/api/ops/attendance").catch(() => ({ items: [] })),
+    ]);
+    OPS.teams = tRes.teams || [];
+    const finItems = finRes.items || [];
+    const attItems = attRes.items || [];
+    const covers = [
+      "/static/images/groups/tht.jpg",
+      "/static/images/groups/nt.jpg",
+      "/static/images/groups/ho.jpg",
+      "/static/images/groups/tht.jpg",
+      "/static/images/groups/nt.jpg",
+    ];
+    const cards = OPS.teams.map((tm, idx) => {
+      const hhCnt = (tm.member_households || []).length;
+      const totFin = finItems.filter(x => x.team_id === tm.id).reduce((s, x) => s + (x.amount_vnd || 0), 0);
+      const totDays = attItems.filter(x => x.team_id === tm.id).length * 0.5;
+      const cover = tm.photo_url || covers[idx % covers.length];
+      return `
+        <div class="pp-portal-card" role="button" tabindex="0" onclick="OPS.selectedTeamId=${tm.id};OPS.tab='tht';go('propoor_ops');">
+          <div class="pp-portal-cover">
+            <img src="${esc(cover)}" alt="${esc(tm.code)}" loading="lazy">
+          </div>
+          <div class="pp-portal-body">
+            <div class="pp-portal-title">${esc(tm.name_vi)}</div>
+            <div class="pp-portal-stats">
+              <div><b>${hhCnt}</b><span>Hộ tham gia</span></div>
+              <div><b>${totFin > 0 ? Math.round(totFin / 1e6) + "M" : totDays + "c"}</b><span>${totFin > 0 ? "Tài chính (VNĐ)" : "Ngày công"}</span></div>
+            </div>
+          </div>
+        </div>`;
+    }).join("");
+
+    host.innerHTML = `
+      <div class="pp-portal-bg" style="min-height:calc(100vh - 150px);border-radius:6px;">
+        <div style="text-align:center;margin-bottom:14px;">
+          <span style="display:inline-block;background:rgba(255,255,255,0.92);color:#1B5E20;padding:6px 18px;border-radius:999px;font-weight:800;font-size:15px;box-shadow:0 4px 12px rgba(15,23,42,0.14);">
+            🏢 CÁC TỔ HỢP TÁC (Chọn Tổ để xem Nhật ký SX, Tài chính, Chấm công & Tài liệu)
+          </span>
+        </div>
+        <div class="pp-portal-grid pp-cols-${Math.min(4, Math.max(1, OPS.teams.length))}">${cards}</div>
+        <div class="pp-portal-actions" style="display:flex;margin-top:16px;">
+          <button type="button" class="btn" onclick="openPortal()">← Về Trang chủ</button>
+          <button type="button" class="btn" onclick="go('propoor_ops')">📒 Mở Sổ tay THT</button>
+          <button type="button" class="btn" onclick="go('propoor_plan')">📅 Kế hoạch THT</button>
+          <button type="button" class="btn" onclick="go('propoor_budget')">💰 Ngân sách THT</button>
+          <button type="button" class="btn" onclick="go('propoor_photos')">📷 Thư viện ảnh THT</button>
+        </div>
+      </div>
+    `;
+  };
+
   window.renderPropoorOps = async function () {
     const host = document.getElementById("v-propoor_ops");
     if (!host) return;
