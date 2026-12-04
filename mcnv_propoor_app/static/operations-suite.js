@@ -297,7 +297,7 @@
     const bySrc = fs.by_source || {};
     const hasChartData = ((bySrc.project || 0) + (bySrc.family || 0) + (bySrc.tht || 0)) > 0;
     const secMenus = [
-      { id: "staff", icon: "👥", title: "1. Danh sách Nhân sự", sub: `${memberHhs.length} hộ tham gia • ${(attRes.items || []).length} ca chấm công 1/2 ngày` },
+      { id: "staff", icon: "👥", title: "1. Danh sách Nhân sự", sub: `${memberHhs.length} hộ tham gia • ${(attRes.items || []).length} ca` },
       { id: "prod", icon: "🌱", title: "2. Nhật ký Sản xuất", sub: `${prodItems.length} bản ghi nhật ký SX & sổ vật tư` },
       { id: "fin", icon: "💰", title: "3. Nhật ký Tài chính", sub: `Thu: ${moneyVal(fs.total_in)} | Chi: ${moneyVal(fs.total_out)}` },
       { id: "plan", icon: "📅", title: "4. Kế hoạch Tiến độ", sub: `${thtActs.length} kế hoạch hoạt động` },
@@ -485,8 +485,8 @@
             <div><b>Số hộ tham gia:</b> ${memberHhs.length} hộ</div>
             ${memberBudgetApproved > 0 ? `<div><b>Ngân sách dự án duyệt:</b> <b style="color:#107C41;">${moneyVal(memberBudgetApproved)}</b></div>` : ""}
             <div><b>Tồn quỹ THT:</b> <b style="color:#107C41;">${moneyVal(fs.balance)}</b></div>
-            <div><b>Tổng công (1/2 ngày):</b> ${attRes.summary ? attRes.summary.total_days : 0} ngày</div>
-            ${team.notes ? `<div style="margin-top:6px;padding-top:6px;border-top:1px solid #E2E8F0;"><b>Ghi chú:</b> ${esc(team.notes)}</div>` : ""}
+            <div><b>Tổng công:</b> ${attRes.summary ? attRes.summary.total_days : 0} ngày</div>
+            ${(() => { const cn = (team.notes || "").replace(/\s*\(nhân công[^)]*\)/gi, "").trim(); return cn ? `<div style="margin-top:6px;padding-top:6px;border-top:1px solid #E2E8F0;"><b>Ghi chú:</b> ${esc(cn)}</div>` : ""; })()}
           </div>
           ${can("edit", "create") ? `<button type="button" class="btn sm" style="width:100%;margin-top:10px;justify-content:center;" onclick="openTeamEditModal(${team.id})">✏️ Sửa thông tin Tổ & Thành viên</button>` : ""}
         </div>

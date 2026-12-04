@@ -447,6 +447,8 @@
     PP.photos = res.photos || [];
     PP.photoPillarFilter = (window.PP && PP.activeBlock && PP.activeBlock !== "ALL") ? PP.activeBlock : "ALL";
     PP.photoVillageFilter = "ALL";
+    if (typeof renderSidebar === "function") renderSidebar();
+    if (typeof renderBlockTabs === "function") renderBlockTabs();
     drawPropoorPhotos();
   };
 

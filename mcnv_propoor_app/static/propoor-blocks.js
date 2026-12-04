@@ -176,6 +176,13 @@ const SB_ICONS = {
   lock: '<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
 };
 
+function ppPhotoCount() {
+  const all = (window.PP && Array.isArray(PP.photos)) ? PP.photos : [];
+  return PP.activeBlock && PP.activeBlock !== "ALL"
+    ? all.filter(p => p.target_group_code === PP.activeBlock).length
+    : all.length;
+}
+
 function renderSidebar() {
   const sb = $("pp-sidebar");
   if (!sb) return;
@@ -204,7 +211,7 @@ function renderSidebar() {
       ${item("propoor_indicators", "chart", vi ? "Chỉ số & Báo cáo" : "Indicators & Report")}
       ${(PP.activeBlock === "MN" || PP.activeBlock === "ALL") ? item("mn_milk", "doc", t("nav_mn_milk")) : ""}
       ${can("view") ? item("me", "doc", t("nav_me")) : ""}
-      ${item("propoor_photos", "cam", vi ? `Thư viện ảnh (${(PP.photos || []).length})` : `Photos (${(PP.photos || []).length})`)}
+      ${item("propoor_photos", "cam", vi ? `Thư viện ảnh (${ppPhotoCount()})` : `Photos (${ppPhotoCount()})`)}
       ${PP.activeBlock === "THT" ? item("propoor_ops", "doc", vi ? "Sổ tay Vận hành & THT" : "Operations & THT") : ""}
       ${can("view") ? item("quality", "check", t("nav_quality")) : ""}
 
@@ -241,7 +248,7 @@ function renderBlockTabs() {
     ["propoor_plan", vi ? "Kế hoạch" : "Workplan"],
     ["propoor_budget", vi ? "Ngân sách" : "Budget"],
     ["propoor_leaders", vi ? "Trưởng thôn" : "Leaders"],
-    ["propoor_photos", vi ? `Thư viện ảnh (${(PP.photos || []).length})` : `Photos (${(PP.photos || []).length})`],
+    ["propoor_photos", vi ? `Thư viện ảnh (${ppPhotoCount()})` : `Photos (${ppPhotoCount()})`],
     ...(PP.activeBlock === "THT" ? [["propoor_ops", vi ? "Sổ tay THT" : "Operations"]] : []),
     ...(PP.activeBlock === "MN" ? [["mn_milk", vi ? "Sữa hạt & Dị ứng" : "Nut Milk & Safety"]] : []),
   ].filter(([id]) => canV(id));
