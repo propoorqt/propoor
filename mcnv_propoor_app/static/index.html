@@ -2039,7 +2039,11 @@
       gap: 16px;
       width: 100%;
       max-width: 1200px;
+      margin: 0 auto;
     }
+    .pp-portal-grid.pp-cols-1 { grid-template-columns: 1fr; max-width: 340px; }
+    .pp-portal-grid.pp-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 640px; }
+    .pp-portal-grid.pp-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 920px; }
     .pp-portal-card {
       background: #FFFFFF;
       border: 1px solid rgba(255, 255, 255, 0.92);
@@ -2080,8 +2084,8 @@
     }
     .pp-portal-btn:hover { background: #14532D; }
     .pp-portal-actions {
-      margin-top: 14px; display: flex; gap: 8px; flex-wrap: nowrap; justify-content: center;
-      max-width: 1360px; width: 100%; overflow-x: auto;
+      margin-top: 14px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;
+      max-width: 1360px; width: 100%;
     }
     .pp-portal-actions .btn {
       background: rgba(255,255,255,0.94); color: #1E293B; border: 1px solid #CBD5E1;
@@ -2354,12 +2358,17 @@
         background: #DDF0E3;
       }
       body.in-portal .pp-portal-bg::before { opacity: 0.22; }
-      .pp-portal-grid {
+      .pp-portal-grid,
+      .pp-portal-grid.pp-cols-1,
+      .pp-portal-grid.pp-cols-2,
+      .pp-portal-grid.pp-cols-3 {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         grid-auto-rows: 1fr;
+        max-width: 100%;
         gap: 10px;
         align-items: stretch;
       }
+      .pp-portal-grid.pp-cols-2 .pp-portal-settings { grid-column: 1 / -1; }
       .pp-portal-card {
         border-radius: 16px;
         transform: none !important;
@@ -3338,18 +3347,18 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261204-73" />
-  <script src="/static/app.js?v=20261204-73"></script>
-  <script src="/static/validation-alerts.js?v=20261204-73"></script>
-  <script src="/static/photo-logs.js?v=20261204-73"></script>
-  <script src="/static/propoor-blocks.js?v=20261204-73"></script>
-  <script src="/static/mn-kindergarten.js?v=20261204-73"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261204-74" />
+  <script src="/static/app.js?v=20261204-74"></script>
+  <script src="/static/validation-alerts.js?v=20261204-74"></script>
+  <script src="/static/photo-logs.js?v=20261204-74"></script>
+  <script src="/static/propoor-blocks.js?v=20261204-74"></script>
+  <script src="/static/mn-kindergarten.js?v=20261204-74"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>
   <script src="/static/ai/ai-knowledge.js"></script>
-  <script src="/static/ai/ai-copilot.js?v=20261204-73"></script>
-  <script src="/static/ai/mcnv-ai.js?v=20261204-73"></script>
+  <script src="/static/ai/ai-copilot.js?v=20261204-74"></script>
+  <script src="/static/ai/mcnv-ai.js?v=20261204-74"></script>
 </body>
 
 </html>

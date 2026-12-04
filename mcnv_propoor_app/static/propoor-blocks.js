@@ -128,19 +128,23 @@ function renderPortal() {
       </div>
     </div>`;
 
+  const canV = id => (typeof canView === "function" ? canView(id) : true);
+  const colCls = `pp-cols-${Math.min(4, Math.max(1, PP.blocks.length))}`;
+  const actionBtns = [
+    canV("dashboard") ? `<button class="btn" onclick="openProjectWide('dashboard')">${esc(t("nav_dashboard"))}</button>` : "",
+    canV("map") ? `<button class="btn" onclick="openMapForBlock(PP.blocks.length===1 ? PP.blocks[0].code : 'ALL')">${esc(t("nav_map"))}</button>` : "",
+    canV("propoor_indicators") ? `<button class="btn" onclick="openProjectWide('propoor_indicators')">${esc(t("blk_consolidated_btn"))}</button>` : "",
+    canV("propoor_plan") ? `<button class="btn" onclick="openProjectWide('propoor_plan')">${esc(t("nav_propoor_plan"))}</button>` : "",
+    canV("propoor_budget") ? `<button class="btn" onclick="openProjectWide('propoor_budget')">${esc(t("nav_propoor_budget"))}</button>` : "",
+    canV("propoor_coord") ? `<button class="btn" onclick="openProjectWide('propoor_coord')">${esc(t("nav_propoor_coord"))}</button>` : "",
+    canV("propoor_leaders") ? `<button class="btn" onclick="openProjectWide('propoor_leaders')">${esc(t("nav_propoor_leaders"))}</button>` : "",
+    canV("propoor_photos") ? `<button class="btn" onclick="openProjectWide('propoor_photos')">📷 ${vi ? "Thư viện ảnh" : "Photo Gallery"}</button>` : "",
+  ].filter(Boolean).join("");
+
   host.innerHTML = `
     <div class="pp-portal-bg">
-      <div class="pp-portal-grid">${cards}${settingsCard}</div>
-      <div class="pp-portal-actions" id="pp-portal-actions">
-        <button class="btn" onclick="openProjectWide('dashboard')">${esc(t("nav_dashboard"))}</button>
-        <button class="btn" onclick="openMapForBlock('ALL')">${esc(t("nav_map"))}</button>
-        <button class="btn" onclick="openProjectWide('propoor_indicators')">${esc(t("blk_consolidated_btn"))}</button>
-        <button class="btn" onclick="openProjectWide('propoor_plan')">${esc(t("nav_propoor_plan"))}</button>
-        <button class="btn" onclick="openProjectWide('propoor_budget')">${esc(t("nav_propoor_budget"))}</button>
-        <button class="btn" onclick="openProjectWide('propoor_coord')">${esc(t("nav_propoor_coord"))}</button>
-        <button class="btn" onclick="openProjectWide('propoor_leaders')">${esc(t("nav_propoor_leaders"))}</button>
-        <button class="btn" onclick="openProjectWide('propoor_photos')">📷 ${vi ? "Thư viện ảnh" : "Photo Gallery"}</button>
-      </div>
+      <div class="pp-portal-grid ${colCls}">${cards}${settingsCard}</div>
+      <div class="pp-portal-actions" id="pp-portal-actions">${actionBtns}</div>
     </div>
   `;
 }
@@ -250,7 +254,8 @@ async function openPortal() {
 }
 
 async function openProjectWide(viewId) {
-  PP.activeBlock = "ALL";
+  const blks = allowedBlockCodes();
+  PP.activeBlock = blks.length === 1 ? blks[0] : "ALL";
   await go(viewId);
 }
 
