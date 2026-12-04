@@ -218,6 +218,7 @@ function renderSidebar() {
     </div>
     <div class="pp-sb-foot">
       <div class="pp-sb-mob-actions">
+        <button type="button" class="btn ghost sm" style="width:100%;justify-content:flex-start;" onclick="if(typeof toggleBottomTicker==='function')toggleBottomTicker();">📰 ${vi ? `Dòng tin Thời tiết/Giá: ${(typeof isTickerEnabled==='function'&&!isTickerEnabled())?'Tắt':'Bật'}` : "Market Ticker"}</button>
         <button type="button" class="btn ghost sm" style="width:100%;justify-content:flex-start;" onclick="document.body.classList.remove('sb-open');if(typeof toggleRibbonDropdown==='function')toggleRibbonDropdown('settings');">⚙️ ${vi ? "Cài đặt & Tài khoản" : "Settings & Account"}</button>
         <button type="button" class="btn sm" style="width:100%;background:${(typeof me !== "undefined" && me && me.role_code === "guest") ? "#1B5E20" : "#DC2626"};border-color:transparent;" onclick="if(typeof me!=='undefined'&&me&&me.role_code==='guest'){location.href='/login';}else{logout();}">
           ${(typeof me !== "undefined" && me && me.role_code === "guest") ? esc(t("login_btn")) : esc(t("logout"))}

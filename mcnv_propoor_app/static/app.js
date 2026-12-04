@@ -206,7 +206,9 @@ function renderNav() {
 function renderSettingsMenu() {
   const item = (ico, key, onclick, active) => `<button class="ribbon-dropdown-item${active ? " active" : ""}" onclick="${onclick}"><span class="ico">${ico}</span>${esc(t(key))}</button>`;
   const admin = NAV.find(g => g.g === "nav_g_admin").items.filter(i => can(...i.need) && canView(i.id));
+  const tkOn = typeof isTickerEnabled === "function" ? isTickerEnabled() : true;
   $("rd-settings").innerHTML = item("🔑", "acc_change_pw", "openPasswordForm()") +
+    `<button class="ribbon-dropdown-item" onclick="if(typeof toggleBottomTicker==='function')toggleBottomTicker()"><span class="ico">📰</span>Dòng tin Thời tiết/Giá: <b style="margin-left:4px;color:${tkOn ? "#15803D" : "#B91C1C"}">${tkOn ? "Bật" : "Tắt"}</b></button>` +
     admin.map(i => item(i.ico, i.k, `go('${i.id}')`, S.view === i.id)).join("") +
     (can("backup") ? item("💾", "acc_backup", "downloadBackup()") : "");
 }
@@ -2135,6 +2137,7 @@ async function boot() {
     navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.update())).catch(() => {});
   }
   enhanceExcelTables();
+  if (typeof renderMarketWidget === "function") renderMarketWidget();
 }
 
 // ---------------------------------------------------------------- Modern Excel quick filter + sort for all tables

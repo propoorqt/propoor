@@ -37,13 +37,34 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 1. LIVE MARKET & WEATHER WIDGET (Dashboard)
+  // 1. LIVE MARKET & WEATHER BOTTOM TICKER (ON/OFF in Settings)
   // ---------------------------------------------------------------------------
+  window.isTickerEnabled = function () {
+    try { return localStorage.getItem("pp_ticker_on") !== "0"; } catch (_) { return true; }
+  };
+
+  window.toggleBottomTicker = function () {
+    const next = !window.isTickerEnabled();
+    try { localStorage.setItem("pp_ticker_on", next ? "1" : "0"); } catch (_) {}
+    window.renderMarketWidget(false);
+    if (typeof renderSettingsMenu === "function") renderSettingsMenu();
+    if (typeof renderSidebar === "function") renderSidebar();
+    if (typeof toast === "function") toast(next ? "Đã bật dòng thông tin Thời tiết & Giá" : "Đã tắt dòng thông tin đáy màn hình");
+  };
+
   window.renderMarketWidget = async function (force = false) {
-    const host = document.getElementById("pp-market-strip");
-    if (!host) return;
+    const bar = document.getElementById("pp-bottom-ticker");
+    const track = document.getElementById("pp-ticker-track");
+    if (!bar || !track) return;
+    if (!window.isTickerEnabled()) {
+      bar.classList.remove("on");
+      document.body.classList.remove("has-ticker");
+      return;
+    }
     try {
-      OPS.market = await api("/api/ops/market-info" + (force ? "?force=true" : ""));
+      if (!OPS.market || force) {
+        OPS.market = await api("/api/ops/market-info" + (force ? "?force=true" : ""));
+      }
     } catch (_) {
       return;
     }
@@ -53,41 +74,10 @@
     const v = m.vcb || {};
     const e = m.electricity || {};
     const f = m.fuel || {};
-    host.innerHTML = `
-      <div class="pp-mkt-card">
-        <div class="pp-mkt-ico">🌤️</div>
-        <div>
-          <div class="pp-mkt-lbl">Thời tiết Hướng Hóa</div>
-          <div class="pp-mkt-val">${w.temp_c != null ? `${w.temp_c}°C` : "—"} • ${esc(w.desc || "")}</div>
-          <div class="pp-mkt-sub">Gió: ${w.wind_kmh != null ? w.wind_kmh + " km/h" : "—"}</div>
-        </div>
-      </div>
-      <div class="pp-mkt-card">
-        <div class="pp-mkt-ico">💱</div>
-        <div>
-          <div class="pp-mkt-lbl">Tỷ giá VCB (${esc(v.source || "VCB")})</div>
-          <div class="pp-mkt-val">USD: ${esc(v.usd_sell || "—")} đ</div>
-          <div class="pp-mkt-sub">Mua: ${esc(v.usd_buy || "—")} • EUR: ${esc(v.eur_sell || "—")}</div>
-        </div>
-      </div>
-      <div class="pp-mkt-card">
-        <div class="pp-mkt-ico">⚡</div>
-        <div>
-          <div class="pp-mkt-lbl">${esc(e.provider || "Giá điện EVN")}</div>
-          <div class="pp-mkt-val">B1: ${esc(e.tier1 || "")}</div>
-          <div class="pp-mkt-sub">B3: ${esc(e.tier3 || "")} • B6: ${esc(e.tier6 || "")}</div>
-        </div>
-      </div>
-      <div class="pp-mkt-card">
-        <div class="pp-mkt-ico">⛽</div>
-        <div>
-          <div class="pp-mkt-lbl">${esc(f.provider || "Petrolimex")}</div>
-          <div class="pp-mkt-val">RON95: ${esc(f.ron95 || "")}</div>
-          <div class="pp-mkt-sub">E5: ${esc(f.e5 || "")} • DO: ${esc(f.do || "")}</div>
-        </div>
-      </div>
-      <button type="button" class="btn ghost sm" onclick="renderMarketWidget(true)" title="Cập nhật (${esc(m.updated_at || "")})">🔄</button>
-    `;
+    const line = `🌤️ Thời tiết Hướng Hóa: ${w.temp_c != null ? w.temp_c + "°C" : "—"} (${esc(w.desc || "")}${w.wind_kmh != null ? " • Gió " + w.wind_kmh + " km/h" : ""})   |   💱 Tỷ giá VCB: USD Mua ${esc(v.usd_buy)} / Bán ${esc(v.usd_sell)} đ • EUR ${esc(v.eur_sell)} đ   |   ⚡ Giá điện EVN: B1 ${esc(e.tier1)} • B3 ${esc(e.tier3)} • B6 ${esc(e.tier6)}   |   ⛽ Petrolimex V2: RON95 ${esc(f.ron95)} • E5 ${esc(f.e5)} • DO ${esc(f.do)}`;
+    track.innerHTML = `<span class="pp-ticker-item">${line}</span><span class="pp-ticker-item">${line}</span>`;
+    bar.classList.add("on");
+    document.body.classList.add("has-ticker");
   };
 
   // ---------------------------------------------------------------------------
