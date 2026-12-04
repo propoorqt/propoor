@@ -333,7 +333,10 @@ function applyI18n() {
   const svgVi = `<svg width="26" height="18" viewBox="0 0 30 20" style="display:block;border-radius:2px;"><rect width="30" height="20" fill="#DA251D"/><polygon points="15,4 16.8,9.5 22.5,9.5 17.9,12.8 19.6,18.3 15,15 10.4,18.3 12.1,12.8 7.5,9.5 13.2,9.5" fill="#FFCD00"/></svg>`;
   const svgEn = `<svg width="26" height="18" viewBox="0 0 60 30" style="display:block;border-radius:2px;"><clipPath id="s"><path d="M0,0 v30 h60 v-30 z"/></clipPath><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></svg>`;
   if ($("btn-lang-toggle")) $("btn-lang-toggle").innerHTML = lang === "vi" ? svgEn : svgVi;
-  $("user-badge").textContent = `${me.full_name || me.username} • ${nm(me, "role_name")}`;
+  if ($("user-badge")) {
+    $("user-badge").textContent = me.full_name || me.username || "";
+    $("user-badge").title = nm(me, "role_name") || "";
+  }
   const authBtn = $("btn-auth-action");
   if (authBtn) {
     if (me.is_guest) {
