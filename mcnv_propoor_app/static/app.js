@@ -149,6 +149,7 @@ const NAV = [
       { id: "propoor_coord", k: "nav_propoor_coord", ico: "👥", need: ["view", "view_summary"] },
       { id: "propoor_leaders", k: "nav_propoor_leaders", ico: "🏡", need: ["view", "view_summary"] },
       { id: "propoor_photos", k: "nav_propoor_photos", ico: "📷", need: ["view", "view_summary"] },
+      { id: "propoor_ops", k: "nav_propoor_ops", ico: "📒", need: ["view", "view_summary"] },
       { id: "mn_milk", k: "nav_mn_milk", ico: "🥛", need: ["view", "view_summary"] }
     ]
   },
@@ -303,7 +304,9 @@ async function renderView(id) {
   else if (id === "propoor_coord") await renderPropoorCoord();
   else if (id === "propoor_leaders") await renderPropoorLeaders();
   else if (id === "propoor_photos") { if (typeof renderPropoorPhotos === "function") await renderPropoorPhotos(); }
+  else if (id === "propoor_ops") { if (typeof renderPropoorOps === "function") await renderPropoorOps(); }
   else if (id === "mn_milk") { if (typeof renderMnMilk === "function") await renderMnMilk(); }
+  if (id === "dashboard" && typeof renderMarketWidget === "function") renderMarketWidget();
 }
 
 // ---------------------------------------------------------------- i18n + selects
@@ -1914,6 +1917,7 @@ const PERM_VIEWS = [
   { id: "propoor_coord", label: "Tổ Điều phối & Phân quyền" },
   { id: "propoor_leaders", label: "Danh sách Trưởng thôn" },
   { id: "propoor_photos", label: "Nhật ký & Thư viện ảnh" },
+  { id: "propoor_ops", label: "Sổ tay Vận hành & THT" },
   { id: "mn_milk", label: "Sữa hạt & Dị ứng (Mầm non)" },
   { id: "reports", label: "Báo cáo & Xuất dữ liệu" },
   { id: "users", label: "Quản lý người dùng & Phân quyền" },

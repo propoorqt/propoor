@@ -1,0 +1,606 @@
+# -*- coding: utf-8 -*-
+"""Operations Suite Router:
+1. Market & Field Info (Huong Hoa Weather, VCB Exchange Rate, EVN Electricity, Petrolimex Fuel)
+2. 5 Specialized Cooperative Teams (THT) + Profile Photo / GPS
+3. Household Members + Half-day (0.5d) Attendance Logbook
+4. Financial Logbook (Project / Family / THT Cash In-Out + Investment Chart)
+5. Production Logs, Fixed Assets, Nursery/HO Supplies & Kindergarten Materials/Tech
+6. Document Vault (Training, Production Plan, Charter, Contracts, Scanned Plans)
+7. Village Leader / Checkpoint Inspections (Household + Livestock / Chăn nuôi)
+8. Simple Field Officer Quick Profile Update (Name, Address, Progress)
+"""
+import json
+import os
+import re
+import time
+import urllib.request
+import xml.etree.ElementTree as ET
+from datetime import datetime
+from typing import Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from auth import audit, get_current_user, perms_of, require
+from database import get_db
+from models import (
+    AttendanceLog, CooperativeTeam, FinancialLogEntry, Household,
+    HouseholdMember, LeaderCheckLog, ProductionLog, ProjectDocument,
+)
+
+router = APIRouter(prefix="/api/ops", tags=["operations"])
+
+MEDIA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "media_uploads")
+
+DEFAULT_THT_TEAMS = [
+    ("THT-01", "Tổ vườn ươm keo giống", "Tổ vườn ươm keo giống", "HP", "HP04", "Thôn Hồ Mới", 16.6982, 106.5912, "Mô hình vườn ươm với 4 hộ tham gia (nhân công, tài chính, chấm công 1/2 ngày)"),
+    ("THT-02", "Tổ sản xuất dầu lạc", "Tổ sản xuất dầu lạc", "HP", "HP05", "Thôn Hướng Sơn", 16.7125, 106.5784, "Ép dầu lạc nguyên chất từ vùng nguyên liệu hộ nông dân"),
+    ("THT-03", "Tổ sản xuất măng", "Tổ sản xuất măng", "HL", "HL01", "Thôn Ka Tiêng - Tà Rùng", 16.8421, 106.5610, "Khai thác, sơ chế & tiêu thụ măng rừng bền vững"),
+    ("THT-04", "Tổ sản xuất phân bón từ cà phê phụ phẩm nông nghiệp", "Tổ sản xuất phân bón từ cà phê phụ phẩm nông nghiệp", "HP", "HP08", "Thôn Chênh Vênh", 16.6845, 106.6120, "Ủ phân hữu cơ vi sinh từ vỏ cà phê và phụ phẩm nông nghiệp"),
+    ("THT-05", "Tổ du lịch cộng đồng", "Tổ du lịch cộng đồng", "HP", "HP08", "Thôn Chênh Vênh", 16.6860, 106.6145, "Du lịch sinh thái cộng đồng bản địa Vân Kiều (homestay, ẩm thực, dẫn tuyến)"),
+]
+
+_MARKET_CACHE = {"ts": 0.0, "data": None}
+
+
+def ensure_tht_teams(db: Session):
+    if db.query(CooperativeTeam).count() == 0:
+        for code, name, ttype, com, vcode, vname, lat, lng, note in DEFAULT_THT_TEAMS:
+            db.add(CooperativeTeam(
+                code=code, name_vi=name, team_type=ttype, commune_code=com,
+                village_code=vcode, village_name=vname, lat=lat, lng=lng, notes=note,
+            ))
+        db.commit()
+
+
+# ------------------------------------------------------------------------------
+# 1. MARKET & WEATHER INFO (Huong Hoa Weather, VCB Rate, EVN, Petrolimex)
+# ------------------------------------------------------------------------------
+@router.get("/market-info")
+def get_market_info(force: bool = False):
+    now = time.time()
+    if not force and _MARKET_CACHE["data"] and (now - _MARKET_CACHE["ts"] < 1800):
+        return _MARKET_CACHE["data"]
+
+    weather = {"temp_c": None, "wind_kmh": None, "desc": "Hướng Hóa, Quảng Trị", "ok": False}
+    try:
+        url = "https://api.open-meteo.com/v1/forecast?latitude=16.65&longitude=106.60&current_weather=true&timezone=Asia%2FBangkok"
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "PRO-POOR/1.0"}), timeout=4) as resp:
+            wdata = json.loads(resp.read().decode("utf-8"))
+            cw = wdata.get("current_weather") or {}
+            code = cw.get("weathercode", 0)
+            wmap = {0: "Trời quang", 1: "Ít mây", 2: "Có mây", 3: "Nhiều mây", 45: "Sương mù", 61: "Mưa nhẹ", 63: "Mưa vừa", 80: "Mưa rào", 95: "Dông"}
+            weather = {
+                "temp_c": cw.get("temperature"),
+                "wind_kmh": cw.get("windspeed"),
+                "desc": wmap.get(code, "Ổn định"),
+                "ok": True,
+            }
+    except Exception:
+        pass
+
+    vcb = {"usd_buy": "25.150", "usd_sell": "25.480", "eur_sell": "26.920", "source": "Vietcombank (Tham khảo)", "ok": False}
+    try:
+        vcb_url = "https://portal.vietcombank.com.vn/Usercontrols/TVPortal.Ts/pXML.aspx"
+        with urllib.request.urlopen(urllib.request.Request(vcb_url, headers={"User-Agent": "Mozilla/5.0"}), timeout=4) as resp:
+            xml_bytes = resp.read()
+            root = ET.fromstring(xml_bytes)
+            for ex in root.findall(".//Exrate"):
+                cur = ex.attrib.get("CurrencyCode")
+                if cur == "USD":
+                    vcb["usd_buy"] = ex.attrib.get("Buy", vcb["usd_buy"])
+                    vcb["usd_sell"] = ex.attrib.get("Sell", vcb["usd_sell"])
+                    vcb["source"] = "Vietcombank Live"
+                    vcb["ok"] = True
+                elif cur == "EUR":
+                    vcb["eur_sell"] = ex.attrib.get("Sell", vcb["eur_sell"])
+    except Exception:
+        pass
+
+    data = {
+        "updated_at": datetime.now().strftime("%H:%M %d/%m/%Y"),
+        "weather": weather,
+        "vcb": vcb,
+        "electricity": {
+            "provider": "EVN (Bậc thang sinh hoạt)",
+            "tier1": "1.893 đ/kWh (0-50)",
+            "tier3": "2.271 đ/kWh (101-200)",
+            "tier6": "3.302 đ/kWh (>400)",
+        },
+        "fuel": {
+            "provider": "Petrolimex (Vùng 2 - Quảng Trị)",
+            "ron95": "20.890 đ/L",
+            "e5": "19.960 đ/L",
+            "do": "18.850 đ/L",
+        },
+    }
+    _MARKET_CACHE["ts"] = now
+    _MARKET_CACHE["data"] = data
+    return data
+
+
+# ------------------------------------------------------------------------------
+# 2. COOPERATIVE TEAMS (5 THT TEAMS)
+# ------------------------------------------------------------------------------
+class TeamIn(BaseModel):
+    code: str = ""
+    name_vi: str = Field(..., min_length=1, max_length=180)
+    team_type: str = Field(..., min_length=1, max_length=80)
+    commune_code: str = "HP"
+    village_code: str = ""
+    village_name: str = ""
+    lat: Optional[float] = Field(None, ge=8, le=24)
+    lng: Optional[float] = Field(None, ge=102, le=110)
+    leader_name: str = ""
+    member_households_json: str = "[]"
+    status: str = "Đang hoạt động"
+    notes: str = ""
+
+
+@router.get("/tht-teams")
+def list_tht_teams(db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "view", "view_summary")
+    ensure_tht_teams(db)
+    teams = db.query(CooperativeTeam).order_by(CooperativeTeam.id.asc()).all()
+    return {
+        "teams": [
+            {
+                "id": t.id, "code": t.code, "name_vi": t.name_vi, "team_type": t.team_type,
+                "commune_code": t.commune_code, "village_code": t.village_code, "village_name": t.village_name,
+                "lat": t.lat, "lng": t.lng, "photo_url": t.photo_url, "leader_name": t.leader_name,
+                "member_households": json.loads(t.member_households_json or "[]"),
+                "status": t.status, "notes": t.notes,
+            }
+            for t in teams
+        ]
+    }
+
+
+@router.post("/tht-teams")
+def create_tht_team(payload: TeamIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "create", "edit")
+    code = payload.code.strip().upper() or f"THT-{int(time.time()) % 10000}"
+    t = CooperativeTeam(
+        code=code, name_vi=payload.name_vi.strip(), team_type=payload.team_type,
+        commune_code=payload.commune_code, village_code=payload.village_code,
+        village_name=payload.village_name, lat=payload.lat, lng=payload.lng,
+        leader_name=payload.leader_name, member_households_json=payload.member_households_json,
+        status=payload.status, notes=payload.notes,
+    )
+    db.add(t)
+    db.commit()
+    db.refresh(t)
+    return {"id": t.id, "code": t.code}
+
+
+@router.put("/tht-teams/{team_id}")
+def update_tht_team(team_id: int, payload: TeamIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "edit", "create")
+    t = db.query(CooperativeTeam).filter(CooperativeTeam.id == team_id).first()
+    if not t:
+        raise HTTPException(404, "Team not found")
+    for k in ("name_vi", "team_type", "commune_code", "village_code", "village_name", "lat", "lng", "leader_name", "member_households_json", "status", "notes"):
+        setattr(t, k, getattr(payload, k))
+    db.commit()
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------------------
+# 3. HOUSEHOLD MEMBERS
+# ------------------------------------------------------------------------------
+class MemberIn(BaseModel):
+    household_id: int
+    full_name: str = Field(..., min_length=1, max_length=120)
+    relation: str = "Thành viên"
+    birth_year: Optional[int] = Field(None, ge=1920, le=2026)
+    gender: str = "Nữ"
+    role_in_model: str = ""
+    phone: str = ""
+
+
+@router.get("/members")
+def list_members(household_id: Optional[int] = None, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "view", "view_summary")
+    q = db.query(HouseholdMember)
+    if household_id:
+        q = q.filter(HouseholdMember.household_id == household_id)
+    rows = q.order_by(HouseholdMember.id.asc()).all()
+    return {
+        "members": [
+            {
+                "id": m.id, "household_id": m.household_id, "full_name": m.full_name,
+                "relation": m.relation, "birth_year": m.birth_year, "gender": m.gender,
+                "role_in_model": m.role_in_model, "phone": m.phone, "photo_url": m.photo_url,
+            }
+            for m in rows
+        ]
+    }
+
+
+@router.post("/members")
+def create_member(payload: MemberIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "create", "edit")
+    m = HouseholdMember(**payload.model_dump())
+    db.add(m)
+    db.commit()
+    db.refresh(m)
+    return {"id": m.id}
+
+
+@router.delete("/members/{member_id}")
+def delete_member(member_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "delete", "edit")
+    m = db.query(HouseholdMember).filter(HouseholdMember.id == member_id).first()
+    if not m:
+        raise HTTPException(404, "Not found")
+    db.delete(m)
+    db.commit()
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------------------
+# 4. FINANCIAL LOGBOOK (IN/OUT + PROJECT/FAMILY/THT CHART)
+# ------------------------------------------------------------------------------
+class FinLogIn(BaseModel):
+    scope_type: str = "HO"
+    household_id: Optional[int] = None
+    team_id: Optional[int] = None
+    entry_date: str
+    direction: str = "out"
+    source_type: str = "project"
+    category: str = Field(..., min_length=1, max_length=140)
+    amount_vnd: int = Field(..., ge=0, le=50_000_000_000)
+    note: str = ""
+
+
+@router.get("/finances")
+def list_finances(
+    scope_type: Optional[str] = None,
+    household_id: Optional[int] = None,
+    team_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    require(user, "view", "view_summary")
+    q = db.query(FinancialLogEntry)
+    if scope_type:
+        q = q.filter(FinancialLogEntry.scope_type == scope_type)
+    if household_id:
+        q = q.filter(FinancialLogEntry.household_id == household_id)
+    if team_id:
+        q = q.filter(FinancialLogEntry.team_id == team_id)
+    rows = q.order_by(FinancialLogEntry.entry_date.desc(), FinancialLogEntry.id.desc()).all()
+    by_src = {"project": 0, "family": 0, "tht": 0}
+    tot_in, tot_out = 0, 0
+    for r in rows:
+        if r.direction == "in":
+            tot_in += r.amount_vnd or 0
+        else:
+            tot_out += r.amount_vnd or 0
+        if r.source_type in by_src:
+            by_src[r.source_type] += r.amount_vnd or 0
+    return {
+        "summary": {"total_in": tot_in, "total_out": tot_out, "balance": tot_in - tot_out, "by_source": by_src},
+        "items": [
+            {
+                "id": r.id, "scope_type": r.scope_type, "household_id": r.household_id, "team_id": r.team_id,
+                "entry_date": r.entry_date, "direction": r.direction, "source_type": r.source_type,
+                "category": r.category, "amount_vnd": r.amount_vnd, "note": r.note,
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.post("/finances")
+def create_finance(payload: FinLogIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "create", "edit")
+    row = FinancialLogEntry(**payload.model_dump(), created_by=user.id)
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {"id": row.id}
+
+
+@router.delete("/finances/{entry_id}")
+def delete_finance(entry_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "delete", "edit")
+    row = db.query(FinancialLogEntry).filter(FinancialLogEntry.id == entry_id).first()
+    if not row:
+        raise HTTPException(404, "Not found")
+    db.delete(row)
+    db.commit()
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------------------
+# 5. HALF-DAY ATTENDANCE (CHẤM CÔNG 1/2 NGÀY: SÁNG / CHIỀU)
+# ------------------------------------------------------------------------------
+class AttendanceIn(BaseModel):
+    team_id: Optional[int] = None
+    household_id: Optional[int] = None
+    work_date: str
+    session: str = "Sáng"  # Sáng | Chiều
+    member_name: str = Field(..., min_length=1, max_length=120)
+    task_note: str = ""
+    wage_vnd: int = Field(0, ge=0, le=50_000_000)
+
+
+@router.get("/attendance")
+def list_attendance(team_id: Optional[int] = None, household_id: Optional[int] = None, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "view", "view_summary")
+    q = db.query(AttendanceLog)
+    if team_id:
+        q = q.filter(AttendanceLog.team_id == team_id)
+    if household_id:
+        q = q.filter(AttendanceLog.household_id == household_id)
+    rows = q.order_by(AttendanceLog.work_date.desc(), AttendanceLog.id.desc()).all()
+    total_days = len(rows) * 0.5
+    total_wage = sum(r.wage_vnd or 0 for r in rows)
+    return {
+        "summary": {"total_half_days": len(rows), "total_days": total_days, "total_wage_vnd": total_wage},
+        "items": [
+            {
+                "id": r.id, "team_id": r.team_id, "household_id": r.household_id,
+                "work_date": r.work_date, "session": r.session, "member_name": r.member_name,
+                "task_note": r.task_note, "wage_vnd": r.wage_vnd,
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.post("/attendance")
+def create_attendance(payload: AttendanceIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "create", "edit")
+    row = AttendanceLog(**payload.model_dump(), created_by=user.id)
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {"id": row.id}
+
+
+@router.delete("/attendance/{att_id}")
+def delete_attendance(att_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "delete", "edit")
+    row = db.query(AttendanceLog).filter(AttendanceLog.id == att_id).first()
+    if not row:
+        raise HTTPException(404, "Not found")
+    db.delete(row)
+    db.commit()
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------------------
+# 6. PRODUCTION LOGS, FIXED ASSETS & MATERIALS (THT / HO / MN)
+# ------------------------------------------------------------------------------
+class ProdLogIn(BaseModel):
+    scope_type: str = "THT"
+    team_id: Optional[int] = None
+    household_id: Optional[int] = None
+    log_date: str
+    log_kind: str = "production"
+    item_name: str = Field(..., min_length=1, max_length=180)
+    quantity: float = Field(0, ge=0, le=1_000_000)
+    unit: str = ""
+    value_vnd: int = Field(0, ge=0, le=50_000_000_000)
+    status: str = "Tốt"
+    notes: str = ""
+
+
+@router.get("/production")
+def list_production(
+    scope_type: Optional[str] = None,
+    log_kind: Optional[str] = None,
+    team_id: Optional[int] = None,
+    household_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    require(user, "view", "view_summary")
+    q = db.query(ProductionLog)
+    if scope_type:
+        q = q.filter(ProductionLog.scope_type == scope_type)
+    if log_kind:
+        q = q.filter(ProductionLog.log_kind == log_kind)
+    if team_id:
+        q = q.filter(ProductionLog.team_id == team_id)
+    if household_id:
+        q = q.filter(ProductionLog.household_id == household_id)
+    rows = q.order_by(ProductionLog.log_date.desc(), ProductionLog.id.desc()).all()
+    return {
+        "items": [
+            {
+                "id": r.id, "scope_type": r.scope_type, "team_id": r.team_id, "household_id": r.household_id,
+                "log_date": r.log_date, "log_kind": r.log_kind, "item_name": r.item_name,
+                "quantity": r.quantity, "unit": r.unit, "value_vnd": r.value_vnd,
+                "status": r.status, "notes": r.notes,
+            }
+            for r in rows
+        ]
+    }
+
+
+@router.post("/production")
+def create_production(payload: ProdLogIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "create", "edit")
+    row = ProductionLog(**payload.model_dump(), created_by=user.id)
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {"id": row.id}
+
+
+@router.delete("/production/{pid}")
+def delete_production(pid: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "delete", "edit")
+    row = db.query(ProductionLog).filter(ProductionLog.id == pid).first()
+    if not row:
+        raise HTTPException(404, "Not found")
+    db.delete(row)
+    db.commit()
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------------------
+# 7. PROJECT DOCUMENTS VAULT
+# ------------------------------------------------------------------------------
+@router.get("/documents")
+def list_documents(scope_type: Optional[str] = None, team_id: Optional[int] = None, household_id: Optional[int] = None, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "view", "view_summary")
+    q = db.query(ProjectDocument)
+    if scope_type and scope_type != "ALL":
+        q = q.filter(ProjectDocument.scope_type == scope_type)
+    if team_id:
+        q = q.filter(ProjectDocument.team_id == team_id)
+    if household_id:
+        q = q.filter(ProjectDocument.household_id == household_id)
+    rows = q.order_by(ProjectDocument.id.desc()).all()
+    return {
+        "documents": [
+            {
+                "id": d.id, "scope_type": d.scope_type, "team_id": d.team_id, "household_id": d.household_id,
+                "doc_category": d.doc_category, "title": d.title, "file_url": d.file_url,
+                "file_name": d.file_name, "notes": d.notes, "uploaded_by": d.uploaded_by,
+                "created_at": d.created_at.strftime("%Y-%m-%d") if d.created_at else "",
+            }
+            for d in rows
+        ]
+    }
+
+
+@router.post("/documents")
+async def upload_document(
+    file: UploadFile = File(...),
+    scope_type: str = Form("THT"),
+    team_id: Optional[int] = Form(None),
+    household_id: Optional[int] = Form(None),
+    doc_category: str = Form("Tập huấn"),
+    title: str = Form(""),
+    notes: str = Form(""),
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    require(user, "create", "edit")
+    content = await file.read()
+    if not content or len(content) > 25 * 1024 * 1024:
+        raise HTTPException(400, "Tệp không hợp lệ hoặc vượt quá 25MB")
+    docs_dir = os.path.join(MEDIA_DIR, "docs")
+    os.makedirs(docs_dir, exist_ok=True)
+    ext = os.path.splitext(file.filename or "doc.pdf")[1].lower()[:10]
+    fname = f"doc_{scope_type}_{int(time.time())}_{user.id}{ext}"
+    with open(os.path.join(docs_dir, fname), "wb") as f:
+        f.write(content)
+    row = ProjectDocument(
+        scope_type=scope_type, team_id=team_id, household_id=household_id,
+        doc_category=doc_category, title=title.strip() or (file.filename or fname),
+        file_url=f"/media/docs/{fname}", file_name=file.filename or fname,
+        notes=notes, uploaded_by=getattr(user, "full_name", "") or user.username, created_by=user.id,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {"id": row.id, "file_url": row.file_url}
+
+
+@router.delete("/documents/{doc_id}")
+def delete_document(doc_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "delete", "edit")
+    row = db.query(ProjectDocument).filter(ProjectDocument.id == doc_id).first()
+    if not row:
+        raise HTTPException(404, "Not found")
+    db.delete(row)
+    db.commit()
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------------------
+# 8. VILLAGE LEADER INSPECTIONS (HOUSEHOLD + LIVESTOCK / CHĂN NUÔI)
+# ------------------------------------------------------------------------------
+class LeaderCheckIn(BaseModel):
+    village_id: Optional[int] = None
+    household_id: int
+    check_type: str = "ho"  # ho | chan_nuoi
+    check_date: str
+    inspector_name: str = ""
+    breed_support_ok: bool = False
+    material_support_ok: bool = False
+    counterpart_ok: bool = False
+    training_round: str = ""
+    plan_support_ok: bool = False
+    progress_pct: int = Field(0, ge=0, le=100)
+    notes: str = ""
+
+
+@router.get("/leader-checks")
+def list_leader_checks(check_type: Optional[str] = None, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "view", "view_summary")
+    q = db.query(LeaderCheckLog)
+    if check_type:
+        q = q.filter(LeaderCheckLog.check_type == check_type)
+    rows = q.order_by(LeaderCheckLog.check_date.desc(), LeaderCheckLog.id.desc()).all()
+    hhs = {h.id: h for h in db.query(Household).all()}
+    return {
+        "items": [
+            {
+                "id": r.id, "village_id": r.village_id, "household_id": r.household_id,
+                "smart_id": hhs[r.household_id].smart_id if r.household_id in hhs else "",
+                "head_name": hhs[r.household_id].head_name if r.household_id in hhs else "",
+                "check_type": r.check_type, "check_date": r.check_date, "inspector_name": r.inspector_name,
+                "breed_support_ok": r.breed_support_ok, "material_support_ok": r.material_support_ok,
+                "counterpart_ok": r.counterpart_ok, "training_round": r.training_round,
+                "plan_support_ok": r.plan_support_ok, "progress_pct": r.progress_pct, "notes": r.notes,
+            }
+            for r in rows
+        ]
+    }
+
+
+@router.post("/leader-checks")
+def create_leader_check(payload: LeaderCheckIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "create", "edit")
+    row = LeaderCheckLog(**payload.model_dump(), created_by=user.id)
+    if not row.inspector_name:
+        row.inspector_name = getattr(user, "full_name", "") or user.username
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {"id": row.id}
+
+
+@router.delete("/leader-checks/{cid}")
+def delete_leader_check(cid: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "delete", "edit")
+    row = db.query(LeaderCheckLog).filter(LeaderCheckLog.id == cid).first()
+    if not row:
+        raise HTTPException(404, "Not found")
+    db.delete(row)
+    db.commit()
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------------------
+# 9. SIMPLE FIELD OFFICER QUICK PROFILE UPDATE (NAME, ADDRESS, PROGRESS)
+# ------------------------------------------------------------------------------
+class QuickHhUpdate(BaseModel):
+    head_name: Optional[str] = None
+    address: Optional[str] = None
+    status: Optional[str] = None
+
+
+@router.put("/quick-hh/{hh_id}")
+def quick_update_hh(hh_id: int, payload: QuickHhUpdate, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "edit", "create")
+    h = db.query(Household).filter(Household.id == hh_id).first()
+    if not h:
+        raise HTTPException(404, "Household not found")
+    if payload.head_name and payload.head_name.strip():
+        h.head_name = payload.head_name.strip()
+    if payload.address is not None:
+        h.key_person_name = payload.address.strip()
+    if payload.status:
+        h.status = payload.status
+    audit(db, user, "update", "households", hh_id, f"Quick update: {h.head_name}")
+    db.commit()
+    return {"ok": True}

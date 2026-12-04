@@ -515,3 +515,133 @@ class FieldPhotoLog(Base):
     height = Column(Integer, default=0)
     created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class CooperativeTeam(Base):
+    """5 specialized THT teams (Nursery, Peanut Oil, Bamboo Shoot, Coffee Compost, CBT)."""
+    __tablename__ = "tht_teams"
+
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(30), unique=True, nullable=False, index=True)
+    name_vi = Column(String(180), nullable=False)
+    team_type = Column(String(80), nullable=False)
+    commune_code = Column(String(10), default="HP")
+    village_code = Column(String(30), default="")
+    village_name = Column(String(120), default="")
+    lat = Column(Float, nullable=True)
+    lng = Column(Float, nullable=True)
+    photo_url = Column(String(255), default="")
+    leader_name = Column(String(120), default="")
+    member_households_json = Column(Text, default="[]")
+    status = Column(String(40), default="Đang hoạt động")
+    notes = Column(Text, default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class HouseholdMember(Base):
+    """Family members participating in household / nursery / THT models."""
+    __tablename__ = "household_members"
+
+    id = Column(Integer, primary_key=True, index=True)
+    household_id = Column(Integer, ForeignKey("households.id"), nullable=False, index=True)
+    full_name = Column(String(120), nullable=False)
+    relation = Column(String(40), default="Thành viên")
+    birth_year = Column(Integer, nullable=True)
+    gender = Column(String(10), default="Nữ")
+    role_in_model = Column(String(100), default="")
+    phone = Column(String(30), default="")
+    photo_url = Column(String(255), default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class FinancialLogEntry(Base):
+    """Financial Logbook (Money In/Out, Project/Family/THT Capital) for HO & THT."""
+    __tablename__ = "financial_logbooks"
+
+    id = Column(Integer, primary_key=True, index=True)
+    scope_type = Column(String(10), default="HO", index=True)  # HO | THT
+    household_id = Column(Integer, ForeignKey("households.id"), nullable=True, index=True)
+    team_id = Column(Integer, ForeignKey("tht_teams.id"), nullable=True, index=True)
+    entry_date = Column(String(20), nullable=False)
+    direction = Column(String(10), default="out")  # in | out
+    source_type = Column(String(20), default="project")  # project | family | tht
+    category = Column(String(140), nullable=False)
+    amount_vnd = Column(Integer, default=0)
+    note = Column(Text, default="")
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class AttendanceLog(Base):
+    """Half-day (Sáng / Chiều = 0.5 day) labor attendance per household member."""
+    __tablename__ = "attendance_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    team_id = Column(Integer, ForeignKey("tht_teams.id"), nullable=True, index=True)
+    household_id = Column(Integer, ForeignKey("households.id"), nullable=True, index=True)
+    work_date = Column(String(20), nullable=False, index=True)
+    session = Column(String(20), default="Sáng")  # Sáng (0.5) | Chiều (0.5)
+    member_name = Column(String(120), nullable=False)
+    task_note = Column(String(200), default="")
+    wage_vnd = Column(Integer, default=0)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class ProductionLog(Base):
+    """Production log, fixed assets, nursery/HO supplies & Kindergarten materials/tech."""
+    __tablename__ = "production_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    scope_type = Column(String(10), default="THT", index=True)  # THT | HO | MN
+    team_id = Column(Integer, ForeignKey("tht_teams.id"), nullable=True, index=True)
+    household_id = Column(Integer, ForeignKey("households.id"), nullable=True, index=True)
+    log_date = Column(String(20), nullable=False)
+    log_kind = Column(String(30), default="production")  # production | fixed_asset | nursery_supply | supply | mn_raw | mn_tech
+    item_name = Column(String(180), nullable=False)
+    quantity = Column(Float, default=0.0)
+    unit = Column(String(40), default="")
+    value_vnd = Column(Integer, default=0)
+    status = Column(String(40), default="Tốt")
+    notes = Column(Text, default="")
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class ProjectDocument(Base):
+    """Uploaded training, production plan, THT charter/contracts & scanned forms."""
+    __tablename__ = "project_documents"
+
+    id = Column(Integer, primary_key=True, index=True)
+    scope_type = Column(String(10), default="THT", index=True)  # THT | HO | ALL
+    team_id = Column(Integer, ForeignKey("tht_teams.id"), nullable=True, index=True)
+    household_id = Column(Integer, ForeignKey("households.id"), nullable=True, index=True)
+    doc_category = Column(String(80), nullable=False)
+    title = Column(String(200), nullable=False)
+    file_url = Column(String(255), nullable=False)
+    file_name = Column(String(180), default="")
+    notes = Column(Text, default="")
+    uploaded_by = Column(String(120), default="")
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class LeaderCheckLog(Base):
+    """Village Leader / Checkpoint inspection for Households & Livestock (Chăn nuôi)."""
+    __tablename__ = "leader_check_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    village_id = Column(Integer, ForeignKey("villages.id"), nullable=True, index=True)
+    household_id = Column(Integer, ForeignKey("households.id"), nullable=False, index=True)
+    check_type = Column(String(20), default="ho")  # ho | chan_nuoi
+    check_date = Column(String(20), nullable=False)
+    inspector_name = Column(String(120), default="")
+    breed_support_ok = Column(Boolean, default=False)
+    material_support_ok = Column(Boolean, default=False)
+    counterpart_ok = Column(Boolean, default=False)
+    training_round = Column(String(60), default="")
+    plan_support_ok = Column(Boolean, default=False)
+    progress_pct = Column(Integer, default=0)
+    notes = Column(Text, default="")
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)

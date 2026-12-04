@@ -80,6 +80,7 @@
     const el = e.target;
     if (!el || el.tagName !== "INPUT") return;
     clearInvalid(el);
+    if (el.dataset.calcReady === "1" || el.dataset.money === "1") return;
 
     const isInt = el.dataset.num === "int" || INT_IDS.has(el.id);
     const isDec = el.dataset.num === "dec" || el.dataset.num === "coord" || DEC_IDS.has(el.id) || el.type === "number";

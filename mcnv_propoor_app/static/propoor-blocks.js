@@ -53,12 +53,14 @@ function ppCurUnit() { return ppIsVi() ? "VNĐ" : "USD"; }
 
 async function loadBlocksBar() {
   try {
-    const [data, actRes] = await Promise.all([
+    const [data, actRes, phRes] = await Promise.all([
       api("/api/propoor/blocks"),
       api("/api/propoor/activities").catch(() => ({ activities: [] })),
+      api("/api/propoor/photo-logs").catch(() => ({ photos: [] })),
     ]);
     PP.blocks = data.blocks || [];
     PP.activities = actRes.activities || [];
+    PP.photos = phRes.photos || [];
   } catch (e) {
     PP.blocks = [];
   }
@@ -130,6 +132,7 @@ function renderPortal() {
 
   const canV = id => (typeof canView === "function" ? canView(id) : true);
   const colCls = `pp-cols-${Math.min(4, Math.max(1, PP.blocks.length))}`;
+  const photoCnt = (PP.photos || []).length;
   const actionBtns = [
     canV("dashboard") ? `<button class="btn" onclick="openProjectWide('dashboard')">${esc(t("nav_dashboard"))}</button>` : "",
     canV("map") ? `<button class="btn" onclick="openMapForBlock(PP.blocks.length===1 ? PP.blocks[0].code : 'ALL')">${esc(t("nav_map"))}</button>` : "",
@@ -138,7 +141,8 @@ function renderPortal() {
     canV("propoor_budget") ? `<button class="btn" onclick="openProjectWide('propoor_budget')">${esc(t("nav_propoor_budget"))}</button>` : "",
     canV("propoor_coord") ? `<button class="btn" onclick="openProjectWide('propoor_coord')">${esc(t("nav_propoor_coord"))}</button>` : "",
     canV("propoor_leaders") ? `<button class="btn" onclick="openProjectWide('propoor_leaders')">${esc(t("nav_propoor_leaders"))}</button>` : "",
-    canV("propoor_photos") ? `<button class="btn" onclick="openProjectWide('propoor_photos')">📷 ${vi ? "Thư viện ảnh" : "Photo Gallery"}</button>` : "",
+    canV("propoor_photos") ? `<button class="btn" onclick="openProjectWide('propoor_photos')">📷 ${vi ? "Thư viện ảnh" : "Photo Gallery"} (${photoCnt})</button>` : "",
+    canV("propoor_ops") ? `<button class="btn" onclick="openProjectWide('propoor_ops')">📒 ${vi ? "Sổ tay Vận hành & THT" : "Operations"}</button>` : "",
   ].filter(Boolean).join("");
 
   host.innerHTML = `
@@ -201,7 +205,8 @@ function renderSidebar() {
       ${item("propoor_indicators", "chart", vi ? "Chỉ số & Báo cáo" : "Indicators & Report")}
       ${(PP.activeBlock === "MN" || PP.activeBlock === "ALL") ? item("mn_milk", "doc", t("nav_mn_milk")) : ""}
       ${can("view") ? item("me", "doc", t("nav_me")) : ""}
-      ${item("propoor_photos", "cam", vi ? "Nhật ký & Thư viện ảnh" : "Photo Log & Gallery")}
+      ${item("propoor_photos", "cam", vi ? `Thư viện ảnh (${(PP.photos || []).length})` : `Photos (${(PP.photos || []).length})`)}
+      ${item("propoor_ops", "doc", vi ? "Sổ tay Vận hành & THT" : "Operations & THT")}
       ${can("view") ? item("quality", "check", t("nav_quality")) : ""}
 
       <div class="pp-sb-sec">${vi ? "KẾ HOẠCH & TÀI CHÍNH" : "PLANNING & FINANCE"}</div>
@@ -236,7 +241,8 @@ function renderBlockTabs() {
     ["propoor_plan", vi ? "Kế hoạch" : "Workplan"],
     ["propoor_budget", vi ? "Ngân sách" : "Budget"],
     ["propoor_leaders", vi ? "Trưởng thôn" : "Leaders"],
-    ["propoor_photos", vi ? "Thư viện ảnh" : "Photos"],
+    ["propoor_photos", vi ? `Thư viện ảnh (${(PP.photos || []).length})` : `Photos (${(PP.photos || []).length})`],
+    ["propoor_ops", vi ? "Sổ tay THT" : "Operations"],
     ...(PP.activeBlock === "MN" ? [["mn_milk", vi ? "Sữa hạt & Dị ứng" : "Nut Milk & Safety"]] : []),
   ].filter(([id]) => canV(id));
   el.innerHTML = tabs.map(([id, lbl]) =>
@@ -694,8 +700,8 @@ async function renderPropoorPlan() {
         </tr></thead>
         <tbody>
           ${actAlerts.map(({ a, al }) => `<tr style="${al.level === "overdue" ? "background:#FEF2F2;" : al.level === "due_soon" ? "background:#FFF7ED;" : ""}">
-            <td><b>${esc(a.code)}</b></td>
-            <td><b>${esc(vi ? a.title_vi : (a.title_en || a.title_vi))}</b><div class="muted" style="font-size:12px">${esc(a.notes)}</div></td>
+            <td><b class="clickable" style="color:#107C41;text-decoration:underline;" onclick="if(typeof openPlanDetailModal==='function')openPlanDetailModal(${a.id})">${esc(a.code)}</b></td>
+            <td><b class="clickable" onclick="if(typeof openPlanDetailModal==='function')openPlanDetailModal(${a.id})">${esc(vi ? a.title_vi : (a.title_en || a.title_vi))}</b><div class="muted" style="font-size:12px">${esc(a.notes)}</div></td>
             <td><span class="badge clickable" onclick="selectPropoorBlock('${esc(a.target_group_code)}')">${esc(a.target_group_code)}</span></td>
             <td>
               <div>${esc(a.start_date)} → ${esc(a.end_date)}</div>
@@ -1023,8 +1029,8 @@ async function submitActivity(e, editId) {
     title_vi: val("da-tvi"), title_en: val("da-ten"), target_group_code: val("da-tg"),
     commune_code: val("da-com"), location_detail: val("da-loc"), start_date: val("da-sd"),
     end_date: val("da-ed"), participants: val("da-part"), indicator_codes: val("da-inds"),
-    budget_source: val("da-bsrc"), budget_planned: Number(val("da-bplan") || 0),
-    budget_actual: Number(val("da-bact") || 0), status: val("da-st"), notes: val("da-note"),
+    budget_source: val("da-bsrc"), budget_planned: typeof ppRawMoney === "function" ? ppRawMoney(val("da-bplan")) : Number(val("da-bplan") || 0),
+    budget_actual: typeof ppRawMoney === "function" ? ppRawMoney(val("da-bact")) : Number(val("da-bact") || 0), status: val("da-st"), notes: val("da-note"),
   };
   try {
     if (editId) await api(`/api/propoor/activities/${editId}`, { method: "PUT", body });
@@ -1126,7 +1132,8 @@ async function submitBudget(e, editId) {
   e.preventDefault();
   const body = {
     category: val("db-cat"), target_group_code: val("db-tg"), source: val("db-src"),
-    planned_vnd: Number(val("db-plan") || 0), disbursed_vnd: Number(val("db-disb") || 0),
+    planned_vnd: typeof ppRawMoney === "function" ? ppRawMoney(val("db-plan")) : Number(val("db-plan") || 0),
+    disbursed_vnd: typeof ppRawMoney === "function" ? ppRawMoney(val("db-disb")) : Number(val("db-disb") || 0),
     notes: val("db-note"),
   };
   try {

@@ -2148,6 +2148,21 @@
     .pp-ico-reports { background: linear-gradient(145deg, #F87171, #B91C1C); }
     .pp-ico-users { background: linear-gradient(145deg, #64748B, #334155); }
     .pp-ico-propoor_photos { background: linear-gradient(145deg, #EC4899, #9D174D); }
+    .pp-ico-propoor_ops { background: linear-gradient(145deg, #14B8A6, #0F766E); }
+
+    .pp-mkt-strip {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)) auto;
+      gap: 8px; align-items: stretch; margin-bottom: 12px;
+    }
+    .pp-mkt-card {
+      display: flex; align-items: center; gap: 9px; padding: 8px 11px;
+      background: #FFFFFF; border: 1px solid #CBD5E1; border-left: 3px solid #0284C7;
+      border-radius: 5px; box-shadow: 0 1px 4px rgba(15,23,42,0.05);
+    }
+    .pp-mkt-ico { font-size: 22px; flex-shrink: 0; }
+    .pp-mkt-lbl { font-size: 11px; font-weight: 700; color: #64748B; text-transform: uppercase; }
+    .pp-mkt-val { font-size: 13.5px; font-weight: 800; color: #0F172A; }
+    .pp-mkt-sub { font-size: 11px; color: #475569; }
 
     /* Field Photo Log & Home Gallery */
     .pp-portal-gallery {
@@ -2584,6 +2599,7 @@
         <div class="page-head">
           <h2 data-i18n="dash_title"></h2>
         </div>
+        <div id="pp-market-strip" class="pp-mkt-strip"></div>
         <div class="kpi-grid" id="kpi-grid"></div>
         <div class="chart-grid">
           <div class="card">
@@ -2985,6 +3001,7 @@
       <section class="view" id="v-propoor_coord"></section>
       <section class="view" id="v-propoor_leaders"></section>
       <section class="view" id="v-propoor_photos"></section>
+      <section class="view" id="v-propoor_ops"></section>
       <footer class="pp-footer" data-i18n="footer_copyright"></footer>
     </main>
   </div>
@@ -3348,18 +3365,20 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261204-75" />
-  <script src="/static/app.js?v=20261204-75"></script>
-  <script src="/static/validation-alerts.js?v=20261204-75"></script>
-  <script src="/static/photo-logs.js?v=20261204-75"></script>
-  <script src="/static/propoor-blocks.js?v=20261204-75"></script>
-  <script src="/static/mn-kindergarten.js?v=20261204-75"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261204-76" />
+  <script src="/static/app.js?v=20261204-76"></script>
+  <script src="/static/calculator-money.js?v=20261204-76"></script>
+  <script src="/static/validation-alerts.js?v=20261204-76"></script>
+  <script src="/static/photo-logs.js?v=20261204-76"></script>
+  <script src="/static/operations-suite.js?v=20261204-76"></script>
+  <script src="/static/propoor-blocks.js?v=20261204-76"></script>
+  <script src="/static/mn-kindergarten.js?v=20261204-76"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>
   <script src="/static/ai/ai-knowledge.js"></script>
-  <script src="/static/ai/ai-copilot.js?v=20261204-75"></script>
-  <script src="/static/ai/mcnv-ai.js?v=20261204-75"></script>
+  <script src="/static/ai/ai-copilot.js?v=20261204-76"></script>
+  <script src="/static/ai/mcnv-ai.js?v=20261204-76"></script>
 </body>
 
 </html>

@@ -1,0 +1,858 @@
+/* ============================================================================
+   PRO-POOR Phase 2 Operations Suite
+   - Live Market & Weather Widget (Huong Hoa Weather, VCB Rate, EVN, Petrolimex)
+   - 5 Specialized Cooperative Teams (THT) with 6 Pillars & Document Vault
+   - Individual Household 4-part Logbook + Family Members + Quick Simple Edit
+   - Half-day (0.5d) Attendance Logbook
+   - Investment Comparison Chart (Project vs Family vs THT)
+   - Village Leader Inspection (Household + Livestock / Chăn nuôi)
+   - Kindergarten Materials / Raw Ingredients / Tech Support
+   ============================================================================ */
+"use strict";
+
+(function () {
+  const OPS = {
+    tab: "tht",
+    selectedTeamId: null,
+    selectedHhId: null,
+    teams: [],
+    market: null,
+    invChart: null,
+  };
+  window.OPS = OPS;
+
+  const DOC_CATS = [
+    "Tập huấn",
+    "Phương án sản xuất",
+    "Đề án, quy chế tổ hợp tác",
+    "Hợp đồng hợp tác",
+    "Tài liệu liên quan thành lập tổ hợp tác",
+    "Kế hoạch phát triển sản xuất (scan)",
+    "Phiếu thẩm định xác minh",
+    "Danh sách thành viên tổ hợp tác",
+  ];
+
+  function moneyVal(n) {
+    return Number(n || 0).toLocaleString("vi-VN") + " đ";
+  }
+
+  // ---------------------------------------------------------------------------
+  // 1. LIVE MARKET & WEATHER WIDGET (Dashboard)
+  // ---------------------------------------------------------------------------
+  window.renderMarketWidget = async function (force = false) {
+    const host = document.getElementById("pp-market-strip");
+    if (!host) return;
+    try {
+      OPS.market = await api("/api/ops/market-info" + (force ? "?force=true" : ""));
+    } catch (_) {
+      return;
+    }
+    const m = OPS.market;
+    if (!m) return;
+    const w = m.weather || {};
+    const v = m.vcb || {};
+    const e = m.electricity || {};
+    const f = m.fuel || {};
+    host.innerHTML = `
+      <div class="pp-mkt-card">
+        <div class="pp-mkt-ico">🌤️</div>
+        <div>
+          <div class="pp-mkt-lbl">Thời tiết Hướng Hóa</div>
+          <div class="pp-mkt-val">${w.temp_c != null ? `${w.temp_c}°C` : "—"} • ${esc(w.desc || "")}</div>
+          <div class="pp-mkt-sub">Gió: ${w.wind_kmh != null ? w.wind_kmh + " km/h" : "—"}</div>
+        </div>
+      </div>
+      <div class="pp-mkt-card">
+        <div class="pp-mkt-ico">💱</div>
+        <div>
+          <div class="pp-mkt-lbl">Tỷ giá VCB (${esc(v.source || "VCB")})</div>
+          <div class="pp-mkt-val">USD: ${esc(v.usd_sell || "—")} đ</div>
+          <div class="pp-mkt-sub">Mua: ${esc(v.usd_buy || "—")} • EUR: ${esc(v.eur_sell || "—")}</div>
+        </div>
+      </div>
+      <div class="pp-mkt-card">
+        <div class="pp-mkt-ico">⚡</div>
+        <div>
+          <div class="pp-mkt-lbl">${esc(e.provider || "Giá điện EVN")}</div>
+          <div class="pp-mkt-val">B1: ${esc(e.tier1 || "")}</div>
+          <div class="pp-mkt-sub">B3: ${esc(e.tier3 || "")} • B6: ${esc(e.tier6 || "")}</div>
+        </div>
+      </div>
+      <div class="pp-mkt-card">
+        <div class="pp-mkt-ico">⛽</div>
+        <div>
+          <div class="pp-mkt-lbl">${esc(f.provider || "Petrolimex")}</div>
+          <div class="pp-mkt-val">RON95: ${esc(f.ron95 || "")}</div>
+          <div class="pp-mkt-sub">E5: ${esc(f.e5 || "")} • DO: ${esc(f.do || "")}</div>
+        </div>
+      </div>
+      <button type="button" class="btn ghost sm" onclick="renderMarketWidget(true)" title="Cập nhật (${esc(m.updated_at || "")})">🔄</button>
+    `;
+  };
+
+  // ---------------------------------------------------------------------------
+  // 2. PLAN DETAIL NAVIGATION DRAWER
+  // ---------------------------------------------------------------------------
+  window.openPlanDetailModal = function (actId) {
+    const acts = (typeof PP !== "undefined" && Array.isArray(PP.activities)) ? PP.activities : [];
+    const a = acts.find(x => x.id === actId);
+    if (!a) return;
+    const al = typeof ppComputeActivityAlert === "function" ? ppComputeActivityAlert(a) : { label: "", cls: "" };
+    const disbPct = a.budget_planned > 0 ? Math.round((a.budget_actual || 0) * 100 / a.budget_planned) : 0;
+    const html = `
+      <div class="modal-backdrop on" id="modal-pp-dynamic" onclick="if(event.target===this)closeDynModal()">
+        <div class="modal-box" style="max-width:680px;max-height:90vh;overflow-y:auto;">
+          <div class="modal-head">
+            <h3>📅 Chi tiết Kế hoạch: ${esc(a.code)}</h3>
+            <button class="x-btn" onclick="closeDynModal()">✕</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;font-size:14px;">
+            <div style="font-size:17px;font-weight:800;color:#1B5E20;">${esc(a.title_vi)}</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <span class="badge">${esc(a.target_group_code)}</span>
+              <span class="badge">${esc(a.commune_code)} ${a.village_code ? `(${esc(a.village_code)})` : ""}</span>
+              ${al.label ? `<span class="pp-alt-badge ${al.cls}">${esc(al.label)}</span>` : ""}
+            </div>
+            <div class="card" style="background:#F8FAFC;padding:10px 12px;">
+              <div><b>Thời gian thực hiện:</b> ${esc(a.start_date)} → ${esc(a.end_date)}</div>
+              <div><b>Địa điểm chi tiết:</b> ${esc(a.location_detail || "Theo địa bàn 2 xã")}</div>
+              <div><b>Nhân sự tham gia:</b> ${esc(a.participants || "Cán bộ dự án, Trưởng thôn, Hộ dân")}</div>
+              <div><b>Chỉ số áp dụng:</b> <code>${esc(a.indicator_codes || "—")}</code></div>
+            </div>
+            <div class="card" style="background:#F0FDF4;padding:10px 12px;border-color:#C6D6CC;">
+              <div><b>Ngân sách dự toán (${esc(a.budget_source)}):</b> <b style="color:#107C41;">${moneyVal(a.budget_planned)}</b></div>
+              <div><b>Thực chi / Giải ngân:</b> <b>${moneyVal(a.budget_actual)}</b> (${disbPct}%)</div>
+            </div>
+            ${a.notes ? `<div><b>Nội dung chi tiết / Đầu mục:</b><div style="margin-top:4px;white-space:pre-wrap;">${esc(a.notes)}</div></div>` : ""}
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn ghost" onclick="closeDynModal()">Đóng</button>
+            ${can("edit") ? `<button type="button" class="btn" onclick="closeDynModal();openActivityForm(${a.id})">✏️ Cập nhật tiến độ / sửa</button>` : ""}
+          </div>
+        </div>
+      </div>`;
+    document.body.insertAdjacentHTML("beforeend", html);
+  };
+
+  // ---------------------------------------------------------------------------
+  // 3. MAIN OPERATIONS HUB (#v-propoor_ops)
+  // ---------------------------------------------------------------------------
+  window.setOpsTab = function (tab) {
+    OPS.tab = tab;
+    renderPropoorOps();
+  };
+
+  window.renderPropoorOps = async function () {
+    const host = document.getElementById("v-propoor_ops");
+    if (!host) return;
+    host.innerHTML = `<div class="empty">Đang tải dữ liệu sổ tay vận hành...</div>`;
+
+    const tabs = [
+      ["tht", "🏢 Tổ hợp tác (5 Tổ)"],
+      ["ho", "👨‍👩‍👧 Hộ cá thể & Thành viên"],
+      ["att", "⏱️ Chấm công 1/2 ngày"],
+      ["chk", "🏡 Kiểm tra Trưởng thôn"],
+      ["mn_ops", "🍼 Mầm non (Vật tư/NL/KT)"],
+      ["plan3y", "📅 Kế hoạch 3 năm & Giải ngân"],
+    ];
+
+    const navHtml = `
+      <div class="page-head" style="flex-wrap:wrap;gap:8px;">
+        <h2>📒 Sổ tay Vận hành, Tài chính, Chấm công & Tài liệu</h2>
+        <button type="button" class="btn ghost sm" onclick="openMoneyCalculator(null)">🧮 Máy tính cầm tay</button>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+        ${tabs.map(([id, lbl]) => `<button type="button" class="pp-tab-btn${OPS.tab === id ? " active" : ""}" onclick="setOpsTab('${id}')">${lbl}</button>`).join("")}
+      </div>
+      <div id="ops-tab-body"></div>
+    `;
+    host.innerHTML = navHtml;
+
+    if (OPS.tab === "tht") await renderOpsTht();
+    else if (OPS.tab === "ho") await renderOpsHo();
+    else if (OPS.tab === "att") await renderOpsAttendance();
+    else if (OPS.tab === "chk") await renderOpsLeaderChecks();
+    else if (OPS.tab === "mn_ops") await renderOpsMnExtras();
+    else if (OPS.tab === "plan3y") await renderOpsPlan3Y();
+  };
+
+  // --- TAB 1: 5 THT TEAMS + 6 PILLARS + CHART ---
+  async function renderOpsTht() {
+    const body = document.getElementById("ops-tab-body");
+    if (!body) return;
+    const tRes = await api("/api/ops/tht-teams");
+    OPS.teams = tRes.teams || [];
+    if (!OPS.selectedTeamId && OPS.teams.length) OPS.selectedTeamId = OPS.teams[0].id;
+    const team = OPS.teams.find(x => x.id === OPS.selectedTeamId) || OPS.teams[0];
+    if (!team) { body.innerHTML = `<div class="card">Chưa có Tổ hợp tác</div>`; return; }
+
+    const [finRes, attRes, prodRes, docRes] = await Promise.all([
+      api(`/api/ops/finances?scope_type=THT&team_id=${team.id}`),
+      api(`/api/ops/attendance?team_id=${team.id}`),
+      api(`/api/ops/production?scope_type=THT&team_id=${team.id}`),
+      api(`/api/ops/documents?scope_type=THT&team_id=${team.id}`),
+    ]);
+
+    const hhs = (typeof S !== "undefined" && Array.isArray(S.hh)) ? S.hh : [];
+    const memberHhs = hhs.filter(h => (team.member_households || []).includes(h.id));
+    const fs = finRes.summary || { total_in: 0, total_out: 0, balance: 0, by_source: {} };
+
+    body.innerHTML = `
+      <div class="card" style="margin-bottom:12px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${OPS.teams.map(t => `<button type="button" class="btn sm ${t.id === team.id ? "" : "ghost"}" onclick="OPS.selectedTeamId=${t.id};renderPropoorOps();">${esc(t.name_vi)}</button>`).join("")}
+          </div>
+          ${can("edit", "create") ? `<button type="button" class="btn ghost sm" onclick="openTeamEditModal(${team.id})">✏️ Sửa thông tin Tổ & GPS</button>` : ""}
+        </div>
+        <div style="margin-top:10px;padding-top:10px;border-top:1px solid #E2E8F0;display:flex;gap:14px;flex-wrap:wrap;font-size:13.5px;">
+          <div><b>Mã tổ:</b> ${esc(team.code)}</div>
+          <div><b>Loại hình:</b> ${esc(team.team_type)}</div>
+          <div><b>Thôn/Xã:</b> ${esc(team.village_name)} (${esc(team.commune_code)})</div>
+          <div><b>GPS:</b> ${team.lat && team.lng ? `${team.lat}, ${team.lng}` : "Chưa có"}</div>
+          <div><b>Tổ trưởng:</b> ${esc(team.leader_name || "Đang cập nhật")}</div>
+          <div><b>Ghi chú:</b> ${esc(team.notes)}</div>
+        </div>
+      </div>
+
+      <div class="kpi-grid" style="margin-bottom:12px;">
+        <div class="kpi"><div class="lbl">Tiền vào (Thu/Cấp)</div><div class="val">${moneyVal(fs.total_in)}</div></div>
+        <div class="kpi"><div class="lbl">Tiền ra (Chi SX)</div><div class="val">${moneyVal(fs.total_out)}</div></div>
+        <div class="kpi"><div class="lbl">Tồn quỹ THT</div><div class="val">${moneyVal(fs.balance)}</div></div>
+        <div class="kpi"><div class="lbl">Tổng công (1/2 ngày)</div><div class="val">${attRes.summary ? attRes.summary.total_days : 0} ngày</div></div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:12px;">
+        <div class="card">
+          <h3 style="margin-top:0;">📊 Biểu đồ Nguồn vốn Đầu tư (Dự án / Gia đình / THT)</h3>
+          <canvas id="ops-inv-chart" height="190"></canvas>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <h3 style="margin:0;">👥 Hộ tham gia mô hình (${memberHhs.length} hộ)</h3>
+          </div>
+          <div style="font-size:13px;">
+            ${memberHhs.length ? memberHhs.map(h => `<div style="padding:4px 0;border-bottom:1px solid #F1F5F9;"><b>${esc(h.smart_id)}</b> — ${esc(h.head_name)} (${esc(h.model_type)})</div>`).join("") : `<div class="muted">Bấm "Sửa thông tin Tổ & GPS" để chọn danh sách các hộ tham gia (VD: 4 hộ Vườn ươm keo giống).</div>`}
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+          <h3 style="margin:0;">📒 Nhật ký Tài chính Tổ hợp tác (Tiền vào / ra)</h3>
+          ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openFinModal('THT', null, ${team.id})">+ Ghi thu/chi</button>` : ""}
+        </div>
+        <table>
+          <thead><tr><th>Ngày</th><th>Loại</th><th>Nguồn vốn</th><th>Hạng mục</th><th class="num">Số tiền</th><th>Ghi chú</th><th></th></tr></thead>
+          <tbody>
+            ${(finRes.items || []).map(x => `<tr>
+              <td>${esc(x.entry_date)}</td>
+              <td>${x.direction === "in" ? "🟢 Thu" : "🔴 Chi"}</td>
+              <td>${x.source_type === "project" ? "Dự án MCNV" : x.source_type === "family" ? "Gia đình" : "Quỹ THT"}</td>
+              <td>${esc(x.category)}</td>
+              <td class="num"><b>${moneyVal(x.amount_vnd)}</b></td>
+              <td>${esc(x.note)}</td>
+              <td>${can("delete", "edit") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/finances/${x.id}')">🗑️</button>` : ""}</td>
+            </tr>`).join("") || `<tr><td colspan="7" class="empty">Chưa có giao dịch tài chính nào</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card" style="margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+          <h3 style="margin:0;">🏭 Nhật ký Sản xuất, Tài sản cố định & Sổ Vật tư Vườn ươm</h3>
+          ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openProdModal('THT', null, ${team.id})">+ Ghi nhật ký / Vật tư / TSCĐ</button>` : ""}
+        </div>
+        <table>
+          <thead><tr><th>Ngày</th><th>Phân loại</th><th>Nội dung / Vật tư / Tài sản</th><th class="num">SL</th><th>ĐVT</th><th class="num">Giá trị</th><th>Tình trạng</th><th></th></tr></thead>
+          <tbody>
+            ${(prodRes.items || []).map(x => `<tr>
+              <td>${esc(x.log_date)}</td>
+              <td><span class="badge">${x.log_kind === "fixed_asset" ? "Tài sản CĐ" : x.log_kind === "nursery_supply" ? "Vật tư vườn ươm" : "Nhật ký SX"}</span></td>
+              <td><b>${esc(x.item_name)}</b><div class="muted" style="font-size:11.5px">${esc(x.notes)}</div></td>
+              <td class="num">${x.quantity}</td>
+              <td>${esc(x.unit)}</td>
+              <td class="num">${moneyVal(x.value_vnd)}</td>
+              <td>${esc(x.status)}</td>
+              <td>${can("delete", "edit") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/production/${x.id}')">🗑️</button>` : ""}</td>
+            </tr>`).join("") || `<tr><td colspan="8" class="empty">Chưa có ghi nhận sản xuất / vật tư / tài sản cố định</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+          <h3 style="margin:0;">📁 Tài liệu THT (Tập huấn, Phương án SX, Đề án/Quy chế, Hợp đồng, Thành lập, Scan PTSX)</h3>
+          ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openDocUploadModal('THT', null, ${team.id})">+ Tải tài liệu lên</button>` : ""}
+        </div>
+        <table>
+          <thead><tr><th>Loại tài liệu</th><th>Tiêu đề</th><th>Người tải</th><th>Ngày</th><th>Tệp</th><th></th></tr></thead>
+          <tbody>
+            ${(docRes.documents || []).map(d => `<tr>
+              <td><span class="badge">${esc(d.doc_category)}</span></td>
+              <td><b>${esc(d.title)}</b></td>
+              <td>${esc(d.uploaded_by)}</td>
+              <td>${esc(d.created_at)}</td>
+              <td><a class="btn ghost sm" href="${esc(d.file_url)}" target="_blank">📄 Mở / Tải</a></td>
+              <td>${can("delete", "edit") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/documents/${d.id}')">🗑️</button>` : ""}</td>
+            </tr>`).join("") || `<tr><td colspan="6" class="empty">Chưa có tài liệu nào được tải lên</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    drawOpsInvChart(fs.by_source || {});
+  }
+
+  function drawOpsInvChart(bySrc) {
+    const cv = document.getElementById("ops-inv-chart");
+    if (!cv || typeof Chart === "undefined") return;
+    if (OPS.invChart) { try { OPS.invChart.destroy(); } catch (_) {} }
+    OPS.invChart = new Chart(cv.getContext("2d"), {
+      type: "bar",
+      data: {
+        labels: ["Dự án MCNV", "Gia đình đối ứng", "Quỹ Tổ hợp tác"],
+        datasets: [{
+          label: "Vốn đầu tư (VNĐ)",
+          data: [bySrc.project || 0, bySrc.family || 0, bySrc.tht || 0],
+          backgroundColor: ["#107C41", "#F59E0B", "#0284C7"],
+        }],
+      },
+      options: { responsive: true, plugins: { legend: { display: false } } },
+    });
+  }
+
+  // --- TAB 2: INDIVIDUAL HOUSEHOLD 4 PARTS + FAMILY MEMBERS + QUICK SIMPLE EDIT ---
+  async function renderOpsHo() {
+    const body = document.getElementById("ops-tab-body");
+    if (!body) return;
+    const hhs = (typeof S !== "undefined" && Array.isArray(S.hh)) ? S.hh : [];
+    if (!OPS.selectedHhId && hhs.length) OPS.selectedHhId = hhs[0].id;
+    const hh = hhs.find(h => h.id === OPS.selectedHhId) || hhs[0];
+    if (!hh) { body.innerHTML = `<div class="card">Chưa có hộ gia đình nào</div>`; return; }
+
+    const [memRes, finRes, prodRes, docRes] = await Promise.all([
+      api(`/api/ops/members?household_id=${hh.id}`),
+      api(`/api/ops/finances?scope_type=HO&household_id=${hh.id}`),
+      api(`/api/ops/production?scope_type=HO&household_id=${hh.id}`),
+      api(`/api/ops/documents?scope_type=HO&household_id=${hh.id}`),
+    ]);
+    const fs = finRes.summary || { total_in: 0, total_out: 0, balance: 0, by_source: {} };
+
+    body.innerHTML = `
+      <div class="card" style="margin-bottom:12px;">
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;">
+          <div style="flex:1;min-width:240px;">
+            <label class="fl" style="font-size:14px;">Chọn Hộ cá thể:</label>
+            <select style="font-size:15px;font-weight:700;padding:8px;" onchange="OPS.selectedHhId=Number(this.value);renderPropoorOps();">
+              ${hhs.map(h => `<option value="${h.id}" ${h.id === hh.id ? "selected" : ""}>${esc(h.smart_id)} — ${esc(h.head_name)} (${esc(h.village_vi || "")})</option>`).join("")}
+            </select>
+          </div>
+          ${can("edit", "create") ? `<button type="button" class="btn" style="font-size:14px;padding:10px 14px;" onclick="openQuickHhModal(${hh.id})">✏️ Sửa nhanh Tên hộ / Địa chỉ</button>` : ""}
+        </div>
+        <div style="margin-top:8px;font-size:14px;display:flex;gap:16px;flex-wrap:wrap;">
+          <span><b>Chủ hộ:</b> ${esc(hh.head_name)}</span>
+          <span><b>Phụ nữ hưởng lợi:</b> ${esc(hh.beneficiary_woman_name)}</span>
+          <span><b>Mô hình:</b> ${esc(hh.model_type)}</span>
+          <span><b>Địa chỉ / Thôn:</b> ${esc(hh.key_person_name || hh.village_vi || "")}</span>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:12px;margin-bottom:12px;">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <h3 style="margin:0;">👨‍👩‍👧 Thành viên gia đình (${(memRes.members || []).length})</h3>
+            ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openMemberModal(${hh.id})">+ Thêm thành viên</button>` : ""}
+          </div>
+          <table>
+            <thead><tr><th>Họ tên</th><th>Quan hệ</th><th>Năm sinh</th><th>Vai trò</th><th></th></tr></thead>
+            <tbody>
+              ${(memRes.members || []).map(m => `<tr>
+                <td><b>${esc(m.full_name)}</b></td><td>${esc(m.relation)}</td><td>${m.birth_year || "—"}</td><td>${esc(m.role_in_model)}</td>
+                <td>${can("delete", "edit") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/members/${m.id}')">🗑️</button>` : ""}</td>
+              </tr>`).join("") || `<tr><td colspan="5" class="empty">Chưa nhập thành viên gia đình</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0;">📊 Biểu đồ Đầu tư Dự án vs Gia đình</h3>
+          <canvas id="ops-inv-chart" height="180"></canvas>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+          <h3 style="margin:0;">3. Nhật ký Tài chính Hộ (Financial Logbook) — Thu: ${moneyVal(fs.total_in)} | Chi: ${moneyVal(fs.total_out)}</h3>
+          ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openFinModal('HO', ${hh.id}, null)">+ Ghi thu/chi hộ</button>` : ""}
+        </div>
+        <table>
+          <thead><tr><th>Ngày</th><th>Loại</th><th>Nguồn</th><th>Nội dung</th><th class="num">Số tiền</th><th></th></tr></thead>
+          <tbody>
+            ${(finRes.items || []).map(x => `<tr>
+              <td>${esc(x.entry_date)}</td>
+              <td>${x.direction === "in" ? "🟢 Thu" : "🔴 Chi"}</td>
+              <td>${x.source_type === "project" ? "Dự án" : "Gia đình"}</td>
+              <td>${esc(x.category)}</td>
+              <td class="num"><b>${moneyVal(x.amount_vnd)}</b></td>
+              <td>${can("delete", "edit") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/finances/${x.id}')">🗑️</button>` : ""}</td>
+            </tr>`).join("") || `<tr><td colspan="6" class="empty">Chưa có ghi chép tài chính hộ</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card" style="margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+          <h3 style="margin:0;">4. Danh mục Vật tư & Hồ sơ Plan Scan / Thẩm định</h3>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openProdModal('HO', ${hh.id}, null)">+ Thêm vật tư</button>` : ""}
+            ${can("create", "edit") ? `<button type="button" class="btn ghost sm" onclick="openDocUploadModal('HO', ${hh.id}, null)">+ Tải scan Kế hoạch / Thẩm định</button>` : ""}
+            <button type="button" class="btn ghost sm" onclick="go('propoor_photos')">📷 Ảnh hoạt động hộ</button>
+          </div>
+        </div>
+        <table>
+          <thead><tr><th>Ngày</th><th>Tên vật tư / Tài liệu</th><th class="num">SL</th><th>ĐVT</th><th class="num">Giá trị</th><th></th></tr></thead>
+          <tbody>
+            ${(prodRes.items || []).map(x => `<tr>
+              <td>${esc(x.log_date)}</td><td><b>${esc(x.item_name)}</b></td><td class="num">${x.quantity}</td><td>${esc(x.unit)}</td><td class="num">${moneyVal(x.value_vnd)}</td>
+              <td>${can("delete", "edit") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/production/${x.id}')">🗑️</button>` : ""}</td>
+            </tr>`).join("")}
+            ${(docRes.documents || []).map(d => `<tr>
+              <td>${esc(d.created_at)}</td><td><span class="badge">${esc(d.doc_category)}</span> <b>${esc(d.title)}</b></td><td colspan="2"><a href="${esc(d.file_url)}" target="_blank">📄 Mở file</a></td><td></td>
+              <td>${can("delete", "edit") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/documents/${d.id}')">🗑️</button>` : ""}</td>
+            </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+    drawOpsInvChart(fs.by_source || {});
+  }
+
+  // --- TAB 3: HALF-DAY ATTENDANCE (CHẤM CÔNG 1/2 NGÀY) ---
+  async function renderOpsAttendance() {
+    const body = document.getElementById("ops-tab-body");
+    if (!body) return;
+    const [attRes, tRes] = await Promise.all([api("/api/ops/attendance"), api("/api/ops/tht-teams")]);
+    OPS.teams = tRes.teams || [];
+    const sm = attRes.summary || { total_half_days: 0, total_days: 0, total_wage_vnd: 0 };
+    body.innerHTML = `
+      <div class="kpi-grid" style="margin-bottom:12px;">
+        <div class="kpi"><div class="lbl">Số ca chấm công (1/2 ngày)</div><div class="val">${sm.total_half_days} ca</div></div>
+        <div class="kpi"><div class="lbl">Tổng ngày công quy đổi</div><div class="val">${sm.total_days} ngày</div></div>
+        <div class="kpi"><div class="lbl">Tổng tiền công</div><div class="val">${moneyVal(sm.total_wage_vnd)}</div></div>
+      </div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+          <h3 style="margin:0;">⏱️ Biểu Chấm công Nhân sự (Theo buổi Sáng / Chiều = 0,5 ngày)</h3>
+          ${can("create", "edit") ? `<button type="button" class="btn" onclick="openAttendanceModal()">+ Chấm công 1/2 ngày</button>` : ""}
+        </div>
+        <table>
+          <thead><tr><th>Ngày</th><th>Buổi (0,5 ngày)</th><th>Nhân sự</th><th>Công việc</th><th class="num">Tiền công (VNĐ)</th><th></th></tr></thead>
+          <tbody>
+            ${(attRes.items || []).map(a => `<tr>
+              <td>${esc(a.work_date)}</td>
+              <td><span class="badge ${a.session === "Sáng" ? "ok" : "warn"}">${esc(a.session)} (0,5)</span></td>
+              <td><b>${esc(a.member_name)}</b></td>
+              <td>${esc(a.task_note)}</td>
+              <td class="num">${moneyVal(a.wage_vnd)}</td>
+              <td>${can("delete", "edit") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/attendance/${a.id}')">🗑️</button>` : ""}</td>
+            </tr>`).join("") || `<tr><td colspan="6" class="empty">Chưa có dữ liệu chấm công</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  // --- TAB 4: VILLAGE LEADER CHECKS (HỘ & CHĂN NUÔI) ---
+  async function renderOpsLeaderChecks() {
+    const body = document.getElementById("ops-tab-body");
+    if (!body) return;
+    const res = await api("/api/ops/leader-checks");
+    body.innerHTML = `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+          <h3 style="margin:0;">🏡 Kiểm tra của Trưởng thôn / Điểm chốt (Kiểm tra Hộ & Chăn nuôi)</h3>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openLeaderCheckModal('ho')">+ Kiểm tra Hộ</button>` : ""}
+            ${can("create", "edit") ? `<button type="button" class="btn ghost sm" onclick="openLeaderCheckModal('chan_nuoi')">+ Kiểm tra Chăn nuôi</button>` : ""}
+          </div>
+        </div>
+        <table>
+          <thead><tr><th>Ngày</th><th>Loại</th><th>Mã / Chủ hộ</th><th>Con giống</th><th>Vật tư</th><th>Đối ứng</th><th>Tập huấn</th><th>Lập KH</th><th class="num">Tiến độ</th><th>Ghi chú</th><th></th></tr></thead>
+          <tbody>
+            ${(res.items || []).map(c => `<tr>
+              <td>${esc(c.check_date)}</td>
+              <td><span class="badge">${c.check_type === "chan_nuoi" ? "🐄 Chăn nuôi" : "🏡 Kiểm tra hộ"}</span></td>
+              <td><b>${esc(c.smart_id)}</b> — ${esc(c.head_name)}</td>
+              <td class="ctr">${c.breed_support_ok ? "✅" : "—"}</td>
+              <td class="ctr">${c.material_support_ok ? "✅" : "—"}</td>
+              <td class="ctr">${c.counterpart_ok ? "✅" : "—"}</td>
+              <td>${esc(c.training_round || "—")}</td>
+              <td class="ctr">${c.plan_support_ok ? "✅" : "—"}</td>
+              <td class="num"><b>${c.progress_pct}%</b></td>
+              <td>${esc(c.notes)}</td>
+              <td>${can("delete", "edit") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/leader-checks/${c.id}')">🗑️</button>` : ""}</td>
+            </tr>`).join("") || `<tr><td colspan="11" class="empty">Chưa có phiếu kiểm tra của Trưởng thôn</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  // --- TAB 5: KINDERGARTEN 4 ITEMS ---
+  async function renderOpsMnExtras() {
+    const body = document.getElementById("ops-tab-body");
+    if (!body) return;
+    const res = await api("/api/ops/production?scope_type=MN");
+    body.innerHTML = `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+          <h3 style="margin:0;">🍼 Mầm non: 1. Vật tư • 2. Nguyên liệu • 3. Hỗ trợ kỹ thuật • 4. Theo dõi dinh dưỡng</h3>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openProdModal('MN', null, null)">+ Thêm Vật tư / Nguyên liệu / Kỹ thuật</button>` : ""}
+            <button type="button" class="btn ghost sm" onclick="go('mn_milk')">🥛 Mở Theo dõi Dinh dưỡng (Sữa hạt)</button>
+          </div>
+        </div>
+        <table>
+          <thead><tr><th>Ngày</th><th>Hạng mục</th><th>Tên vật tư / Nguyên liệu / Nội dung KT</th><th class="num">SL</th><th>ĐVT</th><th class="num">Giá trị</th><th>Ghi chú</th><th></th></tr></thead>
+          <tbody>
+            ${(res.items || []).map(x => `<tr>
+              <td>${esc(x.log_date)}</td>
+              <td><span class="badge">${x.log_kind === "mn_raw" ? "Nguyên liệu" : x.log_kind === "mn_tech" ? "Hỗ trợ KT" : "Vật tư MN"}</span></td>
+              <td><b>${esc(x.item_name)}</b></td>
+              <td class="num">${x.quantity}</td>
+              <td>${esc(x.unit)}</td>
+              <td class="num">${moneyVal(x.value_vnd)}</td>
+              <td>${esc(x.notes)}</td>
+              <td>${can("delete", "edit") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/production/${x.id}')">🗑️</button>` : ""}</td>
+            </tr>`).join("") || `<tr><td colspan="8" class="empty">Chưa có dữ liệu Vật tư / Nguyên liệu / Hỗ trợ kỹ thuật Mầm non</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  // --- TAB 6: 3-YEAR MASTER PLAN & DISBURSEMENT ---
+  async function renderOpsPlan3Y() {
+    const body = document.getElementById("ops-tab-body");
+    if (!body) return;
+    const actRes = await api("/api/propoor/activities");
+    if (typeof PP !== "undefined") PP.activities = actRes.activities || [];
+    const acts = actRes.activities || [];
+    body.innerHTML = `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+          <h3 style="margin:0;">📅 Kế hoạch Tổng thể 3 năm, Từng năm & Tiến độ Giải ngân (Bấm từng dòng để xem chi tiết)</h3>
+          <button type="button" class="btn ghost sm" onclick="go('propoor_plan')">Mở trang Kế hoạch đầy đủ</button>
+        </div>
+        <table>
+          <thead><tr><th>Mã</th><th>Tên hoạt động / Đầu mục</th><th>Thời gian</th><th class="num">Dự toán</th><th class="num">Giải ngân</th><th class="num">% GN</th><th>Chi tiết</th></tr></thead>
+          <tbody>
+            ${acts.map(a => {
+              const pct = a.budget_planned > 0 ? Math.round((a.budget_actual || 0) * 100 / a.budget_planned) : 0;
+              return `<tr>
+                <td><b>${esc(a.code)}</b></td>
+                <td><b>${esc(a.title_vi)}</b></td>
+                <td>${esc(a.start_date)} → ${esc(a.end_date)}</td>
+                <td class="num">${moneyVal(a.budget_planned)}</td>
+                <td class="num">${moneyVal(a.budget_actual)}</td>
+                <td class="num"><b>${pct}%</b></td>
+                <td><button type="button" class="btn ghost sm" onclick="openPlanDetailModal(${a.id})">🔍 Xem chi tiết</button></td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  // --- MODALS ---
+  window.delOpsItem = async function (url) {
+    if (!confirm("Xóa mục này?")) return;
+    await api(url, { method: "DELETE" });
+    toast("Đã xóa");
+    renderPropoorOps();
+  };
+
+  window.openQuickHhModal = function (hhId) {
+    const h = (S.hh || []).find(x => x.id === hhId);
+    if (!h) return;
+    const html = `
+      <div class="modal-backdrop on" id="modal-pp-dynamic">
+        <div class="modal-box" style="max-width:460px;">
+          <div class="modal-head"><h3>✏️ Cập nhật nhanh Hồ sơ (Chữ to)</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
+          <form onsubmit="submitQuickHh(event, ${hhId})">
+            <div class="form-grid">
+              <div class="full"><label class="fl" style="font-size:15px;">Tên chủ hộ *</label><input id="qh-name" style="font-size:16px;padding:10px;" value="${esc(h.head_name)}" required></div>
+              <div class="full"><label class="fl" style="font-size:15px;">Địa chỉ / Điểm ở</label><input id="qh-addr" style="font-size:16px;padding:10px;" value="${esc(h.key_person_name || h.village_vi || "")}"></div>
+              <div class="full"><label class="fl" style="font-size:15px;">Trạng thái</label>
+                <select id="qh-st" style="font-size:16px;padding:10px;">
+                  ${["Đang triển khai", "Chờ giải ngân", "Hoàn thành"].map(s => `<option value="${s}" ${h.status === s ? "selected" : ""}>${s}</option>`).join("")}
+                </select>
+              </div>
+            </div>
+            <div class="form-actions"><button type="button" class="btn ghost" onclick="closeDynModal()">Hủy</button><button type="submit" class="btn">Lưu</button></div>
+          </form>
+        </div>
+      </div>`;
+    document.body.insertAdjacentHTML("beforeend", html);
+  };
+  window.submitQuickHh = async function (e, hhId) {
+    e.preventDefault();
+    await api(`/api/ops/quick-hh/${hhId}`, { method: "PUT", body: { head_name: val("qh-name"), address: val("qh-addr"), status: val("qh-st") } });
+    closeDynModal();
+    if (typeof reloadData === "function") await reloadData();
+    toast(t("saved_ok"));
+    renderPropoorOps();
+  };
+
+  window.openTeamEditModal = function (teamId) {
+    const tObj = OPS.teams.find(x => x.id === teamId);
+    if (!tObj) return;
+    const hhs = (S.hh || []);
+    const selSet = new Set(tObj.member_households || []);
+    const html = `
+      <div class="modal-backdrop on" id="modal-pp-dynamic">
+        <div class="modal-box" style="max-width:600px;max-height:90vh;overflow-y:auto;">
+          <div class="modal-head"><h3>Sửa Tổ THT: ${esc(tObj.name_vi)}</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
+          <form onsubmit="submitTeamEdit(event, ${teamId})">
+            <div class="form-grid">
+              <div class="full"><label class="fl">Tên Tổ hợp tác *</label><input id="ot-name" value="${esc(tObj.name_vi)}" required></div>
+              <div><label class="fl">Loại hình Tổ</label><input id="ot-type" value="${esc(tObj.team_type)}" required></div>
+              <div><label class="fl">Tổ trưởng</label><input id="ot-ldr" value="${esc(tObj.leader_name)}"></div>
+              <div><label class="fl">Vĩ độ (Lat)</label><input id="ot-lat" data-num="coord" value="${tObj.lat || ""}"></div>
+              <div><label class="fl">Kinh độ (Lng)</label><input id="ot-lng" data-num="coord" value="${tObj.lng || ""}"></div>
+              <div class="full"><label class="fl">Chọn các hộ tham gia (VD: 4 hộ Vườn ươm)</label>
+                <div style="max-height:150px;overflow-y:auto;border:1px solid #CBD5E1;padding:6px;border-radius:4px;">
+                  ${hhs.map(h => `<label style="display:block;font-size:13px;padding:2px 0;"><input type="checkbox" class="ot-hh-chk" value="${h.id}" ${selSet.has(h.id) ? "checked" : ""}> <b>${esc(h.smart_id)}</b> — ${esc(h.head_name)}</label>`).join("")}
+                </div>
+              </div>
+              <div class="full"><label class="fl">Ghi chú</label><textarea id="ot-note" rows="2">${esc(tObj.notes)}</textarea></div>
+            </div>
+            <div class="form-actions"><button type="button" class="btn ghost" onclick="closeDynModal()">Hủy</button><button type="submit" class="btn">Lưu</button></div>
+          </form>
+        </div>
+      </div>`;
+    document.body.insertAdjacentHTML("beforeend", html);
+  };
+  window.submitTeamEdit = async function (e, teamId) {
+    e.preventDefault();
+    const ids = [...document.querySelectorAll(".ot-hh-chk:checked")].map(x => Number(x.value));
+    const tObj = OPS.teams.find(x => x.id === teamId) || {};
+    await api(`/api/ops/tht-teams/${teamId}`, {
+      method: "PUT",
+      body: {
+        code: tObj.code || "", name_vi: val("ot-name"), team_type: val("ot-type"),
+        commune_code: tObj.commune_code || "HP", village_code: tObj.village_code || "", village_name: tObj.village_name || "",
+        lat: val("ot-lat") ? Number(val("ot-lat")) : null, lng: val("ot-lng") ? Number(val("ot-lng")) : null,
+        leader_name: val("ot-ldr"), member_households_json: JSON.stringify(ids), status: tObj.status || "Đang hoạt động", notes: val("ot-note"),
+      }
+    });
+    closeDynModal(); toast(t("saved_ok")); renderPropoorOps();
+  };
+
+  window.openFinModal = function (scope, hhId, teamId) {
+    const html = `
+      <div class="modal-backdrop on" id="modal-pp-dynamic">
+        <div class="modal-box" style="max-width:480px;">
+          <div class="modal-head"><h3>Ghi Nhật ký Tài chính (${scope})</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
+          <form onsubmit="submitFin(event, '${scope}', ${hhId || "null"}, ${teamId || "null"})">
+            <div class="form-grid">
+              <div><label class="fl">Ngày *</label><input type="date" id="op-fin-dt" value="${today()}" required></div>
+              <div><label class="fl">Loại giao dịch</label><select id="op-fin-dir"><option value="out">🔴 Tiền ra (Chi)</option><option value="in">🟢 Tiền vào (Thu/Cấp)</option></select></div>
+              <div><label class="fl">Nguồn vốn</label><select id="op-fin-src"><option value="project">Dự án MCNV</option><option value="family">Gia đình đối ứng</option><option value="tht">Quỹ Tổ hợp tác</option></select></div>
+              <div><label class="fl">Số tiền (VNĐ) *</label><input id="op-fin-amt" data-money="1" required></div>
+              <div class="full"><label class="fl">Hạng mục / Nội dung *</label><input id="op-fin-cat" required></div>
+              <div class="full"><label class="fl">Ghi chú</label><input id="op-fin-note"></div>
+            </div>
+            <div class="form-actions"><button type="button" class="btn ghost" onclick="closeDynModal()">Hủy</button><button type="submit" class="btn">Lưu</button></div>
+          </form>
+        </div>
+      </div>`;
+    document.body.insertAdjacentHTML("beforeend", html);
+  };
+  window.submitFin = async function (e, scope, hhId, teamId) {
+    e.preventDefault();
+    await api("/api/ops/finances", {
+      method: "POST",
+      body: {
+        scope_type: scope, household_id: hhId, team_id: teamId, entry_date: val("op-fin-dt"),
+        direction: val("op-fin-dir"), source_type: val("op-fin-src"), category: val("op-fin-cat"),
+        amount_vnd: typeof ppRawMoney === "function" ? ppRawMoney(val("op-fin-amt")) : Number(val("op-fin-amt")), note: val("op-fin-note"),
+      }
+    });
+    closeDynModal(); toast(t("saved_ok")); renderPropoorOps();
+  };
+
+  window.openMemberModal = function (hhId) {
+    const html = `
+      <div class="modal-backdrop on" id="modal-pp-dynamic">
+        <div class="modal-box" style="max-width:460px;">
+          <div class="modal-head"><h3>Thêm Thành viên gia đình</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
+          <form onsubmit="submitMember(event, ${hhId})">
+            <div class="form-grid">
+              <div class="full"><label class="fl">Họ và tên *</label><input id="om-name" required></div>
+              <div><label class="fl">Quan hệ</label><select id="om-rel"><option>Chủ hộ</option><option>Vợ / Chồng</option><option>Con</option><option>Thành viên</option></select></div>
+              <div><label class="fl">Năm sinh</label><input type="number" id="om-yr" min="1920" max="2026"></div>
+              <div class="full"><label class="fl">Vai trò trong mô hình</label><input id="om-role" placeholder="VD: Chăm sóc lợn, làm cỏ..."></div>
+            </div>
+            <div class="form-actions"><button type="button" class="btn ghost" onclick="closeDynModal()">Hủy</button><button type="submit" class="btn">Lưu</button></div>
+          </form>
+        </div>
+      </div>`;
+    document.body.insertAdjacentHTML("beforeend", html);
+  };
+  window.submitMember = async function (e, hhId) {
+    e.preventDefault();
+    await api("/api/ops/members", {
+      method: "POST",
+      body: { household_id: hhId, full_name: val("om-name"), relation: val("om-rel"), birth_year: val("om-yr") ? Number(val("om-yr")) : null, role_in_model: val("om-role") }
+    });
+    closeDynModal(); toast(t("saved_ok")); renderPropoorOps();
+  };
+
+  window.openAttendanceModal = function () {
+    const html = `
+      <div class="modal-backdrop on" id="modal-pp-dynamic">
+        <div class="modal-box" style="max-width:480px;">
+          <div class="modal-head"><h3>⏱️ Chấm công 1/2 ngày (Sáng / Chiều)</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
+          <form onsubmit="submitAttendance(event)">
+            <div class="form-grid">
+              <div><label class="fl">Ngày công *</label><input type="date" id="oa-dt" value="${today()}" required></div>
+              <div><label class="fl">Buổi (0,5 ngày)</label><select id="oa-ses"><option value="Sáng">Sáng (0,5 ngày)</option><option value="Chiều">Chiều (0,5 ngày)</option></select></div>
+              <div class="full"><label class="fl">Tổ hợp tác</label><select id="oa-team"><option value="">-- Hộ cá thể --</option>${OPS.teams.map(t => `<option value="${t.id}">${esc(t.name_vi)}</option>`).join("")}</select></div>
+              <div class="full"><label class="fl">Họ tên nhân sự *</label><input id="oa-mem" required></div>
+              <div><label class="fl">Công việc</label><input id="oa-task"></div>
+              <div><label class="fl">Tiền công (VNĐ)</label><input id="op-att-wage" data-money="1" value="0"></div>
+            </div>
+            <div class="form-actions"><button type="button" class="btn ghost" onclick="closeDynModal()">Hủy</button><button type="submit" class="btn">Lưu chấm công</button></div>
+          </form>
+        </div>
+      </div>`;
+    document.body.insertAdjacentHTML("beforeend", html);
+  };
+  window.submitAttendance = async function (e) {
+    e.preventDefault();
+    await api("/api/ops/attendance", {
+      method: "POST",
+      body: {
+        team_id: val("oa-team") ? Number(val("oa-team")) : null, work_date: val("oa-dt"), session: val("oa-ses"),
+        member_name: val("oa-mem"), task_note: val("oa-task"), wage_vnd: typeof ppRawMoney === "function" ? ppRawMoney(val("op-att-wage")) : 0,
+      }
+    });
+    closeDynModal(); toast(t("saved_ok")); renderPropoorOps();
+  };
+
+  window.openProdModal = function (scope, hhId, teamId) {
+    const kinds = scope === "MN"
+      ? [["supply", "Hạng mục vật tư Mầm non"], ["mn_raw", "Nguyên liệu nấu sữa"], ["mn_tech", "Hỗ trợ kỹ thuật"]]
+      : scope === "HO"
+        ? [["supply", "Danh mục vật tư hộ"]]
+        : [["production", "Nhật ký sản xuất"], ["nursery_supply", "Sổ vật tư vườn ươm"], ["fixed_asset", "Tài sản cố định"]];
+    const html = `
+      <div class="modal-backdrop on" id="modal-pp-dynamic">
+        <div class="modal-box" style="max-width:480px;">
+          <div class="modal-head"><h3>Ghi nhận Sản xuất / Vật tư / TSCĐ</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
+          <form onsubmit="submitProd(event, '${scope}', ${hhId || "null"}, ${teamId || "null"})">
+            <div class="form-grid">
+              <div><label class="fl">Ngày *</label><input type="date" id="op-pdt" value="${today()}" required></div>
+              <div><label class="fl">Phân loại</label><select id="op-pkind">${kinds.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></div>
+              <div class="full"><label class="fl">Tên hạng mục / Vật tư / Tài sản *</label><input id="op-pitem" required></div>
+              <div><label class="fl">Số lượng</label><input type="number" step="0.1" id="op-pqty" value="1"></div>
+              <div><label class="fl">Đơn vị tính</label><input id="op-punit" placeholder="Cây, kg, cái..."></div>
+              <div><label class="fl">Giá trị (VNĐ)</label><input id="op-prod-val" data-money="1" value="0"></div>
+              <div><label class="fl">Tình trạng</label><input id="op-pst" value="Tốt"></div>
+              <div class="full"><label class="fl">Ghi chú</label><input id="op-pnote"></div>
+            </div>
+            <div class="form-actions"><button type="button" class="btn ghost" onclick="closeDynModal()">Hủy</button><button type="submit" class="btn">Lưu</button></div>
+          </form>
+        </div>
+      </div>`;
+    document.body.insertAdjacentHTML("beforeend", html);
+  };
+  window.submitProd = async function (e, scope, hhId, teamId) {
+    e.preventDefault();
+    await api("/api/ops/production", {
+      method: "POST",
+      body: {
+        scope_type: scope, household_id: hhId, team_id: teamId, log_date: val("op-pdt"),
+        log_kind: val("op-pkind"), item_name: val("op-pitem"), quantity: Number(val("op-pqty") || 0),
+        unit: val("op-punit"), value_vnd: typeof ppRawMoney === "function" ? ppRawMoney(val("op-prod-val")) : 0,
+        status: val("op-pst"), notes: val("op-pnote"),
+      }
+    });
+    closeDynModal(); toast(t("saved_ok")); renderPropoorOps();
+  };
+
+  window.openDocUploadModal = function (scope, hhId, teamId) {
+    const html = `
+      <div class="modal-backdrop on" id="modal-pp-dynamic">
+        <div class="modal-box" style="max-width:480px;">
+          <div class="modal-head"><h3>📁 Tải tài liệu hồ sơ</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
+          <form onsubmit="submitDocUpload(event, '${scope}', ${hhId || "null"}, ${teamId || "null"})">
+            <div class="form-grid">
+              <div class="full"><label class="fl">Loại tài liệu</label><select id="od-cat">${DOC_CATS.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}</select></div>
+              <div class="full"><label class="fl">Tên tài liệu *</label><input id="od-title" required></div>
+              <div class="full"><label class="fl">Chọn tệp (PDF, Ảnh scan, Word, Excel) *</label><input type="file" id="od-file" required></div>
+            </div>
+            <div class="form-actions"><button type="button" class="btn ghost" onclick="closeDynModal()">Hủy</button><button type="submit" class="btn">Tải lên</button></div>
+          </form>
+        </div>
+      </div>`;
+    document.body.insertAdjacentHTML("beforeend", html);
+  };
+  window.submitDocUpload = async function (e, scope, hhId, teamId) {
+    e.preventDefault();
+    const f = $("od-file")?.files?.[0];
+    if (!f) return;
+    const fd = new FormData();
+    fd.append("file", f); fd.append("scope_type", scope); fd.append("doc_category", val("od-cat")); fd.append("title", val("od-title"));
+    if (hhId) fd.append("household_id", String(hhId));
+    if (teamId) fd.append("team_id", String(teamId));
+    const res = await fetch("/api/ops/documents", { method: "POST", headers: { "Authorization": "Bearer " + token }, body: fd });
+    if (!res.ok) { toast("Lỗi tải tài liệu", true); return; }
+    closeDynModal(); toast(t("saved_ok")); renderPropoorOps();
+  };
+
+  window.openLeaderCheckModal = function (ctype) {
+    const hhs = (typeof S !== "undefined" && Array.isArray(S.hh)) ? S.hh : [];
+    const html = `
+      <div class="modal-backdrop on" id="modal-pp-dynamic">
+        <div class="modal-box" style="max-width:520px;">
+          <div class="modal-head"><h3>🏡 ${ctype === "chan_nuoi" ? "Kiểm tra Chăn nuôi" : "Kiểm tra Hộ"}</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
+          <form onsubmit="submitLeaderCheck(event, '${ctype}')">
+            <div class="form-grid">
+              <div><label class="fl">Ngày kiểm tra *</label><input type="date" id="olc-dt" value="${today()}" required></div>
+              <div><label class="fl">Tiến độ (%)</label><input type="number" id="olc-pct" min="0" max="100" value="50"></div>
+              <div class="full"><label class="fl">Hộ kiểm tra *</label>
+                <select id="olc-hh" required>${hhs.map(h => `<option value="${h.id}">${esc(h.smart_id)} — ${esc(h.head_name)}</option>`).join("")}</select>
+              </div>
+              <div class="full" style="display:flex;gap:12px;flex-wrap:wrap;background:#F8FAFC;padding:8px;border-radius:6px;">
+                <label><input type="checkbox" id="olc-breed"> 1. Hỗ trợ con giống</label>
+                <label><input type="checkbox" id="olc-mat"> 2. Một phần vật tư</label>
+                <label><input type="checkbox" id="olc-cp"> 3. Hộ có đối ứng</label>
+                <label><input type="checkbox" id="olc-plan"> 5. Hỗ trợ lập kế hoạch</label>
+              </div>
+              <div class="full"><label class="fl">4. Tập huấn (VD: Lần 1, Lần 2...)</label><input id="olc-tr" placeholder="VD: Đã tập huấn lần 1"></div>
+              <div class="full"><label class="fl">Ghi chú hiện trường</label><textarea id="olc-note" rows="2"></textarea></div>
+            </div>
+            <div class="form-actions"><button type="button" class="btn ghost" onclick="closeDynModal()">Hủy</button><button type="submit" class="btn">Lưu kiểm tra</button></div>
+          </form>
+        </div>
+      </div>`;
+    document.body.insertAdjacentHTML("beforeend", html);
+  };
+  window.submitLeaderCheck = async function (e, ctype) {
+    e.preventDefault();
+    await api("/api/ops/leader-checks", {
+      method: "POST",
+      body: {
+        household_id: Number(val("olc-hh")), check_type: ctype, check_date: val("olc-dt"),
+        progress_pct: Number(val("olc-pct") || 0), breed_support_ok: chk("olc-breed"),
+        material_support_ok: chk("olc-mat"), counterpart_ok: chk("olc-cp"),
+        plan_support_ok: chk("olc-plan"), training_round: val("olc-tr"), notes: val("olc-note"),
+      }
+    });
+    closeDynModal(); toast(t("saved_ok")); renderPropoorOps();
+  };
+})();

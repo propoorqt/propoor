@@ -43,6 +43,7 @@ import media as media_store
 from routes_forms import router as forms_router, list_templates, form_dict, _visible_forms
 from routes_propoor import router as propoor_router
 from routes_mn import router as mn_router
+from routes_operations import router as ops_router
 from propoor_seed import seed_propoor_normalized
 
 def ensure_review_permission(db: Session):
@@ -80,6 +81,7 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.include_router(forms_router)
 app.include_router(propoor_router)
 app.include_router(mn_router)
+app.include_router(ops_router)
 
 LOGIN_THROTTLE = LoginThrottle(max_attempts=5, window_seconds=600, lockout_seconds=600)
 
@@ -1170,7 +1172,25 @@ def serve_leader_photo(fname: str):
     path = os.path.join(media_store.UPLOAD_DIR, "leaders", safe)
     if not os.path.isfile(path):
         raise HTTPException(404, "Photo not found")
-    return FileResponse(path)
+    return FileResponse(path, headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/media/field_logs/{fname}")
+def serve_field_log_photo(fname: str):
+    safe = os.path.basename(fname)
+    path = os.path.join(media_store.UPLOAD_DIR, "field_logs", safe)
+    if not os.path.isfile(path):
+        raise HTTPException(404, "Photo not found")
+    return FileResponse(path, headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/media/docs/{fname}")
+def serve_project_doc(fname: str):
+    safe = os.path.basename(fname)
+    path = os.path.join(media_store.UPLOAD_DIR, "docs", safe)
+    if not os.path.isfile(path):
+        raise HTTPException(404, "Document not found")
+    return FileResponse(path, headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.get("/api/media/{media_id}/file")
