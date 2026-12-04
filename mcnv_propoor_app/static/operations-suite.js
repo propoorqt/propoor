@@ -158,6 +158,24 @@
   // ---------------------------------------------------------------------------
   // 2B. THT PORTAL DOCKS (Home-style cards for Cooperative Teams)
   // ---------------------------------------------------------------------------
+  function thtCoverFor(tm, idx) {
+    if (tm && tm.photo_url) return tm.photo_url;
+    const key = ((tm && tm.code) || "") + " " + ((tm && tm.name_vi) || "");
+    if (/keo|THT-01/i.test(key)) return "/static/images/tht/tht1_keo.jpg";
+    if (/lạc|THT-02/i.test(key)) return "/static/images/tht/tht2_daulac.jpg";
+    if (/măng|THT-03/i.test(key)) return "/static/images/tht/tht3_mang.jpg";
+    if (/phân|cà phê|THT-04/i.test(key)) return "/static/images/tht/tht4_phanbon.jpg";
+    if (/du lịch|THT-05/i.test(key)) return "/static/images/tht/tht5_dulich.jpg";
+    const list = [
+      "/static/images/tht/tht1_keo.jpg",
+      "/static/images/tht/tht2_daulac.jpg",
+      "/static/images/tht/tht3_mang.jpg",
+      "/static/images/tht/tht4_phanbon.jpg",
+      "/static/images/tht/tht5_dulich.jpg",
+    ];
+    return list[Math.max(0, idx || 0) % list.length];
+  }
+
   window.renderThtPortal = async function () {
     const host = document.getElementById("v-tht_portal");
     if (!host) return;
@@ -170,18 +188,11 @@
     OPS.teams = tRes.teams || [];
     const finItems = finRes.items || [];
     const attItems = attRes.items || [];
-    const covers = [
-      "/static/images/groups/tht.jpg",
-      "/static/images/groups/nt.jpg",
-      "/static/images/groups/ho.jpg",
-      "/static/images/groups/tht.jpg",
-      "/static/images/groups/nt.jpg",
-    ];
     const cards = OPS.teams.map((tm, idx) => {
       const hhCnt = (tm.member_households || []).length;
       const totFin = finItems.filter(x => x.team_id === tm.id).reduce((s, x) => s + (x.amount_vnd || 0), 0);
       const totDays = attItems.filter(x => x.team_id === tm.id).length * 0.5;
-      const cover = tm.photo_url || covers[idx % covers.length];
+      const cover = thtCoverFor(tm, idx);
       return `
         <div class="pp-portal-card" role="button" tabindex="0" onclick="OPS.selectedTeamId=${tm.id};OPS.singleTeamMode=true;OPS.thtSection=null;OPS.tab='tht';go('propoor_ops');">
           <div class="pp-portal-cover">
@@ -205,13 +216,6 @@
           </span>
         </div>
         <div class="pp-portal-grid pp-cols-${Math.min(5, Math.max(1, OPS.teams.length))}">${cards}</div>
-        <div class="pp-portal-actions" style="display:flex;margin-top:16px;">
-          <button type="button" class="btn" onclick="openPortal()">← Về Trang chủ</button>
-          <button type="button" class="btn" onclick="go('propoor_ops')">📒 Mở Sổ tay THT</button>
-          <button type="button" class="btn" onclick="go('propoor_plan')">📅 Kế hoạch THT</button>
-          <button type="button" class="btn" onclick="go('propoor_budget')">💰 Ngân sách THT</button>
-          <button type="button" class="btn" onclick="go('propoor_photos')">📷 Thư viện ảnh THT</button>
-        </div>
       </div>
     `;
   };
@@ -280,9 +284,8 @@
     const prodItems = (prodRes.items || []).filter(x => x.log_kind !== "fixed_asset");
     const assetItems = (prodRes.items || []).filter(x => x.log_kind === "fixed_asset");
     const thtActs = (actRes.activities || []).filter(a => a.target_group_code === "THT" || a.target_group_code === "ALL");
-    const covers = ["/static/images/groups/tht.jpg", "/static/images/groups/nt.jpg", "/static/images/groups/ho.jpg"];
     const tIdx = OPS.teams.findIndex(x => x.id === team.id);
-    const coverUrl = team.photo_url || covers[Math.max(0, tIdx) % covers.length];
+    const coverUrl = thtCoverFor(team, tIdx);
 
     const bySrc = fs.by_source || {};
     const hasChartData = ((bySrc.project || 0) + (bySrc.family || 0) + (bySrc.tht || 0)) > 0;
