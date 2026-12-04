@@ -73,7 +73,7 @@
   // 1. LIVE MARKET & WEATHER BOTTOM TICKER (ON/OFF in Settings)
   // ---------------------------------------------------------------------------
   window.isTickerEnabled = function () {
-    try { return localStorage.getItem("pp_ticker_on") === "1"; } catch (_) { return false; }
+    try { return localStorage.getItem("pp_ticker_on") !== "0"; } catch (_) { return true; }
   };
 
   window.toggleBottomTicker = function () {

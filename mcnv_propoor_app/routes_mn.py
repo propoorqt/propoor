@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from auth import allowed_blocks_of, audit, get_current_user, require
 from database import get_db
-from models import Household, MnChildAllergy, MnIncident, MnMilkLog
+from models import Commune, Household, MnChildAllergy, MnIncident, MnMilkLog, Village
 
 router = APIRouter(prefix="/api/mn", tags=["kindergarten"])
 
@@ -32,7 +32,53 @@ def _check_mn_access(user):
         raise HTTPException(403, "Kindergarten (MN) module is outside your assigned thematic groups")
 
 
+def _ensure_mn_schools(db: Session):
+    existing = db.query(Household).filter(
+        Household.target_group_code == "MN",
+        Household.archived_at.is_(None),
+    ).count()
+    if existing > 0:
+        return
+    defaults = [
+        ("MNHP-001", "HP", "Trường Mầm non Hướng Phùng", "Ban Giám hiệu Mầm non Hướng Phùng", 16.6980, 106.5910),
+        ("MNHL-001", "HL", "Trường Mầm non Hướng Lập", "Ban Giám hiệu Mầm non Hướng Lập", 16.8420, 106.5610),
+    ]
+    for sid, com_code, name_vi, woman_lbl, lat, lng in defaults:
+        if db.query(Household).filter(Household.smart_id == sid).first():
+            continue
+        v = (
+            db.query(Village)
+            .join(Commune)
+            .filter(Commune.code == com_code)
+            .order_by(Village.id.asc())
+            .first()
+        )
+        if not v:
+            v = db.query(Village).order_by(Village.id.asc()).first()
+        if not v:
+            continue
+        db.add(Household(
+            smart_id=sid,
+            target_group_code="MN",
+            cha_id=f"{v.code}-MN-01",
+            model_type="Sữa hạt & Dinh dưỡng học đường",
+            village_id=v.id,
+            head_name=name_vi,
+            beneficiary_woman_name=woman_lbl,
+            is_woman_headed=True,
+            ethnicity="Vân Kiều",
+            poverty_status="Trường học",
+            member_count=1,
+            lat=lat,
+            lng=lng,
+            status="Đang triển khai",
+            verified=True,
+        ))
+    db.commit()
+
+
 def _school_map(db: Session) -> dict:
+    _ensure_mn_schools(db)
     schools = db.query(Household).filter(
         Household.target_group_code == "MN",
         Household.archived_at.is_(None),
