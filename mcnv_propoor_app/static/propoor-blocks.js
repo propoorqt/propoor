@@ -142,7 +142,6 @@ function renderPortal() {
     canV("propoor_coord") ? `<button class="btn" onclick="openProjectWide('propoor_coord')">${esc(t("nav_propoor_coord"))}</button>` : "",
     canV("propoor_leaders") ? `<button class="btn" onclick="openProjectWide('propoor_leaders')">${esc(t("nav_propoor_leaders"))}</button>` : "",
     canV("propoor_photos") ? `<button class="btn" onclick="openProjectWide('propoor_photos')">📷 ${vi ? "Thư viện ảnh" : "Photo Gallery"} (${photoCnt})</button>` : "",
-    canV("propoor_ops") ? `<button class="btn" onclick="openProjectWide('propoor_ops')">📒 ${vi ? "Sổ tay Vận hành & THT" : "Operations"}</button>` : "",
   ].filter(Boolean).join("");
 
   host.innerHTML = `
