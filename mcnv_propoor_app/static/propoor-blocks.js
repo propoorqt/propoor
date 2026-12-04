@@ -186,10 +186,16 @@ function ppPhotoCount() {
 
 function renderSidebar() {
   const sb = $("pp-sidebar");
-  if (!sb) return;
   const vi = ppIsVi();
   const blk = PP.blocks.find(b => b.code === PP.activeBlock);
   const blkLabel = blk ? (vi ? blk.name_vi : blk.name_en) : t("blk_all");
+  const pill = $("pp-active-pillar-pill");
+  if (pill) {
+    const icoMap = { THT: "🏢", HO: "👨‍👩‍👧", NT: "🚜", MN: "🍼", ALL: "🌐" };
+    const ico = icoMap[PP.activeBlock || "ALL"] || "📌";
+    pill.innerHTML = `<span>${ico}</span><span>${esc(blkLabel)}</span>`;
+  }
+  if (!sb) return;
   const canV = id => (typeof canView === "function" ? canView(id) : true);
   const item = (id, icoKey, label) => canV(id)
     ? `<button class="pp-sb-item${S.view === id ? " active" : ""}" onclick="go('${id}')"><span class="pp-sb-ico pp-ico-${id}">${SB_ICONS[icoKey] || ""}</span><span>${esc(label)}</span></button>`
