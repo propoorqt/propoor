@@ -383,7 +383,7 @@ async function renderPropoorIndicators() {
           <th>${vi ? "Thao tác" : "Action"}</th>
         </tr></thead>
         <tbody>
-          ${(rep.blocks || []).map(b => `<tr${blkFilter === b.code ? ' style="background:#F0FDF4;font-weight:700;"' : ""}>
+          ${(rep.blocks || []).filter(b => !blkFilter || b.code === blkFilter).map(b => `<tr${blkFilter === b.code ? ' style="background:#F0FDF4;font-weight:700;"' : ""}>
             <td><b class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="selectPropoorBlock('${esc(b.code)}')">${esc(b.code)}</b></td>
             <td>${esc(vi ? b.name_vi : b.name_en)}</td>
             <td style="text-align:right" class="clickable" onclick="selectPropoorBlock('${esc(b.code)}')"><b>${ppFmt(b.total_entities)}</b></td>
@@ -408,7 +408,7 @@ async function renderPropoorIndicators() {
             <option value="Chung">${vi ? "Chỉ số Chung" : "Common"}</option>
             <option value="Riêng">${vi ? "Chỉ số Riêng" : "Specific"}</option>
           </select>
-          <select id="pp-ind-grp" onchange="filterPropoorIndicators()">
+          <select id="pp-ind-grp" onchange="filterPropoorIndicators()" ${blkFilter ? 'style="display:none;"' : ""}>
             <option value="">${vi ? "Tất cả 04 Chuyên đề" : "All 4 Groups"}</option>
             ${allowedBlockCodes().map(c => `<option value="${c}" ${blkFilter === c ? "selected" : ""}>${esc(ppGroupLabel(c))}</option>`).join("")}
           </select>

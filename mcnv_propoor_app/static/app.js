@@ -21,6 +21,11 @@ const can = (...p) => {
 };
 const canView = (viewId) => {
   const cp = me && me.custom_permissions;
+  if (viewId === "propoor_indicators") {
+    if (me && me.role_code === "admin") return true;
+    if (cp && Array.isArray(cp.views) && cp.views.length > 0) return cp.views.includes("propoor_indicators");
+    return PERMS.has("approve") || PERMS.has("manage_users");
+  }
   if (cp && Array.isArray(cp.views) && cp.views.length > 0) {
     if (viewId === "tht_portal" || viewId === "propoor_ops") {
       const blks = cp.blocks;
