@@ -40,7 +40,7 @@
   // 1. LIVE MARKET & WEATHER BOTTOM TICKER (ON/OFF in Settings)
   // ---------------------------------------------------------------------------
   window.isTickerEnabled = function () {
-    try { return localStorage.getItem("pp_ticker_on") !== "0"; } catch (_) { return true; }
+    try { return localStorage.getItem("pp_ticker_on") === "1"; } catch (_) { return false; }
   };
 
   window.toggleBottomTicker = function () {
@@ -160,7 +160,7 @@
       const totDays = attItems.filter(x => x.team_id === tm.id).length * 0.5;
       const cover = tm.photo_url || covers[idx % covers.length];
       return `
-        <div class="pp-portal-card" role="button" tabindex="0" onclick="OPS.selectedTeamId=${tm.id};OPS.tab='tht';go('propoor_ops');">
+        <div class="pp-portal-card" role="button" tabindex="0" onclick="OPS.selectedTeamId=${tm.id};OPS.singleTeamMode=true;OPS.tab='tht';go('propoor_ops');">
           <div class="pp-portal-cover">
             <img src="${esc(cover)}" alt="${esc(tm.code)}" loading="lazy">
           </div>
@@ -196,7 +196,13 @@
   window.renderPropoorOps = async function () {
     const host = document.getElementById("v-propoor_ops");
     if (!host) return;
-    host.innerHTML = `<div class="empty">Đang tải dữ liệu sổ tay vận hành...</div>`;
+    host.innerHTML = `<div class="empty">Đang tải dữ liệu...</div>`;
+
+    if (OPS.singleTeamMode && OPS.tab === "tht") {
+      host.innerHTML = `<div id="ops-tab-body"></div>`;
+      await renderOpsTht();
+      return;
+    }
 
     const tabs = [
       ["tht", "🏢 Tổ hợp tác (5 Tổ)"],
@@ -256,11 +262,12 @@
     const coverUrl = team.photo_url || covers[Math.max(0, tIdx) % covers.length];
 
     body.innerHTML = `
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:10px;">
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+      <div class="page-head" style="flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <button type="button" class="btn ghost sm" onclick="go('tht_portal')">← 5 Tổ hợp tác</button>
-          ${OPS.teams.map(t => `<button type="button" class="btn sm ${t.id === team.id ? "" : "ghost"}" onclick="OPS.selectedTeamId=${t.id};renderPropoorOps();">${esc(t.name_vi)}</button>`).join("")}
+          <h2 style="margin:0;">🏢 ${esc(team.name_vi)}</h2>
         </div>
+        <button type="button" class="btn ghost sm" onclick="openMoneyCalculator(null)">🧮 Máy tính</button>
       </div>
 
       <div class="pp-tht-split">
