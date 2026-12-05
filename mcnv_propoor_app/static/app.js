@@ -2331,8 +2331,10 @@ function enhanceSingleTable(tbl) {
       r.style.display = txt.includes(q) ? "" : "none";
     });
     const { total, vis } = countRows();
-    cntEl.textContent = q ? `${vis} / ${total} dòng` : `${total} dòng`;
+    const isVi = getLang() === "vi";
+    cntEl.textContent = q ? `${vis} / ${total} ${isVi ? "dòng" : "rows"}` : `${total} ${isVi ? "dòng" : "rows"}`;
     clrBtn.style.display = q ? "" : "none";
+    bar.style.display = (!q && total <= 5) ? "none" : "";
   };
   inp.addEventListener("input", applyFilter);
   clrBtn.addEventListener("click", () => { inp.value = ""; applyFilter(); });

@@ -98,58 +98,46 @@ async function renderMnMilk() {
   const curSchool = schools.find(s => String(s.id) === String(MN.filterSchool));
   MN.activeSchoolName = curSchool ? curSchool.name : "";
   if (typeof renderSidebar === "function") renderSidebar();
-  const schoolOpts = `<option value="">${vi ? "Tất cả Trường Mầm non" : "All Kindergartens"}</option>` +
+  const schoolOpts = `<option value="">${vi ? "Tất cả Trường" : "All Schools"}</option>` +
     schools.map(s => `<option value="${s.id}" ${String(MN.filterSchool) === String(s.id) ? "selected" : ""}>${esc(s.name)}</option>`).join("");
 
   host.innerHTML = `
-    <div class="page-head" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+    <div class="page-head" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="btn ghost sm" onclick="go('mn_portal')">← ${vi ? "2 Trường Mầm non" : "2 Kindergartens"}</button>
-        <h2 style="margin:0;">${vi ? "Quản lý Sữa hạt & An toàn Trường Mầm non" : "Kindergarten Nut Milk & Safety Management"}</h2>
+        <button type="button" class="btn ghost sm" onclick="go('mn_portal')" title="${vi ? "Chọn trường khác" : "Switch school"}">← ${vi ? "2 Trường" : "Schools"}</button>
+        <h2 style="margin:0;font-size:18px;">${vi ? "Sữa hạt & An toàn Mầm non" : "Kindergarten Nut Milk & Safety"}</h2>
       </div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-        <label style="display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:13px;margin:0;">${vi ? "Trường:" : "School:"}
-          <select id="mn-f-school" onchange="MN.filterSchool=this.value;renderMnMilk()" style="width:auto;min-width:190px;">${schoolOpts}</select>
-        </label>
-        <label style="display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:13px;margin:0;">${vi ? "Tháng:" : "Month:"}
-          <input type="month" id="mn-f-month" value="${esc(MN.filterMonth)}" onchange="MN.filterMonth=this.value;renderMnMilk()" style="width:auto;">
-        </label>
-        ${MN.filterMonth || MN.filterSchool ? `<button type="button" class="btn ghost sm" onclick="MN.filterSchool='';MN.filterMonth='';renderMnMilk()">↺ ${vi ? "Xem tất cả" : "Reset"}</button>` : ""}
-        <a class="btn ghost sm" href="/api/mn/export-excel" onclick="downloadMnExcel(event)">📥 ${vi ? "Xuất Excel" : "Export Excel"}</a>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+        <select id="mn-f-school" aria-label="${vi ? "Trường" : "School"}" onchange="MN.filterSchool=this.value;renderMnMilk()" style="width:auto;min-width:165px;padding:5px 8px;font-size:13px;">${schoolOpts}</select>
+        <input type="month" id="mn-f-month" aria-label="${vi ? "Tháng" : "Month"}" value="${esc(MN.filterMonth)}" onchange="MN.filterMonth=this.value;renderMnMilk()" style="width:auto;padding:5px 8px;font-size:13px;">
+        ${MN.filterMonth || MN.filterSchool ? `<button type="button" class="btn ghost sm" onclick="MN.filterSchool='';MN.filterMonth='';renderMnMilk()" title="${vi ? "Xem tất cả" : "Reset"}">↺</button>` : ""}
+        <a class="btn ghost sm" href="/api/mn/export-excel" onclick="downloadMnExcel(event)">📥 Excel</a>
       </div>
     </div>
 
-    <div class="kpi-grid" style="margin-bottom:14px">
+    <div class="kpi-grid" style="margin-bottom:10px;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;">
       <div class="kpi clickable" onclick="MN.tab='milk';renderMnTabContent()">
-        <div class="kpi-val">${num(k.total_sessions)}</div>
-        <div class="kpi-lbl">${vi ? "Số buổi uống sữa" : "Milk Sessions"}</div>
+        <div class="kpi-val">${num(k.total_sessions)} <span style="font-size:13px;font-weight:600;color:#475569;">(${num(k.total_liters, 1)} L)</span></div>
+        <div class="kpi-lbl">${vi ? "Buổi uống sữa / Lít" : "Milk Sessions / Liters"}</div>
       </div>
       <div class="kpi clickable" onclick="MN.tab='milk';renderMnTabContent()">
-        <div class="kpi-val">${num(k.total_liters, 1)} L</div>
-        <div class="kpi-lbl">${vi ? "Tổng lượng sữa thành phẩm" : "Total Milk Output"}</div>
-      </div>
-      <div class="kpi clickable" onclick="MN.tab='milk';renderMnTabContent()">
-        <div class="kpi-val">${num(k.hygiene_rate, 1)}%</div>
-        <div class="kpi-lbl">${vi ? "Tỷ lệ đạt cảm quan & vệ sinh" : "Hygiene Pass Rate"}</div>
-      </div>
-      <div class="kpi clickable" onclick="MN.tab='milk';renderMnTabContent()">
-        <div class="kpi-val">${num(k.full_rate, 1)}%</div>
-        <div class="kpi-lbl">${vi ? "Tỷ lệ trẻ uống hết (150ml)" : "Full Serving Rate (150ml)"}</div>
+        <div class="kpi-val">${num(k.hygiene_rate, 0)}% / ${num(k.full_rate, 0)}%</div>
+        <div class="kpi-lbl">${vi ? "Đạt VS / Uống hết" : "Hygiene / Full 150ml"}</div>
       </div>
       <div class="kpi ${k.active_allergies ? "warn" : ""} clickable" onclick="MN.tab='allergy';renderMnTabContent()">
         <div class="kpi-val">${num(k.active_allergies)}</div>
-        <div class="kpi-lbl">${vi ? "Trẻ có nguy cơ dị ứng" : "Children with Allergies"}</div>
+        <div class="kpi-lbl">${vi ? "Trẻ dị ứng" : "Food Allergies"}</div>
       </div>
       <div class="kpi ${k.total_incidents ? "bad" : ""} clickable" onclick="MN.tab='incident';renderMnTabContent()">
         <div class="kpi-val">${num(k.total_incidents)}</div>
-        <div class="kpi-lbl">${vi ? "Sự cố phát sinh" : "Incidents Logged"}</div>
+        <div class="kpi-lbl">${vi ? "Sự cố phát sinh" : "Incidents"}</div>
       </div>
     </div>
 
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px" id="mn-subtabs">
-      <button class="btn ${MN.tab === "milk" ? "" : "ghost"}" onclick="MN.tab='milk';renderMnTabContent()">🥛 ${vi ? "Nhật ký Chế biến & Cấp phát sữa" : "Daily Nut Milk Log"}</button>
-      <button class="btn ${MN.tab === "allergy" ? "" : "ghost"}" onclick="MN.tab='allergy';renderMnTabContent()">⚠️ ${vi ? "Danh sách Trẻ dị ứng" : "Food Allergies"}</button>
-      <button class="btn ${MN.tab === "incident" ? "" : "ghost"}" onclick="MN.tab='incident';renderMnTabContent()">📋 ${vi ? "Nhật ký Sự cố" : "Incident Log"}</button>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center;" id="mn-subtabs">
+      <button class="btn sm ${MN.tab === "milk" ? "" : "ghost"}" onclick="MN.tab='milk';renderMnTabContent()">🥛 ${vi ? "Nhật ký Sữa" : "Milk Log"} (${MN.logs.length})</button>
+      <button class="btn sm ${MN.tab === "allergy" ? "" : "ghost"}" onclick="MN.tab='allergy';renderMnTabContent()">⚠️ ${vi ? "Trẻ dị ứng" : "Allergies"} (${MN.allergies.length})</button>
+      <button class="btn sm ${MN.tab === "incident" ? "" : "ghost"}" onclick="MN.tab='incident';renderMnTabContent()">📋 ${vi ? "Sự cố" : "Incidents"} (${MN.incidents.length})</button>
     </div>
 
     <div id="mn-tab-body"></div>
@@ -163,48 +151,34 @@ function renderMnTabContent() {
   if (!body) return;
   document.querySelectorAll("#mn-subtabs button").forEach((b, idx) => {
     const keys = ["milk", "allergy", "incident"];
-    b.className = "btn " + (MN.tab === keys[idx] ? "" : "ghost");
+    b.className = "btn sm " + (MN.tab === keys[idx] ? "" : "ghost");
   });
 
   if (MN.tab === "milk") {
     body.innerHTML = `
       <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
-          <h3 style="margin:0">${vi ? "Theo dõi chế biến & cấp phát sữa hạt hằng ngày (Khẩu phần 150 ml/trẻ)" : "Daily Nut Milk Preparation & Distribution (150 ml/child)"}</h3>
-          ${can("create", "edit") ? `<button class="btn sm" onclick="openMnMilkForm()">+ ${vi ? "Thêm buổi uống sữa" : "Add Session"}</button>` : ""}
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px">
+          <h3 style="margin:0;font-size:14.5px;color:#1B5E20;">🥛 ${vi ? "Chế biến & Cấp phát Sữa hạt (150 ml/trẻ)" : "Daily Nut Milk Log (150 ml/child)"}</h3>
+          ${can("create", "edit") ? `<button class="btn sm" onclick="openMnMilkForm()">+ ${vi ? "Thêm buổi sữa" : "Add Session"}</button>` : ""}
         </div>
         <div class="tbl-wrap"><table>
           <thead><tr>
             <th>${vi ? "Ngày" : "Date"}</th>
-            <th>${vi ? "Trường / Điểm trường" : "School / Site"}</th>
-            <th>${vi ? "Công thức sữa" : "Formula"}</th>
-            <th>${vi ? "Cân định mức" : "Weighing"}</th>
-            <th>${vi ? "Số mẻ" : "Batches"}</th>
-            <th>${vi ? "Thành phẩm (Lít)" : "Output (L)"}</th>
-            <th>${vi ? "Cảm quan & VS" : "Hygiene"}</th>
-            <th>${vi ? "Có mặt" : "Present"}</th>
-            <th>${vi ? "Uống hết" : "Full (150ml)"}</th>
-            <th>${vi ? "1 phần" : "Partial"}</th>
-            <th>${vi ? "Từ chối" : "Refused"}</th>
-            <th>${vi ? "Thừa (Lít)" : "Leftover (L)"}</th>
-            <th>${vi ? "Người điền" : "Recorded by"}</th>
+            <th>${vi ? "Trường / Điểm" : "School / Site"}</th>
+            <th>${vi ? "Công thức" : "Formula"}</th>
+            <th class="num">${vi ? "Lít" : "Liters"}</th>
+            <th class="num">${vi ? "Có mặt / Hết" : "Present / Full"}</th>
+            <th>${vi ? "VS" : "Hygiene"}</th>
             ${can("edit") ? `<th>${esc(t("common_actions"))}</th>` : ""}
           </tr></thead>
           <tbody>
             ${MN.logs.map(r => `<tr>
               <td><b>${esc(r.log_date)}</b></td>
-              <td>${esc(r.school_name)}<div class="muted" style="font-size:12px">${esc(r.site_name)}</div></td>
+              <td>${esc(r.school_name)}${r.site_name ? `<div class="muted" style="font-size:12px">${esc(r.site_name)}</div>` : ""}</td>
               <td><span class="badge">${esc(mnFormulaLabel(r.formula_code))}</span></td>
-              <td>${esc(r.weighed_correctly)}</td>
-              <td class="num">${num(r.batches)}</td>
               <td class="num"><b>${num(r.output_liters, 1)}</b></td>
-              <td><span class="badge ${r.hygiene_ok === "Đạt" ? "ok" : "bad"}">${esc(r.hygiene_ok)}</span></td>
-              <td class="num"><b>${num(r.children_present)}</b></td>
-              <td class="num">${num(r.drank_full)}</td>
-              <td class="num">${num(r.drank_partial)}</td>
-              <td class="num">${num(r.refused)}</td>
-              <td class="num">${num(r.leftover_liters, 1)}</td>
-              <td>${esc(r.recorded_by)}${r.notes ? `<div class="muted" style="font-size:11px">${esc(r.notes)}</div>` : ""}</td>
+              <td class="num">${num(r.children_present)} / <b>${num(r.drank_full)}</b></td>
+              <td><span class="badge ${r.hygiene_ok === "Đạt" ? "ok" : "bad"}">${esc(vi ? r.hygiene_ok : (r.hygiene_ok === "Đạt" ? "Pass" : "Fail"))}</span></td>
               ${can("edit") ? `<td style="white-space:nowrap">
                 <button class="btn ghost sm" onclick="openMnMilkForm(${r.id})">✏️</button>
                 ${can("delete") ? `<button class="btn danger sm" onclick="deleteMnItem('milk-logs', ${r.id})">🗑️</button>` : ""}
