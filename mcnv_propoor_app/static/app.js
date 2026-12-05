@@ -33,6 +33,12 @@ const canView = (viewId) => {
         return true;
       }
     }
+    if (viewId === "mn_portal") {
+      const blks = cp.blocks;
+      if (!Array.isArray(blks) || blks.length === 0 || blks.includes("MN")) {
+        return true;
+      }
+    }
     return cp.views.includes(viewId);
   }
   return true;
@@ -162,6 +168,7 @@ const NAV = [
       { id: "propoor_photos", k: "nav_propoor_photos", ico: "📷", need: ["view", "view_summary"] },
       { id: "propoor_ops", k: "nav_propoor_ops", ico: "📒", need: ["view", "view_summary"] },
       { id: "tht_portal", k: "nav_tht_portal", ico: "🏢", need: ["view", "view_summary"] },
+      { id: "mn_portal", k: "nav_mn_portal", ico: "🍼", need: ["view", "view_summary"] },
       { id: "mn_milk", k: "nav_mn_milk", ico: "🥛", need: ["view", "view_summary"] }
     ]
   },
@@ -320,6 +327,7 @@ async function renderView(id) {
   else if (id === "propoor_photos") { if (typeof renderPropoorPhotos === "function") await renderPropoorPhotos(); }
   else if (id === "propoor_ops") { if (typeof renderPropoorOps === "function") await renderPropoorOps(); }
   else if (id === "tht_portal") { if (typeof renderThtPortal === "function") await renderThtPortal(); }
+  else if (id === "mn_portal") { if (typeof renderMnPortal === "function") await renderMnPortal(); }
   else if (id === "mn_milk") { if (typeof renderMnMilk === "function") await renderMnMilk(); }
   if (id === "dashboard" && typeof renderMarketWidget === "function") renderMarketWidget();
 }

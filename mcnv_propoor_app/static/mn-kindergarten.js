@@ -20,6 +20,54 @@ function mnFormulaLabel(code) {
   return `${f.code} — ${mnVi() ? f.vi : f.en}`;
 }
 
+window.renderMnPortal = async function () {
+  const host = $("v-mn_portal");
+  if (!host) return;
+  const vi = mnVi();
+  host.innerHTML = `<div class="empty">${esc(t("common_loading"))}</div>`;
+  let schools = [], logs = [], allergies = [];
+  try {
+    const [sumRes, logRes, allRes] = await Promise.all([
+      api("/api/mn/summary"),
+      api("/api/mn/milk-logs").catch(() => ({ items: [] })),
+      api("/api/mn/allergies").catch(() => ({ items: [] })),
+    ]);
+    schools = sumRes.schools || [];
+    logs = logRes.items || [];
+    allergies = allRes.items || [];
+  } catch (e) {
+    host.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+    return;
+  }
+
+  const cards = schools.map(s => {
+    const isHL = /hướng lập|huong lap|MNHL/i.test((s.name || "") + " " + (s.smart_id || ""));
+    const cover = isHL ? "/static/images/mn/mn_huong_lap.jpg" : "/static/images/mn/mn_huong_phung.jpg";
+    const sLogs = logs.filter(x => Number(x.school_id) === Number(s.id));
+    const sLiters = sLogs.reduce((acc, x) => acc + Number(x.output_liters || 0), 0);
+    const sAllergy = allergies.filter(x => Number(x.school_id) === Number(s.id) && x.is_active).length;
+    return `
+      <div class="pp-portal-card" role="button" tabindex="0" onclick="MN.filterSchool='${s.id}';MN.tab='milk';go('mn_milk');">
+        <div class="pp-portal-cover" style="height:220px;">
+          <img src="${esc(cover)}" alt="${esc(s.name)}" loading="lazy">
+        </div>
+        <div class="pp-portal-body">
+          <div class="pp-portal-title" style="font-size:17px;">${esc(s.name)}</div>
+          <div class="pp-portal-stats">
+            <div><b>${sLogs.length}</b><span>${vi ? "Buổi sữa hạt" : "Milk Sessions"}</span></div>
+            <div><b>${sLiters > 0 ? sLiters.toFixed(1) + "L" : sAllergy}</b><span>${sLiters > 0 ? (vi ? "Thành phẩm" : "Output (L)") : (vi ? "Trẻ dị ứng" : "Allergies")}</span></div>
+          </div>
+        </div>
+      </div>`;
+  }).join("");
+
+  host.innerHTML = `
+    <div class="pp-portal-bg" style="min-height:calc(100vh - 150px);border-radius:6px;">
+      <div class="pp-portal-grid pp-cols-2" style="max-width:860px;margin:0 auto;">${cards}</div>
+    </div>
+  `;
+};
+
 async function renderMnMilk() {
   const host = $("v-mn_milk");
   if (!host) return;
@@ -52,7 +100,10 @@ async function renderMnMilk() {
 
   host.innerHTML = `
     <div class="page-head" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
-      <h2 style="margin:0;">${vi ? "Quản lý Sữa hạt & An toàn Trường Mầm non" : "Kindergarten Nut Milk & Safety Management"}</h2>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn ghost sm" onclick="go('mn_portal')">← ${vi ? "2 Trường Mầm non" : "2 Kindergartens"}</button>
+        <h2 style="margin:0;">${vi ? "Quản lý Sữa hạt & An toàn Trường Mầm non" : "Kindergarten Nut Milk & Safety Management"}</h2>
+      </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
         <label style="display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:13px;margin:0;">${vi ? "Trường:" : "School:"}
           <select id="mn-f-school" onchange="MN.filterSchool=this.value;renderMnMilk()" style="width:auto;min-width:190px;">${schoolOpts}</select>
