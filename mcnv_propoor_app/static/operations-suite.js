@@ -334,7 +334,24 @@
       memberHhs.map(h => api(`/api/ops/members?household_id=${h.id}`).catch(() => ({ members: [] })))
     );
     const contractMembers = memLists.flatMap(r => r.members || []);
+    const parseContrib = (txt) => {
+      const m = String(txt || "").match(/([\d\.]+)\s*đ/);
+      return m ? Number(m[1].replace(/\./g, "")) : 0;
+    };
+    const parseCccd = (txt) => {
+      const m = String(txt || "").match(/CCCD:\s*([0-9]+)/i);
+      return m ? m[1] : "";
+    };
+    const parseDob = (txt) => {
+      const m = String(txt || "").match(/(\d{1,2}\/\d{1,2}\/\d{4})/);
+      return m ? m[1] : "";
+    };
     const fs = finRes.summary || { total_in: 0, total_out: 0, balance: 0, by_source: {} };
+    const totalMemberContrib = contractMembers.reduce((s, m) => s + parseContrib(m.role_in_model), 0);
+    OPS._thtContext = {
+      team, contractMembers, memberHhs, finItems: finRes.items || [], attItems: attRes.items || [],
+      totalMemberContrib, fs,
+    };
     const prodItems = (prodRes.items || []).filter(x => x.log_kind !== "fixed_asset");
     const assetItems = (prodRes.items || []).filter(x => x.log_kind === "fixed_asset");
     const thtActs = (actRes.activities || []).filter(a => a.target_group_code === "THT" || a.target_group_code === "ALL");
@@ -346,14 +363,14 @@
     const bySrc = fs.by_source || {};
     const hasChartData = ((bySrc.project || 0) + (bySrc.family || 0) + (bySrc.tht || 0)) > 0;
     const secMenus = en ? [
-      { id: "staff", icon: "👥", title: "1. Staff & Members", sub: `${contractMembers.length} members (${memberHhs.length} HH) • ${(attRes.items || []).length} shifts` },
+      { id: "staff", icon: "👥", title: "1. Staff & Members", sub: `${contractMembers.length} members • Contrib: ${moneyVal(totalMemberContrib)}` },
       { id: "prod", icon: "🌱", title: "2. Production Logbook", sub: `${prodItems.length} production & supply records` },
       { id: "fin", icon: "💰", title: "3. Financial Logbook", sub: `In: ${moneyVal(fs.total_in)} | Out: ${moneyVal(fs.total_out)}` },
       { id: "plan", icon: "📅", title: "4. Workplan & Progress", sub: `${thtActs.length} planned activities` },
       { id: "asset", icon: "🚜", title: "5. Fixed Assets", sub: `${assetItems.length} equipment & facilities` },
       { id: "doc", icon: "📁", title: "6. Documents", sub: `${(docRes.documents || []).length} training, plans, charters, contracts` },
     ] : [
-      { id: "staff", icon: "👥", title: "1. Danh sách Nhân sự", sub: `${contractMembers.length} thành viên (${memberHhs.length} hộ) • ${(attRes.items || []).length} ca` },
+      { id: "staff", icon: "👥", title: "1. Danh sách Nhân sự", sub: `${contractMembers.length} thành viên • Vốn góp: ${moneyVal(totalMemberContrib)}` },
       { id: "prod", icon: "🌱", title: "2. Nhật ký Sản xuất", sub: `${prodItems.length} bản ghi nhật ký SX & sổ vật tư` },
       { id: "fin", icon: "💰", title: "3. Nhật ký Tài chính", sub: `Thu: ${moneyVal(fs.total_in)} | Chi: ${moneyVal(fs.total_out)}` },
       { id: "plan", icon: "📅", title: "4. Kế hoạch Tiến độ", sub: `${thtActs.length} kế hoạch hoạt động` },
@@ -385,27 +402,34 @@
           <!-- 1. DANH SÁCH NHÂN SỰ -->
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
-              <h3 style="margin:0;color:#1B5E20;">1. ${en ? "Members & Attendance" : "Danh sách Thành viên & Chấm công"} (${contractMembers.length} ${en ? "members" : "thành viên"} • ${memberHhs.length} ${en ? "HH" : "hộ"})</h3>
+              <h3 style="margin:0;color:#1B5E20;">1. ${en ? "Members, Capital & Attendance" : "Danh sách Nhân sự, Vốn góp & Chấm công"} (${contractMembers.length} ${en ? "members" : "thành viên"})</h3>
               <div style="display:flex;gap:6px;">
+                <button type="button" class="btn ghost sm" onclick="setThtSection('fin')">💰 ${en ? "Open Financial Ledger" : "Xem Nhật ký Tài chính"}</button>
                 ${can("edit", "create") ? `<button type="button" class="btn ghost sm" onclick="openTeamEditModal(${team.id})">+ ${en ? "Select Households" : "Chọn hộ tham gia"}</button>` : ""}
                 ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openAttendanceModal(${team.id})">+ ${en ? "Add Attendance" : "Chấm công"}</button>` : ""}
               </div>
             </div>
             ${memberHhs.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">${memberHhs.map(h => `<span class="badge">${esc(h.smart_id)} — ${esc(h.head_name)}</span>`).join("")}</div>` : ""}
             ${contractMembers.length ? `
-              <div style="font-weight:700;color:#1B5E20;margin-bottom:6px;font-size:13px;">📋 ${en ? "Digitized Cooperative Members (Cooperation Contract)" : "Danh sách Thành viên Tổ hợp tác (Số hóa theo Hợp đồng hợp tác)"}</div>
+              <div style="font-weight:700;color:#1B5E20;margin-bottom:6px;font-size:13px;">📋 ${en ? "Click any member to view KPI, capital contribution & activities" : "Bảng Nhân sự & Ngân sách đóng góp (Bấm vào từng người để xem chi tiết & KPI)"}</div>
               <table style="margin-bottom:14px;">
-                <thead><tr><th>#</th><th>${en ? "Full Name" : "Họ và tên"}</th><th>${en ? "Birth" : "Năm sinh"}</th><th>${en ? "Gender" : "Giới tính"}</th><th>${en ? "Position" : "Chức danh"}</th><th>${en ? "ID & Capital Contribution" : "CCCD & Phần đóng góp"}</th><th>${en ? "Phone" : "SĐT"}</th></tr></thead>
+                <thead><tr><th>#</th><th>${en ? "Full Name" : "Họ và tên"}</th><th>${en ? "Birth" : "Ngày sinh"}</th><th>${en ? "Gender" : "Giới tính"}</th><th>${en ? "Position" : "Chức danh"}</th><th class="num">${en ? "Contribution (VND)" : "Ngân sách đóng góp"}</th><th class="num">%</th><th></th></tr></thead>
                 <tbody>
-                  ${contractMembers.map((m, idx) => `<tr>
-                    <td>${idx + 1}</td>
-                    <td><b>${esc(m.full_name)}</b></td>
-                    <td>${esc(m.birth_year || "")}</td>
-                    <td>${esc(m.gender || "")}</td>
-                    <td><span class="badge ${m.relation && m.relation !== "Thành viên" ? "ok" : ""}">${esc(m.relation)}</span></td>
-                    <td style="font-size:12px;">${esc(m.role_in_model)}</td>
-                    <td>${esc(m.phone || "—")}</td>
-                  </tr>`).join("")}
+                  ${contractMembers.map((m, idx) => {
+                    const contrib = parseContrib(m.role_in_model);
+                    const pct = totalMemberContrib > 0 ? Math.round(contrib * 1000 / totalMemberContrib) / 10 : 0;
+                    const dob = parseDob(m.role_in_model) || (m.birth_year || "");
+                    return `<tr class="clickable" onclick="openThtMemberModal(${idx})" title="${en ? "View member details" : "Xem chi tiết nhân sự"}">
+                      <td>${idx + 1}</td>
+                      <td><b style="color:#1B5E20;text-decoration:underline;">${esc(m.full_name)}</b><div class="muted" style="font-size:11px;">${esc(parseCccd(m.role_in_model) ? "CCCD: " + parseCccd(m.role_in_model) : "")}</div></td>
+                      <td>${esc(dob)}</td>
+                      <td>${esc(m.gender || "")}</td>
+                      <td><span class="badge ${m.relation && m.relation !== "Thành viên" ? "ok" : ""}">${esc(m.relation)}</span></td>
+                      <td class="num"><b style="color:#107C41;">${moneyVal(contrib)}</b></td>
+                      <td class="num">${pct}%</td>
+                      <td><button type="button" class="btn ghost sm" onclick="event.stopPropagation();openThtMemberModal(${idx})">🔍 ${en ? "Detail" : "Chi tiết"}</button></td>
+                    </tr>`;
+                  }).join("")}
                 </tbody>
               </table>` : ""}
             <table>
@@ -564,8 +588,26 @@
           ${can("edit", "create") ? `<button type="button" class="btn sm" style="width:100%;margin-top:8px;justify-content:center;" onclick="openTeamEditModal(${team.id})">✏️ ${en ? "Edit Team & Members" : "Sửa thông tin Tổ & Thành viên"}</button>` : ""}
         </div>
 
-        <!-- BÊN PHẢI: 6 MENU HOẶC CHI TIẾT MỤC ĐANG CHỌN -->
+        <!-- BÊN PHẢI: KPI TỔ + 6 MENU HOẶC CHI TIẾT MỤC ĐANG CHỌN -->
         <div style="display:flex;flex-direction:column;gap:12px;min-width:0;">
+          <div class="kpi-grid" style="margin-bottom:0;">
+            <div class="kpi clickable" onclick="setThtSection('staff')">
+              <div class="kpi-val">${contractMembers.length || memberHhs.length}</div>
+              <div class="kpi-lbl">${en ? "Cooperative Members" : "Thành viên THT"} (${memberHhs.length} ${en ? "HH" : "hộ"})</div>
+            </div>
+            <div class="kpi clickable" onclick="setThtSection('staff')">
+              <div class="kpi-val">${totalMemberContrib ? Math.round(totalMemberContrib / 1e6) + "M" : "0 đ"}</div>
+              <div class="kpi-lbl">${en ? "Member Capital (Contract)" : "Vốn góp Thành viên (HĐ)"}</div>
+            </div>
+            <div class="kpi clickable" onclick="setThtSection('fin')">
+              <div class="kpi-val">${moneyVal(fs.balance)}</div>
+              <div class="kpi-lbl">${en ? "Financial Fund Balance" : "Tồn quỹ Nhật ký Tài chính"}</div>
+            </div>
+            <div class="kpi clickable" onclick="setThtSection('plan')">
+              <div class="kpi-val">${thtActs.length}</div>
+              <div class="kpi-lbl">${en ? "Planned Activities" : "Kế hoạch Hoạt động"}</div>
+            </div>
+          </div>
           ${secHeaderNav}
           ${secMenuGrid}
           ${secStaffHtml}
@@ -582,6 +624,75 @@
       drawOpsInvChart(bySrc);
     }
   }
+
+  window.openThtMemberModal = function (idx) {
+    const ctx = OPS._thtContext || {};
+    const m = (ctx.contractMembers || [])[idx];
+    if (!m) return;
+    const en = isEn();
+    const parseContrib = (txt) => {
+      const mt = String(txt || "").match(/([\d\.]+)\s*đ/);
+      return mt ? Number(mt[1].replace(/\./g, "")) : 0;
+    };
+    const parseCccd = (txt) => {
+      const mt = String(txt || "").match(/CCCD:\s*([0-9]+)/i);
+      return mt ? mt[1] : "—";
+    };
+    const parseDob = (txt) => {
+      const mt = String(txt || "").match(/(\d{1,2}\/\d{1,2}\/\d{4})/);
+      return mt ? mt[1] : String(m.birth_year || "—");
+    };
+    const contrib = parseContrib(m.role_in_model);
+    const pct = ctx.totalMemberContrib > 0 ? Math.round(contrib * 1000 / ctx.totalMemberContrib) / 10 : 0;
+    const myAtt = (ctx.attItems || []).filter(a => (a.member_name || "").toLowerCase().includes((m.full_name || "").toLowerCase()));
+    const myDays = myAtt.length * 0.5;
+    const myFin = (ctx.finItems || []).filter(f => ((f.category || "") + " " + (f.note || "")).toLowerCase().includes((m.full_name || "").toLowerCase()));
+    const dutiesMap = {
+      "Tổ trưởng": "Đại diện THT giao dịch dân sự; chủ trì điều hành; phụ trách chính kỹ thuật vườn ươm, kế hoạch sản xuất, tiêu thụ cây giống và quản lý tài sản chung (Điều 10, 11 Hợp đồng hợp tác).",
+      "Tổ phó": "Hỗ trợ Tổ trưởng điều hành; thay mặt Tổ trưởng khi vắng mặt; đôn đốc sản xuất, chăm sóc cây giống, theo dõi số lượng xuất bán và tồn kho (Điều 12 Hợp đồng hợp tác).",
+      "Thư ký kiêm Thủ quỹ": "Mở và quản lý sổ sách tài sản, tiền mặt, thu – chi, nhập/xuất vật tư (hạt giống, túi bầu, phân bón), đối chiếu doanh thu bán cây và ghi biên bản họp THT (Điều 12 Hợp đồng hợp tác).",
+      "Thành viên": "Tham gia góp vốn, góp ngày công trực tiếp ươm và chăm sóc cây giống; tham gia biểu quyết, giám sát tài chính và được chia lợi nhuận theo mức đóng góp (Điều 5 Hợp đồng hợp tác).",
+    };
+    const duty = dutiesMap[m.relation] || dutiesMap["Thành viên"];
+    const html = `
+      <div class="modal-backdrop on" id="modal-pp-dynamic" onclick="if(event.target===this)closeDynModal()">
+        <div class="modal-box" style="max-width:680px;max-height:92vh;overflow-y:auto;">
+          <div class="modal-head">
+            <h3>👤 ${en ? "Member Profile:" : "Chi tiết Nhân sự THT:"} ${esc(m.full_name)}</h3>
+            <button class="x-btn" onclick="closeDynModal()">✕</button>
+          </div>
+          <div class="kpi-grid" style="margin-bottom:12px;">
+            <div class="kpi"><div class="kpi-val" style="color:#107C41;">${moneyVal(contrib)}</div><div class="kpi-lbl">${en ? "Capital Contribution KPI" : "KPI Ngân sách đóng góp"}</div></div>
+            <div class="kpi"><div class="kpi-val">${pct}%</div><div class="kpi-lbl">${en ? "Share of Member Capital" : "Tỷ trọng vốn góp"}</div></div>
+            <div class="kpi"><div class="kpi-val">${myDays}</div><div class="kpi-lbl">${en ? "Workdays Logged" : "Ngày công tham gia"}</div></div>
+          </div>
+          <div class="card" style="background:#F8FAFC;margin-bottom:10px;font-size:13.5px;line-height:1.6;">
+            <div><b>${en ? "Full Name:" : "Họ và tên:"}</b> ${esc(m.full_name)} <span class="badge ok">${esc(m.relation)}</span></div>
+            <div><b>${en ? "Date of Birth:" : "Ngày sinh:"}</b> ${esc(parseDob(m.role_in_model))} • <b>${en ? "Gender:" : "Giới tính:"}</b> ${esc(m.gender || "")} • <b>Dân tộc:</b> Vân Kiều</div>
+            <div><b>${en ? "National ID (CCCD):" : "Số định danh cá nhân (CCCD):"}</b> <code>${esc(parseCccd(m.role_in_model))}</code></div>
+            <div><b>${en ? "Residence:" : "Nơi thường trú / hiện tại:"}</b> Tổ dân cư Hồ, Thôn Hồ Mới, Xã Hướng Phùng, Quảng Trị</div>
+            <div><b>${en ? "Phone:" : "Số điện thoại:"}</b> ${esc(m.phone || "Đang cập nhật")} • <b>Cam kết góp vốn:</b> 25/09/2026</div>
+            <div style="margin-top:6px;padding-top:6px;border-top:1px solid #E2E8F0;"><b>${en ? "Role & Activities (Contract):" : "Nội dung hoạt động & Nhiệm vụ theo Hợp đồng:"}</b><br>${esc(duty)}</div>
+          </div>
+          <div class="card" style="margin-bottom:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <b style="color:#1B5E20;">💰 ${en ? "Linked Financial Entries" : "Bút toán kết nối trong Nhật ký Tài chính"} (${myFin.length})</b>
+              <button type="button" class="btn ghost sm" onclick="closeDynModal();setThtSection('fin')">${en ? "Open Financial Logbook" : "Mở Nhật ký Tài chính"}</button>
+            </div>
+            <table>
+              <thead><tr><th>Ngày</th><th>Nguồn vốn</th><th>Hạng mục</th><th class="num">Số tiền</th></tr></thead>
+              <tbody>
+                ${myFin.map(f => `<tr><td>${esc(f.entry_date)}</td><td>${f.source_type === "family" ? "Gia đình (Đất)" : f.source_type === "tht" ? "Quỹ THT" : "MCNV"}</td><td>${esc(f.category)}</td><td class="num"><b>${moneyVal(f.amount_vnd)}</b></td></tr>`).join("") || `<tr><td colspan="4" class="empty">Chưa có bút toán riêng</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn ghost" onclick="closeDynModal()">${en ? "Close" : "Đóng"}</button>
+          </div>
+        </div>
+      </div>`;
+    document.body.insertAdjacentHTML("beforeend", html);
+  };
 
   function drawOpsInvChart(bySrc) {
     const cv = document.getElementById("ops-inv-chart");

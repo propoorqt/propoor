@@ -101,6 +101,28 @@ def ensure_tht_teams(db: Session):
                 file_url=pdf_url, uploaded_by="Hồ Văn Chương",
             ))
             changed = True
+        fin_cnt = db.query(FinancialLogEntry).filter(
+            FinancialLogEntry.scope_type == "THT", FinancialLogEntry.team_id == t1.id
+        ).count()
+        if fin_cnt == 0:
+            seed_fin = [
+                ("2026-09-25", "in", "family", "Vốn góp quyền sử dụng đất 1.000 m² — Hồ Văn Chương", 300000000, "Định giá theo Hợp đồng hợp tác (10/2026 - 12/2028)"),
+                ("2026-09-25", "in", "tht", "Vốn góp tiền mặt — Hồ Thị Xa Le", 1500000, "CCCD 045183007846 • Thành viên"),
+                ("2026-09-25", "in", "tht", "Vốn góp tiền mặt — Hồ Văn Chiến", 1500000, "CCCD 045080005326 • Tổ phó"),
+                ("2026-09-25", "in", "tht", "Vốn góp tiền mặt — Hồ Thị Văn", 1000000, "CCCD 045184008507 • Thành viên"),
+                ("2026-09-25", "in", "tht", "Vốn góp tiền mặt — Hồ Văn Phể", 1500000, "CCCD 045089006403 • Thành viên"),
+                ("2026-09-25", "in", "tht", "Vốn góp tiền mặt — Hồ Thị Chàn", 1000000, "CCCD 045192006293 • Thư ký kiêm Thủ quỹ"),
+                ("2026-09-25", "in", "tht", "Vốn góp tiền mặt — Hồ Mạnh Ý", 1500000, "CCCD 045200002102 • Thành viên"),
+                ("2026-09-25", "in", "tht", "Vốn góp tiền mặt — Hồ Thị Rừng", 1000000, "CCCD 045304005717 • Thành viên"),
+                ("2026-09-25", "in", "project", "Hỗ trợ Dự án MCNV (HPHM-015 — Vườn ươm keo giống)", 125000000, "Ngân sách dự án MCNV phân bổ cho THT Vườn ươm"),
+            ]
+            for edate, ddir, src, cat, amt, note in seed_fin:
+                db.add(FinancialLogEntry(
+                    scope_type="THT", team_id=t1.id, entry_date=edate,
+                    direction=ddir, source_type=src, category=cat,
+                    amount_vnd=amt, note=note,
+                ))
+            changed = True
         if changed:
             db.commit()
 
