@@ -372,11 +372,12 @@ async function renderPropoorIndicators() {
   const tot = rep.totals || {};
 
   const blkFilter = PP.activeBlock && PP.activeBlock !== "ALL" ? PP.activeBlock : "";
-  const blkObj = blkFilter ? (PP.blocks || []).find(b => b.code === blkFilter) : null;
-  const dispEntities = blkFilter ? (blkObj ? blkObj.entities : (S.hh || []).filter(h => (h.target_group_code || "HO") === blkFilter).length) : tot.entities;
-  const dispMcnv = blkFilter && blkObj ? blkObj.budget_mcnv_vnd : tot.budget_mcnv_vnd;
-  const dispCounterpart = blkFilter && blkObj ? blkObj.budget_counterpart_vnd : tot.budget_counterpart_vnd;
-  const dispActs = blkFilter && blkObj ? blkObj.activities : (tot.activities || 0);
+  const repBlk = blkFilter ? (rep.blocks || []).find(b => b.code === blkFilter) : null;
+  const blkHhs = blkFilter ? (S.hh || []).filter(h => (h.target_group_code || "HO") === blkFilter) : [];
+  const dispEntities = blkFilter ? (repBlk ? repBlk.total_entities : blkHhs.length) : (tot.entities || 0);
+  const dispMcnv = blkFilter ? (repBlk ? repBlk.mcnv_vnd : blkHhs.reduce((s, h) => s + (Number(h.budget_approved) || 0), 0)) : (tot.budget_mcnv_vnd || 0);
+  const dispCounterpart = blkFilter ? blkHhs.reduce((s, h) => s + (Number(h.counterpart_vnd) || 0), 0) : (tot.budget_counterpart_vnd || 0);
+  const dispActs = blkFilter ? (PP.activities || []).filter(a => a.target_group_code === blkFilter).length : (tot.activities || 0);
   const visPeriodic = blkFilter
     ? PP.periodic.filter(p => (p.cha_id || "").includes(`-${blkFilter}-`))
     : PP.periodic;
