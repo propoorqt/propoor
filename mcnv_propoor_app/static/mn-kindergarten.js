@@ -47,7 +47,7 @@ window.renderMnPortal = async function () {
     const sLiters = sLogs.reduce((acc, x) => acc + Number(x.output_liters || 0), 0);
     const sAllergy = allergies.filter(x => Number(x.school_id) === Number(s.id) && x.is_active).length;
     return `
-      <div class="pp-portal-card" role="button" tabindex="0" onclick="MN.filterSchool='${s.id}';MN.tab='milk';go('mn_milk');">
+      <div class="pp-portal-card" role="button" tabindex="0" onclick="MN.filterSchool='${s.id}';MN.activeSchoolName='${esc(s.name).replace(/'/g, "\\'")}';MN.tab='milk';go('mn_milk');">
         <div class="pp-portal-cover" style="height:220px;">
           <img src="${esc(cover)}" alt="${esc(s.name)}" loading="lazy">
         </div>
@@ -95,6 +95,9 @@ async function renderMnMilk() {
 
   const k = MN.summary.kpis || {};
   const schools = MN.summary.schools || [];
+  const curSchool = schools.find(s => String(s.id) === String(MN.filterSchool));
+  MN.activeSchoolName = curSchool ? curSchool.name : "";
+  if (typeof renderSidebar === "function") renderSidebar();
   const schoolOpts = `<option value="">${vi ? "Tất cả Trường Mầm non" : "All Kindergartens"}</option>` +
     schools.map(s => `<option value="${s.id}" ${String(MN.filterSchool) === String(s.id) ? "selected" : ""}>${esc(s.name)}</option>`).join("");
 

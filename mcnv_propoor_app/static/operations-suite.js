@@ -211,6 +211,8 @@
   }
 
   window.renderThtPortal = async function () {
+    OPS.singleTeamMode = false;
+    if (typeof renderSidebar === "function") renderSidebar();
     const host = document.getElementById("v-tht_portal");
     if (!host) return;
     host.innerHTML = `<div class="empty">Đang tải danh sách Tổ hợp tác...</div>`;
@@ -313,6 +315,7 @@
     const tRes = await api("/api/ops/tht-teams");
     OPS.teams = tRes.teams || [];
     if (!OPS.selectedTeamId && OPS.teams.length) OPS.selectedTeamId = OPS.teams[0].id;
+    if (typeof renderSidebar === "function") renderSidebar();
     const team = OPS.teams.find(x => x.id === OPS.selectedTeamId) || OPS.teams[0];
     if (!team) { body.innerHTML = `<div class="card">Chưa có Tổ hợp tác</div>`; return; }
 

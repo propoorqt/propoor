@@ -184,16 +184,31 @@ function ppPhotoCount() {
     : all.length;
 }
 
+function ppActiveSubLabel() {
+  if (PP.activeBlock === "MN" && typeof MN !== "undefined" && MN.filterSchool) {
+    const schools = (MN.summary && MN.summary.schools) || [];
+    const sc = schools.find(x => String(x.id) === String(MN.filterSchool));
+    const nm = (sc && sc.name) || MN.activeSchoolName || "";
+    if (nm) return nm;
+  }
+  if (PP.activeBlock === "THT" && typeof OPS !== "undefined" && OPS.singleTeamMode && OPS.selectedTeamId && S.view === "propoor_ops") {
+    const tm = (OPS.teams || []).find(x => Number(x.id) === Number(OPS.selectedTeamId));
+    if (tm) return (typeof getLang === "function" && getLang() === "en" && typeof window.thtName === "function") ? window.thtName(tm) : (tm.name_vi || "");
+  }
+  return "";
+}
+
 function renderSidebar() {
   const sb = $("pp-sidebar");
   const vi = ppIsVi();
   const blk = PP.blocks.find(b => b.code === PP.activeBlock);
   const blkLabel = blk ? (vi ? blk.name_vi : blk.name_en) : t("blk_all");
+  const subLabel = ppActiveSubLabel();
   const pill = $("pp-active-pillar-pill");
   if (pill) {
     const icoMap = { THT: "🏢", HO: "👨‍👩‍👧", NT: "🚜", MN: "🍼", ALL: "🌐" };
     const ico = icoMap[PP.activeBlock || "ALL"] || "📌";
-    pill.innerHTML = `<span>${ico}</span><span>${esc(blkLabel)}</span>`;
+    pill.innerHTML = `<span>${ico}</span><span>${esc(blkLabel)}${subLabel ? " • " + esc(subLabel) : ""}</span>`;
   }
   if (!sb) return;
   const canV = id => (typeof canView === "function" ? canView(id) : true);
@@ -204,7 +219,8 @@ function renderSidebar() {
   sb.innerHTML = `
     <div class="pp-sb-head">
       <div class="sb-title">${esc(t("brand_title"))}</div>
-      <div class="sb-sub">${esc(blkLabel)}</div>
+      <div class="sb-sub" style="font-weight:700;color:#1B5E20;">${esc(blkLabel)}</div>
+      ${subLabel ? `<div style="margin-top:4px;padding:4px 8px;border-radius:4px;background:#DCFCE7;border:1px solid #86EFAC;color:#14532D;font-size:12px;font-weight:800;line-height:1.3;">📌 ${esc(subLabel)}</div>` : ""}
     </div>
     <div class="pp-sb-nav">
       <div class="pp-sb-sec">${vi ? "CHÍNH" : "MAIN"}</div>
