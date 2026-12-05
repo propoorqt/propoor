@@ -229,7 +229,7 @@ function renderSidebar() {
       ${item("map", "map", t("nav_map"))}
 
       <div class="pp-sb-sec">${vi ? "QUẢN LÝ KHỐI" : "BLOCK MANAGEMENT"}</div>
-      ${can("view") ? item("households", "users", vi ? "Nhân sự / Đối tượng" : "Members / Entities") : ""}
+      ${can("view") ? item("households", "users", vi ? "Thành viên" : "Members") : ""}
       ${can("view") ? item("forms", "doc", t("nav_forms")) : ""}
       ${item("propoor_indicators", "chart", vi ? "Chỉ số & Báo cáo" : "Indicators & Report")}
       ${(PP.activeBlock === "MN" || PP.activeBlock === "ALL") ? item("mn_milk", "doc", t("nav_mn_milk")) : ""}
@@ -266,7 +266,7 @@ function renderBlockTabs() {
   const canV = id => (typeof canView === "function" ? canView(id) : true);
   const tabs = [
     ["dashboard", vi ? "Tổng quan KPI" : "KPI Dashboard"],
-    ...(can("view") ? [["households", vi ? "Đối tượng" : "Members"]] : []),
+    ...(can("view") ? [["households", vi ? "Thành viên" : "Members"]] : []),
     ["map", vi ? "Bản đồ" : "Map"],
     ["propoor_indicators", vi ? "Chỉ số & Báo cáo" : "Indicators"],
     ["propoor_plan", vi ? "Kế hoạch" : "Workplan"],
@@ -392,7 +392,7 @@ async function renderPropoorIndicators() {
     </div>
 
     <div class="kpi-grid" style="margin-bottom:14px;">
-      <div class="kpi clickable" onclick="go('${can("view") ? "households" : "propoor_indicators"}')"><div class="lbl">${vi ? "Tổng đối tượng hưởng lợi" : "Total Entities"}</div><div class="val">${ppFmt(dispEntities)}</div></div>
+      <div class="kpi clickable" onclick="go('${can("view") ? "households" : "propoor_indicators"}')"><div class="lbl">${vi ? "Tổng thành viên" : "Total Members"}</div><div class="val">${ppFmt(dispEntities)}</div></div>
       <div class="kpi clickable" onclick="go('propoor_leaders')"><div class="lbl">${vi ? "Thôn chuẩn sau sáp nhập" : "Merged Villages"}</div><div class="val">${ppFmt(tot.villages)}</div></div>
       <div class="kpi clickable" onclick="go('propoor_budget')"><div class="lbl">${vi ? `Ngân sách MCNV (${cur})` : `MCNV Budget (${cur})`}</div><div class="val">${ppMoney(dispMcnv)}</div></div>
       <div class="kpi clickable" onclick="go('propoor_budget')"><div class="lbl">${vi ? `Vốn đối ứng (${cur})` : `Counterpart (${cur})`}</div><div class="val">${ppMoney(dispCounterpart)}</div></div>
@@ -1339,7 +1339,7 @@ function drawPropoorLeaders() {
             <b>${vi ? "Quy mô" : "Households"}:</b> ${ppFmt(v.total_households)} ${vi ? "hộ" : "HH"} (${ppFmt(v.poor_households)} ${vi ? "hộ nghèo" : "poor"})
           </div>
           <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;">
-            ${can("view") ? `<button class="btn ghost sm" onclick="openVillageHouseholds('${esc(v.commune_code)}')">${vi ? "Đối tượng" : "Entities"}</button>` : ""}
+            ${can("view") ? `<button class="btn ghost sm" onclick="openVillageHouseholds('${esc(v.commune_code)}')">${vi ? "Thành viên" : "Members"}</button>` : ""}
             <button class="btn ghost sm" onclick="openVillageOnMap('${esc(v.commune_code)}')">${vi ? "Bản đồ" : "Map"}</button>
             ${canAdminLeader ? `<button class="btn ghost sm" onclick="openLeaderForm(${v.id})">${vi ? "Sửa" : "Edit"}</button>
               <label class="btn ghost sm" style="cursor:pointer;">
@@ -1390,7 +1390,7 @@ function drawPropoorLeaders() {
               <td class="num">${ppFmt(v.poor_households)}</td>
               <td>
                 <div style="display:flex;gap:4px;">
-                  ${can("view") ? `<button class="btn ghost sm" onclick="openVillageHouseholds('${esc(v.commune_code)}')">${vi ? "Đối tượng" : "Entities"}</button>` : ""}
+                  ${can("view") ? `<button class="btn ghost sm" onclick="openVillageHouseholds('${esc(v.commune_code)}')">${vi ? "Thành viên" : "Members"}</button>` : ""}
                   <button class="btn ghost sm" onclick="openVillageOnMap('${esc(v.commune_code)}')">${vi ? "Bản đồ" : "Map"}</button>
                   ${canAdminLeader ? `<button class="btn ghost sm" onclick="openLeaderForm(${v.id})">${vi ? "Sửa" : "Edit"}</button>
                     <label class="btn ghost sm" style="cursor:pointer;">

@@ -102,6 +102,7 @@
         <div class="tbl-wrap"><table>
           <thead><tr>
             <th>#</th>
+            <th>${isVi ? "Mã Thành viên" : "Code ID"}</th>
             <th>${isVi ? "Phụ nữ hưởng lợi / Chủ hộ" : "Beneficiary / Head"}</th>
             <th>${isVi ? "Thôn / Xã" : "Village / Commune"}</th>
             <th>${isVi ? "Loại hình" : "Model Type"}</th>
@@ -114,6 +115,9 @@
             ${HO_P.items.map((p, idx) => `
               <tr class="clickable" onclick="openHoPlanDetail(${p.id})" title="${isVi ? "Bấm để xem chi tiết & in PDF" : "Click to view details & print PDF"}">
                 <td>${idx + 1}</td>
+                <td onclick="if(${p.household_id ? "true" : "false"}){event.stopPropagation();openProfile(${p.household_id});}">
+                  ${p.smart_id ? `<b class="badge ok" style="cursor:pointer;">${esc(p.smart_id)}</b>` : "—"}
+                </td>
                 <td>
                   <b style="color:#1B5E20;text-decoration:underline;">${esc(p.woman_name)}</b>
                   <div class="muted" style="font-size:11.5px;">${p.head_name ? `${isVi ? "Chủ hộ:" : "Head:"} ${esc(p.head_name)}` : ""}${p.phone ? ` • ${esc(p.phone)}` : ""}</div>
@@ -128,7 +132,7 @@
                   ${p.doc_url ? `<a class="btn ghost sm" href="${esc(p.doc_url)}" target="_blank" rel="noopener">📝 Word</a>` : ""}
                 </td>
               </tr>
-            `).join("") || `<tr><td colspan="8" class="empty">${isVi ? "Chưa có kế hoạch nào" : "No plans found"}</td></tr>`}
+            `).join("") || `<tr><td colspan="9" class="empty">${isVi ? "Chưa có kế hoạch nào" : "No plans found"}</td></tr>`}
           </tbody>
         </table></div>
       </div>
@@ -161,7 +165,7 @@
       <div class="modal-backdrop on" id="modal-pp-dynamic" onclick="if(event.target===this)closeDynModal()">
         <div class="modal-box" id="ho-plan-print-area" style="max-width:860px;max-height:92vh;overflow-y:auto;">
           <div class="modal-head">
-            <h3>📋 ${isVi ? "Chi tiết Kế hoạch Hộ:" : "Household Plan Detail:"} ${esc(p.woman_name)}</h3>
+            <h3>📋 ${p.smart_id ? `[${esc(p.smart_id)}] ` : ""}${isVi ? "Chi tiết Kế hoạch Hộ:" : "Household Plan Detail:"} ${esc(p.woman_name)}</h3>
             <button type="button" class="x-btn" onclick="closeDynModal()">✕</button>
           </div>
 
@@ -218,6 +222,7 @@
 
           <div class="form-actions" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              ${p.household_id ? `<button type="button" class="btn sm" onclick="closeDynModal();openProfile(${p.household_id})">👤 ${isVi ? "Hồ sơ Thành viên & M&E" : "Member Profile & M&E"}</button>` : ""}
               ${p.pdf_url ? `<a class="btn ghost sm" href="${esc(p.pdf_url)}" target="_blank" rel="noopener">📄 ${isVi ? "Xem Bản Scan PDF" : "View Scan PDF"}</a>` : ""}
               ${p.doc_url ? `<a class="btn ghost sm" href="${esc(p.doc_url)}" target="_blank" rel="noopener">📝 ${isVi ? "Tải File Word" : "Download Word"}</a>` : ""}
               <button type="button" class="btn ghost sm" onclick="printSingleHoPlan(${p.id})">🖨️ ${isVi ? "In PDF" : "Print PDF"}</button>

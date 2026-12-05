@@ -1283,9 +1283,14 @@ async function openProfile(id) {
   $("prof-panel").classList.add("on");
   $("prof-body").innerHTML = `<div class="empty">${esc(t("common_loading"))}</div>`;
   try {
-    const d = await api("/api/households/" + id);
+    const [d, hpRes] = await Promise.all([
+      api("/api/households/" + id),
+      api("/api/ho-plans?household_id=" + id).catch(() => ({ items: [] })),
+    ]);
     if (S.profileId !== id) return;
     S.profileDetail = d;
+    const linkedPlans = hpRes.items || [];
+    window._profileLinkedPlans = Object.fromEntries(linkedPlans.map(x => [x.id, x]));
     const kv = (k, v) => `<dt>${esc(t(k))}</dt><dd>${v}</dd>`;
     const editable = can("edit") && !d.archived_at;
     $("prof-body").innerHTML = `
@@ -1318,6 +1323,21 @@ async function openProfile(id) {
         ${kv("prof_disb", esc(tv(d.livelihood.disbursement_status)))}${kv("prof_counterpart", esc(d.livelihood.counterpart_description))}
         ${kv("th_status", esc(tv(d.status)))}
       </dl></div>
+      ${linkedPlans.length ? `<div class="psec green"><h4>📋 ${getLang() === "vi" ? "Kế hoạch Sản xuất & Ngân sách chi tiết (Số hóa)" : "Digitized Production Plan & Budget"}</h4>
+        ${linkedPlans.map(pl => `
+          <div class="rcard">
+            <div class="rhead"><b>${esc(pl.category)}</b> <span class="badge">${esc(pl.cycle_label)}</span></div>
+            <div style="font-size:12.5px;margin:4px 0;"><b>${esc(pl.model_title)}</b></div>
+            <div style="font-size:12px;color:#334155;">MCNV: <b style="color:#107C41;">${num(pl.mcnv_support_vnd)} đ</b> • Đối ứng: <b>${num(pl.counterpart_vnd)} đ</b> • Tổng: <b>${num(pl.total_invest_vnd)} đ</b></div>
+            ${pl.expected_income_text ? `<div style="font-size:12px;color:#1B5E20;margin-top:2px;">📈 ${esc(pl.expected_income_text)}</div>` : ""}
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+              <button type="button" class="btn sm" onclick="var pl=(window._profileLinkedPlans||{})[${pl.id}];if(pl&&typeof HO_P!=='undefined'){if(!HO_P.items.some(x=>x.id===pl.id))HO_P.items.push(pl);}if(typeof openHoPlanDetail==='function'){openHoPlanDetail(${pl.id});}else{go('ho_plans');}">🔍 ${getLang() === "vi" ? "Chi tiết Kế hoạch & Dự toán" : "Full Plan & Budget"}</button>
+              ${pl.pdf_url ? `<a class="btn ghost sm" href="${esc(pl.pdf_url)}" target="_blank" rel="noopener">📄 PDF</a>` : ""}
+              ${pl.doc_url ? `<a class="btn ghost sm" href="${esc(pl.doc_url)}" target="_blank" rel="noopener">📝 Word</a>` : ""}
+            </div>
+          </div>
+        `).join("")}
+      </div>` : ""}
       ${d.key_person_name || d.key_person_phone ? `<div class="psec"><h4>${esc(t("prof_sec_keyperson"))}</h4><dl class="kv">
         ${kv("fm_key_name", esc(d.key_person_name))}${kv("fm_key_phone", esc(d.key_person_phone))}
       </dl></div>` : ""}
@@ -1991,7 +2011,7 @@ const PERM_BLOCKS = [
 const PERM_VIEWS = [
   { id: "portal", label: "Trang chủ (Cổng 04 Chuyên đề)" },
   { id: "dashboard", label: "Bảng điều khiển KPI" },
-  { id: "households", label: "Hồ sơ Hộ / Đối tượng" },
+  { id: "households", label: "Thành viên" },
   { id: "map", label: "Bản đồ WebGIS" },
   { id: "forms", label: "Phiếu kế hoạch / Form" },
   { id: "me", label: "Giám sát & Đánh giá (M&E)" },

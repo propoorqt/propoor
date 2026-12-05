@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from auth import get_current_user, require, scope_commune
 from database import get_db
-from models import HouseholdProductionPlan
+from models import Household, HouseholdProductionPlan
 
 router = APIRouter(prefix="/api/ho-plans", tags=["ho-plans"])
 
@@ -64,18 +64,22 @@ def ensure_ho_plans(db: Session):
     db.commit()
 
 
-def _plan_dict(p: HouseholdProductionPlan) -> dict:
+def _plan_dict(p: HouseholdProductionPlan, hh_map: dict = None) -> dict:
+    hh = (hh_map or {}).get(p.household_id) if p.household_id else None
+    vname = p.village_name or (hh.village.name_vi if hh and hh.village else "")
+    cname = p.commune_name or (hh.village.commune.name_vi if hh and hh.village and hh.village.commune else "")
     return {
         "id": p.id,
         "household_id": p.household_id,
+        "smart_id": hh.smart_id if hh else "",
         "category": p.category,
         "woman_name": p.woman_name,
         "birth_year_woman": p.birth_year_woman,
         "head_name": p.head_name,
         "birth_year_head": p.birth_year_head,
         "phone": p.phone,
-        "village_name": p.village_name,
-        "commune_name": p.commune_name,
+        "village_name": vname,
+        "commune_name": cname,
         "members_count": p.members_count,
         "labor_count": p.labor_count,
         "current_income": p.current_income,
@@ -135,18 +139,23 @@ def list_ho_plans(
     category: Optional[str] = None,
     village: Optional[str] = None,
     cycle: Optional[str] = None,
+    household_id: Optional[int] = None,
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
 ):
     require(user, "view", "view_summary")
     ensure_ho_plans(db)
     q = db.query(HouseholdProductionPlan)
+    if household_id is not None:
+        q = q.filter(HouseholdProductionPlan.household_id == household_id)
     sc = scope_commune(user)
     if sc == "HP":
         q = q.filter(HouseholdProductionPlan.commune_name.ilike("%Hướng Phùng%"))
     elif sc == "HL":
         q = q.filter(HouseholdProductionPlan.commune_name.ilike("%Hướng Lập%"))
     all_rows = q.order_by(HouseholdProductionPlan.category.asc(), HouseholdProductionPlan.id.asc()).all()
+    hh_ids = {p.household_id for p in all_rows if p.household_id}
+    hh_map = {h.id: h for h in db.query(Household).filter(Household.id.in_(hh_ids)).all()} if hh_ids else {}
 
     by_cat = {}
     for p in all_rows:
@@ -170,7 +179,7 @@ def list_ho_plans(
     cycles = sorted({p.cycle_label for p in all_rows if p.cycle_label})
 
     return {
-        "items": [_plan_dict(p) for p in filtered],
+        "items": [_plan_dict(p, hh_map) for p in filtered],
         "summary": {
             "total_all": len(all_rows),
             "total_filtered": len(filtered),

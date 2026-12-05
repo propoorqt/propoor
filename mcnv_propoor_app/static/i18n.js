@@ -296,7 +296,7 @@ Object.assign(I18N.vi, {
   blk_manage_farmers: "Quản lý nhân sự / đối tượng khối",
   blk_consolidated_btn: "Báo cáo hợp nhất 04 chuyên đề",
   nav_g_overview: "Tổng quan", nav_dashboard: "Bảng điều khiển KPI",
-  nav_g_field: "Dữ liệu hiện trường", nav_map: "Bản đồ hộ hưởng lợi", nav_households: "Hồ sơ hộ hưởng lợi",
+  nav_g_field: "Dữ liệu hiện trường", nav_map: "Bản đồ thành viên", nav_households: "Thành viên",
   nav_me: "Giám sát & Đánh giá (M&E)", nav_media: "Ảnh & tệp minh chứng", nav_offline: "Ngoại tuyến & Đồng bộ",
   nav_g_reports: "Báo cáo", nav_reports: "Báo cáo & Xuất dữ liệu",
   nav_g_admin: "Cài đặt", nav_users: "Người dùng & Phân quyền", nav_audit: "Nhật ký hệ thống",
@@ -341,7 +341,7 @@ Object.assign(I18N.vi, {
   feat_nearest: "gần nhất", feat_saved: "Đã lưu đối tượng bản đồ",
   ft_Point: "Điểm", ft_Line: "Đường", ft_Polygon: "Vùng",
   // households
-  hh_title: "Hồ sơ hộ hưởng lợi", hh_search_ph: "Tìm mã hộ, tên chủ hộ, phụ nữ, thôn...", btn_add_hh2: "+ Thêm hộ",
+  hh_title: "Danh sách Thành viên", hh_search_ph: "Tìm mã thành viên, tên chủ hộ, phụ nữ, thôn...", btn_add_hh2: "+ Thêm thành viên",
   th_verified: "Xác minh", th_gps: "Tọa độ", th_name_hh: "Hộ (Smart ID)",
   btn_view: "Xem", btn_edit: "Sửa", btn_on_map: "Trên bản đồ",
   fm_add_title: "Thêm hộ hưởng lợi mới", fm_edit_title: "Cập nhật hồ sơ hộ",
@@ -391,7 +391,7 @@ Object.assign(I18N.vi, {
   usr_password: "Mật khẩu (tối thiểu 6 ký tự)", usr_email: "Email", usr_scope: "Phạm vi xã", usr_scope_all: "Tất cả xã",
   th_perms: "Quyền", th_role_desc: "Mô tả",
   aud_title: "Nhật ký hệ thống (200 thao tác gần nhất)", th_time: "Thời gian", th_user: "Người dùng", th_action: "Thao tác",
-  th_target: "Đối tượng", th_detail: "Chi tiết"
+  th_target: "Thành viên", th_detail: "Chi tiết"
 });
 Object.assign(I18N.en, {
   demo_admin: "Administrator (Lộc Vũ Trung)", demo_pm: "Project manager", demo_field: "Field officer (Huong Phung)",
