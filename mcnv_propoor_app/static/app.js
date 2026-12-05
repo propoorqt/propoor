@@ -1283,14 +1283,21 @@ async function openProfile(id) {
   $("prof-panel").classList.add("on");
   $("prof-body").innerHTML = `<div class="empty">${esc(t("common_loading"))}</div>`;
   try {
-    const [d, hpRes] = await Promise.all([
+    const [d, hpRes, rel] = await Promise.all([
       api("/api/households/" + id),
       api("/api/ho-plans?household_id=" + id).catch(() => ({ items: [] })),
+      api("/api/operations/household-relations/" + id).catch(() => ({ activities: [], trainings: [], assets: [], diaries: [], finances: [], kpi: {} })),
     ]);
     if (S.profileId !== id) return;
     S.profileDetail = d;
     const linkedPlans = hpRes.items || [];
     window._profileLinkedPlans = Object.fromEntries(linkedPlans.map(x => [x.id, x]));
+    window._profileRelations = rel;
+    window._profileRelById = {
+      prod: Object.fromEntries([...(rel.trainings || []), ...(rel.assets || []), ...(rel.diaries || [])].map(x => [x.id, x])),
+      fin: Object.fromEntries((rel.finances || []).map(x => [x.id, x])),
+    };
+    const rk = rel.kpi || {};
     const kv = (k, v) => `<dt>${esc(t(k))}</dt><dd>${v}</dd>`;
     const editable = can("edit") && !d.archived_at;
     $("prof-body").innerHTML = `
@@ -1305,8 +1312,16 @@ async function openProfile(id) {
         ${editable ? `<button class="btn sm" onclick="openHhForm(${d.id})">${esc(t("btn_edit"))}</button>
         <button class="btn ghost sm" onclick="relocate(${d.id})">${esc(t("prof_relocate"))}</button>` : ""}
         <button class="btn ghost sm" onclick="closeProfile();focusHH(${d.id})">${esc(t("btn_on_map"))}</button>
+        <button class="btn ghost sm" onclick="printHouseholdSummaryPdf(${d.id})">🖨️ ${getLang() === "vi" ? "In Hồ sơ Tổng hợp" : "Print Summary"}</button>
         <button class="btn ghost sm" onclick="openHistory(${d.id})">${esc(t("hs_button"))}</button>
         ${can("delete") && !d.archived_at ? `<button class="btn danger sm" onclick="archiveHousehold(${d.id})">${esc(t("ar_button"))}</button>` : ""}
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:6px;margin-bottom:10px;">
+        <div class="kpi" style="padding:8px;"><div class="kpi-val" style="font-size:14px;color:#107C41;">${num(d.support_amount_vnd)} đ</div><div class="kpi-lbl" style="font-size:11px;">Kinh phí MCNV</div></div>
+        <div class="kpi" style="padding:8px;"><div class="kpi-val" style="font-size:14px;color:#B45309;">${num(rk.fin_balance || 0)} đ</div><div class="kpi-lbl" style="font-size:11px;">Tồn quỹ Tài chính hộ</div></div>
+        <div class="kpi" style="padding:8px;"><div class="kpi-val" style="font-size:14px;">${rk.asset_count || 0} (${num(rk.asset_value_vnd || 0)} đ)</div><div class="kpi-lbl" style="font-size:11px;">Tài sản hộ</div></div>
+        <div class="kpi" style="padding:8px;"><div class="kpi-val" style="font-size:14px;">${rk.training_count || 0} / ${rk.diary_count || 0}</div><div class="kpi-lbl" style="font-size:11px;">Tập huấn / Nhật ký</div></div>
+        <div class="kpi" style="padding:8px;"><div class="kpi-val" style="font-size:14px;">${(d.rounds || []).length} đợt</div><div class="kpi-lbl" style="font-size:11px;">Giám sát M&E</div></div>
       </div>
       <div class="psec"><h4>${esc(t("prof_sec_id"))}</h4><dl class="kv">
         ${kv("th_commune", esc(nm(d, "commune")))}${kv("th_village", esc(nm(d, "village")))}
@@ -1344,6 +1359,54 @@ async function openProfile(id) {
       ${d.key_person_name || d.key_person_phone ? `<div class="psec"><h4>${esc(t("prof_sec_keyperson"))}</h4><dl class="kv">
         ${kv("fm_key_name", esc(d.key_person_name))}${kv("fm_key_phone", esc(d.key_person_phone))}
       </dl></div>` : ""}
+      <div class="psec"><h4>🤝 ${getLang() === "vi" ? "Hoạt động Dự án hộ có thể tham gia" : "Project Activities"} (${(rel.activities || []).length})</h4>
+        ${(rel.activities || []).length ? `<div class="tbl-wrap"><table>
+          <thead><tr><th>Mã HĐ</th><th>Hoạt động</th><th>Thời gian</th><th>Trạng thái</th></tr></thead>
+          <tbody>${rel.activities.map(a => `<tr class="clickable" onclick="if(typeof openPlanDetailModal==='function'){openPlanDetailModal(${a.id});}">
+            <td><b>${esc(a.activity_code)}</b></td><td>${esc(a.title)}</td><td>${esc(a.start_date)} → ${esc(a.end_date)}</td><td><span class="badge">${esc(a.status)}</span></td>
+          </tr>`).join("")}</tbody>
+        </table></div>` : `<div class="muted">${esc(t("common_none"))}</div>`}
+      </div>
+      <div class="psec"><h4>🎓 ${getLang() === "vi" ? "Bảng Tập huấn kỹ thuật" : "Training Records"} (${(rel.trainings || []).length})
+        ${editable ? `<button class="btn ghost sm" style="float:right" onclick="openHhChildProdModal(${d.id},'training')">+ Thêm tập huấn</button>` : ""}
+      </h4>
+        ${(rel.trainings || []).length ? `<div class="tbl-wrap"><table>
+          <thead><tr><th>Ngày</th><th>Nội dung tập huấn</th><th>Số buổi / SL</th><th>Kết quả</th></tr></thead>
+          <tbody>${rel.trainings.map(x => `<tr class="clickable" onclick="openHhChildProdDetail(${d.id},${x.id})">
+            <td>${esc(x.log_date)}</td><td><b>${esc(x.item_name)}</b></td><td>${x.quantity} ${esc(x.unit)}</td><td><span class="badge">${esc(x.status)}</span></td>
+          </tr>`).join("")}</tbody>
+        </table></div>` : `<div class="muted">${esc(t("common_none"))}</div>`}
+      </div>
+      <div class="psec"><h4>🚜 ${getLang() === "vi" ? "Bảng Tài sản & Vật tư hộ" : "Household Assets"} (${(rel.assets || []).length})
+        ${editable ? `<button class="btn ghost sm" style="float:right" onclick="openHhChildProdModal(${d.id},'fixed_asset')">+ Thêm tài sản</button>` : ""}
+      </h4>
+        ${(rel.assets || []).length ? `<div class="tbl-wrap"><table>
+          <thead><tr><th>Ngày</th><th>Tên tài sản / Chuồng trại / Giống</th><th>SL</th><th class="num">Giá trị</th><th>Tình trạng</th></tr></thead>
+          <tbody>${rel.assets.map(x => `<tr class="clickable" onclick="openHhChildProdDetail(${d.id},${x.id})">
+            <td>${esc(x.log_date)}</td><td><b>${esc(x.item_name)}</b></td><td>${x.quantity} ${esc(x.unit)}</td><td class="num">${num(x.value_vnd)} đ</td><td><span class="badge">${esc(x.status)}</span></td>
+          </tr>`).join("")}</tbody>
+        </table></div>` : `<div class="muted">${esc(t("common_none"))}</div>`}
+      </div>
+      <div class="psec"><h4>📒 ${getLang() === "vi" ? "Nhật ký Hoạt động sản xuất hộ" : "Activity Diary"} (${(rel.diaries || []).length})
+        ${editable ? `<button class="btn ghost sm" style="float:right" onclick="openHhChildProdModal(${d.id},'production')">+ Ghi nhật ký</button>` : ""}
+      </h4>
+        ${(rel.diaries || []).length ? `<div class="tbl-wrap"><table>
+          <thead><tr><th>Ngày</th><th>Hoạt động / Diễn biến</th><th>SL</th><th>Trạng thái</th></tr></thead>
+          <tbody>${rel.diaries.map(x => `<tr class="clickable" onclick="openHhChildProdDetail(${d.id},${x.id})">
+            <td>${esc(x.log_date)}</td><td><b>${esc(x.item_name)}</b></td><td>${x.quantity} ${esc(x.unit)}</td><td><span class="badge">${esc(x.status)}</span></td>
+          </tr>`).join("")}</tbody>
+        </table></div>` : `<div class="muted">${esc(t("common_none"))}</div>`}
+      </div>
+      <div class="psec"><h4>💰 ${getLang() === "vi" ? "Sổ Quỹ & Tài chính chi tiêu hộ" : "Household Financial Ledger"} (${(rel.finances || []).length})
+        ${editable ? `<button class="btn ghost sm" style="float:right" onclick="openHhChildFinModal(${d.id})">+ Ghi Thu / Chi</button>` : ""}
+      </h4>
+        ${(rel.finances || []).length ? `<div class="tbl-wrap"><table>
+          <thead><tr><th>Ngày</th><th>Loại</th><th>Hạng mục</th><th class="num">Số tiền</th></tr></thead>
+          <tbody>${rel.finances.map(f => `<tr class="clickable" onclick="openHhChildFinDetail(${d.id},${f.id})">
+            <td>${esc(f.entry_date)}</td><td><span class="badge ${f.direction === "in" ? "b-ok" : "b-warn"}">${f.direction === "in" ? "Thu" : "Chi"}</span></td><td><b>${esc(f.category)}</b></td><td class="num"><b>${num(f.amount_vnd)} đ</b></td>
+          </tr>`).join("")}</tbody>
+        </table></div>` : `<div class="muted">${esc(t("common_none"))}</div>`}
+      </div>
       <div class="psec"><h4>${esc(t("prof_sec_financials"))}
         ${editable ? `<button class="btn ghost sm" style="float:right" onclick="openSupportForm(${d.id})">${esc(t("btn_add_support"))}</button>` : ""}
       </h4>${d.support_packages.length ? d.support_packages.map(p => `
@@ -2468,6 +2531,216 @@ function enhanceExcelTables() {
   }, 60);
 }
 new MutationObserver(() => enhanceExcelTables()).observe(document.documentElement, { childList: true, subtree: true });
+
+// ---------------------------------------------------------------- Parent-Child Household CRUD & Print Helpers
+function _hhProdKindLabel(k) {
+  if (k === "training") return "Tập huấn kỹ thuật";
+  if (k === "fixed_asset") return "Tài sản & Vật tư hộ";
+  return "Nhật ký hoạt động hộ";
+}
+
+function openHhChildProdModal(hhId, logKind, editId) {
+  const item = editId ? ((window._profileRelById && window._profileRelById.prod[editId]) || {}) : {};
+  const kind = item.log_kind || logKind || "production";
+  const today = new Date().toISOString().slice(0, 10);
+  const title = (editId ? "✏️ Sửa " : "+ Thêm ") + _hhProdKindLabel(kind);
+  const html = `<div class="modal-backdrop on" id="modal-hh-child">
+    <div class="modal-box" style="max-width:540px;">
+      <div class="modal-head"><h3>${esc(title)}</h3><button type="button" class="x-btn" onclick="document.getElementById('modal-hh-child')?.remove()">✕</button></div>
+      <form onsubmit="submitHhChildProdForm(event, ${hhId}, '${esc(kind)}', ${editId || "null"})">
+        <div class="form-grid">
+          <div><label class="fl">Ngày ghi nhận *</label><input type="date" id="hhc-date" value="${esc(item.log_date || today)}" required></div>
+          <div><label class="fl">Trạng thái / Kết quả</label><input id="hhc-status" value="${esc(item.status || (kind === "training" ? "Đã tham gia" : "Tốt"))}"></div>
+          <div class="full"><label class="fl">${kind === "training" ? "Nội dung / Lớp tập huấn *" : kind === "fixed_asset" ? "Tên tài sản / Chuồng trại / Con giống *" : "Nội dung hoạt động / Diễn biến *"}</label>
+            <input id="hhc-name" value="${esc(item.item_name || "")}" required></div>
+          <div><label class="fl">Số lượng</label><input type="number" step="0.1" id="hhc-qty" value="${item.quantity ?? 1}"></div>
+          <div><label class="fl">Đơn vị tính</label><input id="hhc-unit" value="${esc(item.unit || (kind === "training" ? "Buổi" : "Cái"))}"></div>
+          <div class="full"><label class="fl">Giá trị ước tính (VNĐ)</label><input type="number" id="hhc-val" value="${item.value_vnd ?? 0}"></div>
+          <div class="full"><label class="fl">Ghi chú chi tiết</label><textarea id="hhc-notes" rows="2">${esc(item.notes || "")}</textarea></div>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn ghost" onclick="document.getElementById('modal-hh-child')?.remove()">${esc(t("common_cancel"))}</button>
+          <button type="submit" class="btn">${esc(t("common_save"))}</button>
+        </div>
+      </form>
+    </div></div>`;
+  document.getElementById("modal-hh-child")?.remove();
+  document.body.insertAdjacentHTML("beforeend", html);
+}
+
+async function submitHhChildProdForm(e, hhId, logKind, editId) {
+  e.preventDefault();
+  const body = {
+    scope_type: "HO",
+    household_id: hhId,
+    log_date: val("hhc-date"),
+    log_kind: logKind,
+    item_name: val("hhc-name").trim(),
+    quantity: Number(val("hhc-qty") || 0),
+    unit: val("hhc-unit").trim(),
+    value_vnd: Number(val("hhc-val") || 0),
+    status: val("hhc-status").trim() || "Tốt",
+    notes: val("hhc-notes").trim(),
+  };
+  try {
+    if (editId) await api(`/api/operations/production/${editId}`, { method: "PUT", body });
+    else await api("/api/operations/production", { method: "POST", body });
+    document.getElementById("modal-hh-child")?.remove();
+    toast(t("saved_ok"));
+    await openProfile(hhId);
+  } catch (err) { toast(err.message, true); }
+}
+
+function openHhChildProdDetail(hhId, itemId) {
+  const x = (window._profileRelById && window._profileRelById.prod[itemId]) || null;
+  if (!x) return;
+  const editable = can("edit");
+  const html = `<div class="modal-backdrop on" id="modal-hh-child">
+    <div class="modal-box" style="max-width:520px;">
+      <div class="modal-head"><h3>🔍 Chi tiết ${_hhProdKindLabel(x.log_kind)}</h3><button type="button" class="x-btn" onclick="document.getElementById('modal-hh-child')?.remove()">✕</button></div>
+      <dl class="kv" style="margin-bottom:12px;">
+        <dt>Ngày</dt><dd>${esc(x.log_date)}</dd>
+        <dt>Nội dung</dt><dd><b>${esc(x.item_name)}</b></dd>
+        <dt>Số lượng</dt><dd>${x.quantity} ${esc(x.unit)}</dd>
+        <dt>Giá trị</dt><dd><b>${num(x.value_vnd)} đ</b></dd>
+        <dt>Trạng thái</dt><dd><span class="badge">${esc(x.status)}</span></dd>
+        <dt>Ghi chú</dt><dd>${esc(x.notes || "—")}</dd>
+      </dl>
+      <div class="form-actions" style="justify-content:space-between;">
+        <div>
+          ${editable ? `<button type="button" class="btn sm" onclick="openHhChildProdModal(${hhId},'${esc(x.log_kind)}',${x.id})">✏️ Sửa</button>` : ""}
+          ${can("delete") ? `<button type="button" class="btn danger sm" onclick="deleteHhChildProd(${hhId},${x.id})">🗑️ Xóa</button>` : ""}
+        </div>
+        <button type="button" class="btn ghost" onclick="document.getElementById('modal-hh-child')?.remove()">Đóng</button>
+      </div>
+    </div></div>`;
+  document.getElementById("modal-hh-child")?.remove();
+  document.body.insertAdjacentHTML("beforeend", html);
+}
+
+async function deleteHhChildProd(hhId, itemId) {
+  if (!confirm("Xóa bản ghi này?")) return;
+  try {
+    await api(`/api/operations/production/${itemId}`, { method: "DELETE" });
+    document.getElementById("modal-hh-child")?.remove();
+    toast("Đã xóa");
+    await openProfile(hhId);
+  } catch (err) { toast(err.message, true); }
+}
+
+function openHhChildFinModal(hhId, editId) {
+  const f = editId ? ((window._profileRelById && window._profileRelById.fin[editId]) || {}) : {};
+  const today = new Date().toISOString().slice(0, 10);
+  const html = `<div class="modal-backdrop on" id="modal-hh-child">
+    <div class="modal-box" style="max-width:540px;">
+      <div class="modal-head"><h3>${editId ? "✏️ Sửa Thu / Chi Hộ" : "+ Ghi Thu / Chi Tài chính Hộ"}</h3><button type="button" class="x-btn" onclick="document.getElementById('modal-hh-child')?.remove()">✕</button></div>
+      <form onsubmit="submitHhChildFinForm(event, ${hhId}, ${editId || "null"})">
+        <div class="form-grid">
+          <div><label class="fl">Ngày giao dịch *</label><input type="date" id="hhf-date" value="${esc(f.entry_date || today)}" required></div>
+          <div><label class="fl">Loại *</label><select id="hhf-dir">
+            <option value="in" ${f.direction === "in" ? "selected" : ""}>Thu (Nhận hỗ trợ / Bán SP)</option>
+            <option value="out" ${!f.direction || f.direction === "out" ? "selected" : ""}>Chi (Mua giống / Thức ăn / Thuốc)</option>
+          </select></div>
+          <div><label class="fl">Nguồn vốn</label><select id="hhf-src">
+            <option value="project" ${f.source_type === "project" ? "selected" : ""}>Ngân sách Dự án MCNV</option>
+            <option value="family" ${!f.source_type || f.source_type === "family" ? "selected" : ""}>Vốn hộ gia đình</option>
+          </select></div>
+          <div><label class="fl">Số tiền (VNĐ) *</label><input type="number" id="hhf-amt" value="${f.amount_vnd ?? 0}" required></div>
+          <div class="full"><label class="fl">Hạng mục Thu / Chi *</label><input id="hhf-cat" value="${esc(f.category || "")}" required></div>
+          <div class="full"><label class="fl">Ghi chú</label><textarea id="hhf-note" rows="2">${esc(f.note || "")}</textarea></div>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn ghost" onclick="document.getElementById('modal-hh-child')?.remove()">${esc(t("common_cancel"))}</button>
+          <button type="submit" class="btn">${esc(t("common_save"))}</button>
+        </div>
+      </form>
+    </div></div>`;
+  document.getElementById("modal-hh-child")?.remove();
+  document.body.insertAdjacentHTML("beforeend", html);
+}
+
+async function submitHhChildFinForm(e, hhId, editId) {
+  e.preventDefault();
+  const body = {
+    scope_type: "HO",
+    household_id: hhId,
+    entry_date: val("hhf-date"),
+    direction: val("hhf-dir"),
+    source_type: val("hhf-src"),
+    category: val("hhf-cat").trim(),
+    amount_vnd: Number(val("hhf-amt") || 0),
+    note: val("hhf-note").trim(),
+  };
+  try {
+    if (editId) await api(`/api/operations/finances/${editId}`, { method: "PUT", body });
+    else await api("/api/operations/finances", { method: "POST", body });
+    document.getElementById("modal-hh-child")?.remove();
+    toast(t("saved_ok"));
+    await openProfile(hhId);
+  } catch (err) { toast(err.message, true); }
+}
+
+function openHhChildFinDetail(hhId, finId) {
+  const f = (window._profileRelById && window._profileRelById.fin[finId]) || null;
+  if (!f) return;
+  const editable = can("edit");
+  const html = `<div class="modal-backdrop on" id="modal-hh-child">
+    <div class="modal-box" style="max-width:500px;">
+      <div class="modal-head"><h3>🔍 Chi tiết Giao dịch Tài chính</h3><button type="button" class="x-btn" onclick="document.getElementById('modal-hh-child')?.remove()">✕</button></div>
+      <dl class="kv" style="margin-bottom:12px;">
+        <dt>Ngày</dt><dd>${esc(f.entry_date)}</dd>
+        <dt>Loại</dt><dd>${f.direction === "in" ? "Thu" : "Chi"} (${esc(f.source_type)})</dd>
+        <dt>Hạng mục</dt><dd><b>${esc(f.category)}</b></dd>
+        <dt>Số tiền</dt><dd><b>${num(f.amount_vnd)} đ</b></dd>
+        <dt>Ghi chú</dt><dd>${esc(f.note || "—")}</dd>
+      </dl>
+      <div class="form-actions" style="justify-content:space-between;">
+        <div>
+          ${editable ? `<button type="button" class="btn sm" onclick="openHhChildFinModal(${hhId},${f.id})">✏️ Sửa</button>` : ""}
+          ${can("delete") ? `<button type="button" class="btn danger sm" onclick="deleteHhChildFin(${hhId},${f.id})">🗑️ Xóa</button>` : ""}
+        </div>
+        <button type="button" class="btn ghost" onclick="document.getElementById('modal-hh-child')?.remove()">Đóng</button>
+      </div>
+    </div></div>`;
+  document.getElementById("modal-hh-child")?.remove();
+  document.body.insertAdjacentHTML("beforeend", html);
+}
+
+async function deleteHhChildFin(hhId, finId) {
+  if (!confirm("Xóa giao dịch tài chính này?")) return;
+  try {
+    await api(`/api/operations/finances/${finId}`, { method: "DELETE" });
+    document.getElementById("modal-hh-child")?.remove();
+    toast("Đã xóa");
+    await openProfile(hhId);
+  } catch (err) { toast(err.message, true); }
+}
+
+function printHouseholdSummaryPdf() {
+  const d = S.profileDetail;
+  const rel = window._profileRelations || {};
+  const plans = Object.values(window._profileLinkedPlans || {});
+  if (!d) return;
+  const w = window.open("", "_blank");
+  if (!w) return;
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(d.smart_id)}</title>
+    <style>body{font-family:Arial,sans-serif;padding:20px;font-size:12.5px;color:#0F172A;}h2,h3{color:#1B5E20;margin:12px 0 6px;}table{width:100%;border-collapse:collapse;margin-bottom:10px;}th,td{border:1px solid #CBD5E1;padding:5px 7px;text-align:left;}th{background:#F1F5F9;}</style>
+    </head><body>
+    <h2>HỒ SƠ TỔNG HỢP THÀNH VIÊN: ${esc(d.smart_id)} — ${esc(d.beneficiary_woman_name || d.head_name)}</h2>
+    <p><b>Chủ hộ:</b> ${esc(d.head_name)} | <b>Thôn/Xã:</b> ${esc(nm(d, "village"))}, ${esc(nm(d, "commune"))} | <b>Mô hình:</b> ${esc(d.model_type)} | <b>MCNV hỗ trợ:</b> ${num(d.support_amount_vnd)} đ</p>
+    <h3>1. Kế hoạch Sản xuất (${plans.length})</h3>
+    ${plans.length ? `<table><thead><tr><th>Loại hình</th><th>Mô hình</th><th>MCNV</th><th>Đối ứng</th><th>Tổng</th></tr></thead><tbody>${plans.map(p => `<tr><td>${esc(p.category)}</td><td>${esc(p.model_title)}</td><td>${num(p.mcnv_support_vnd)}</td><td>${num(p.counterpart_vnd)}</td><td>${num(p.total_invest_vnd)}</td></tr>`).join("")}</tbody></table>` : "<p>Chưa có</p>"}
+    <h3>2. Tập huấn (${(rel.trainings || []).length}) &amp; 3. Tài sản (${(rel.assets || []).length}) &amp; 4. Nhật ký (${(rel.diaries || []).length})</h3>
+    <table><thead><tr><th>Nhóm</th><th>Ngày</th><th>Nội dung</th><th>SL</th><th>Giá trị</th><th>Trạng thái</th></tr></thead><tbody>
+      ${[...(rel.trainings || []).map(x => ({ ...x, _g: "Tập huấn" })), ...(rel.assets || []).map(x => ({ ...x, _g: "Tài sản" })), ...(rel.diaries || []).map(x => ({ ...x, _g: "Nhật ký" }))].map(x => `<tr><td>${x._g}</td><td>${esc(x.log_date)}</td><td>${esc(x.item_name)}</td><td>${x.quantity} ${esc(x.unit)}</td><td>${num(x.value_vnd)} đ</td><td>${esc(x.status)}</td></tr>`).join("") || "<tr><td colspan='6'>Chưa có</td></tr>"}
+    </tbody></table>
+    <h3>5. Sổ Quỹ Tài chính hộ (${(rel.finances || []).length})</h3>
+    <table><thead><tr><th>Ngày</th><th>Loại</th><th>Hạng mục</th><th>Số tiền</th></tr></thead><tbody>${(rel.finances || []).map(f => `<tr><td>${esc(f.entry_date)}</td><td>${f.direction === "in" ? "Thu" : "Chi"}</td><td>${esc(f.category)}</td><td>${num(f.amount_vnd)} đ</td></tr>`).join("") || "<tr><td colspan='4'>Chưa có</td></tr>"}</tbody></table>
+    <h3>6. Giám sát &amp; Đánh giá M&amp;E (${(d.rounds || []).length} đợt)</h3>
+    <table><thead><tr><th>Đợt</th><th>Ngày</th><th>Tiến độ</th><th>Tình trạng</th><th>Ghi chú</th></tr></thead><tbody>${(d.rounds || []).map(r => `<tr><td>Đợt ${r.round_number}</td><td>${esc(r.monitoring_date)}</td><td>${r.progress_percent}%</td><td>${esc(r.health_status)}</td><td>${esc(r.notes)}</td></tr>`).join("") || "<tr><td colspan='5'>Chưa có</td></tr>"}</tbody></table>
+    <script>window.onload=function(){window.print();}</script></body></html>`);
+  w.document.close();
+}
 
 // after every script on the page has loaded
 document.addEventListener("DOMContentLoaded", boot);

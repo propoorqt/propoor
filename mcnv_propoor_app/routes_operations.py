@@ -381,6 +381,18 @@ def create_finance(payload: FinLogIn, db: Session = Depends(get_db), user=Depend
     return {"id": row.id}
 
 
+@router.put("/finances/{entry_id}")
+def update_finance(entry_id: int, payload: FinLogIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "edit", "create")
+    row = db.query(FinancialLogEntry).filter(FinancialLogEntry.id == entry_id).first()
+    if not row:
+        raise HTTPException(404, "Not found")
+    for k, v in payload.model_dump().items():
+        setattr(row, k, v)
+    db.commit()
+    return {"ok": True}
+
+
 @router.delete("/finances/{entry_id}")
 def delete_finance(entry_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
     require(user, "delete", "edit")
@@ -508,6 +520,78 @@ def create_production(payload: ProdLogIn, db: Session = Depends(get_db), user=De
     db.commit()
     db.refresh(row)
     return {"id": row.id}
+
+
+@router.put("/production/{pid}")
+def update_production(pid: int, payload: ProdLogIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "edit", "create")
+    row = db.query(ProductionLog).filter(ProductionLog.id == pid).first()
+    if not row:
+        raise HTTPException(404, "Not found")
+    for k, v in payload.model_dump().items():
+        setattr(row, k, v)
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/household-relations/{hh_id}")
+def get_household_relations(hh_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "view", "view_summary")
+    from models import ProjectActivity
+    hh = db.query(Household).filter(Household.id == hh_id).first()
+    if not hh:
+        raise HTTPException(404, "Household not found")
+    tg = hh.target_group_code or "HO"
+    acts = db.query(ProjectActivity).filter(ProjectActivity.target_group_code == tg).order_by(ProjectActivity.start_date.desc(), ProjectActivity.id.desc()).all()
+    prod_rows = db.query(ProductionLog).filter(ProductionLog.household_id == hh_id).order_by(ProductionLog.log_date.desc(), ProductionLog.id.desc()).all()
+    fin_rows = db.query(FinancialLogEntry).filter(FinancialLogEntry.household_id == hh_id).order_by(FinancialLogEntry.entry_date.desc(), FinancialLogEntry.id.desc()).all()
+
+    def _pdict(r):
+        return {
+            "id": r.id, "scope_type": r.scope_type, "team_id": r.team_id, "household_id": r.household_id,
+            "log_date": r.log_date, "log_kind": r.log_kind, "item_name": r.item_name,
+            "quantity": r.quantity, "unit": r.unit, "value_vnd": r.value_vnd,
+            "status": r.status, "notes": r.notes,
+        }
+
+    trainings = [_pdict(r) for r in prod_rows if r.log_kind == "training"]
+    assets = [_pdict(r) for r in prod_rows if r.log_kind == "fixed_asset"]
+    diaries = [_pdict(r) for r in prod_rows if r.log_kind not in ("training", "fixed_asset")]
+    finances = [
+        {
+            "id": r.id, "scope_type": r.scope_type, "household_id": r.household_id, "team_id": r.team_id,
+            "entry_date": r.entry_date, "direction": r.direction, "source_type": r.source_type,
+            "category": r.category, "amount_vnd": r.amount_vnd, "note": r.note,
+        }
+        for r in fin_rows
+    ]
+    fin_in = sum(f["amount_vnd"] or 0 for f in finances if f["direction"] == "in")
+    fin_out = sum(f["amount_vnd"] or 0 for f in finances if f["direction"] != "in")
+    return {
+        "activities": [
+            {
+                "id": a.id, "activity_code": a.activity_code, "title": a.title,
+                "target_group_code": a.target_group_code, "start_date": a.start_date,
+                "end_date": a.end_date, "status": a.status, "budget_mcnv_vnd": a.budget_mcnv_vnd,
+                "location": a.location,
+            }
+            for a in acts
+        ],
+        "trainings": trainings,
+        "assets": assets,
+        "diaries": diaries,
+        "finances": finances,
+        "kpi": {
+            "activity_count": len(acts),
+            "training_count": len(trainings),
+            "asset_count": len(assets),
+            "asset_value_vnd": sum(a["value_vnd"] or 0 for a in assets),
+            "diary_count": len(diaries),
+            "fin_in": fin_in,
+            "fin_out": fin_out,
+            "fin_balance": fin_in - fin_out,
+        },
+    }
 
 
 @router.delete("/production/{pid}")
