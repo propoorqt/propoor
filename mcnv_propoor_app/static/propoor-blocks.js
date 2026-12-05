@@ -233,6 +233,7 @@ function renderSidebar() {
       ${can("view") ? item("forms", "doc", t("nav_forms")) : ""}
       ${item("propoor_indicators", "chart", vi ? "Chỉ số & Báo cáo" : "Indicators & Report")}
       ${(PP.activeBlock === "MN" || PP.activeBlock === "ALL") ? item("mn_milk", "doc", t("nav_mn_milk")) : ""}
+      ${(PP.activeBlock === "HO" || PP.activeBlock === "ALL") ? item("ho_plans", "doc", vi ? "Kế hoạch Chăn nuôi Hộ (42)" : "Household Plans (42)") : ""}
       ${can("view") ? item("me", "doc", t("nav_me")) : ""}
       ${item("propoor_photos", "cam", vi ? `Thư viện ảnh (${ppPhotoCount()})` : `Photos (${ppPhotoCount()})`)}
       ${PP.activeBlock === "THT" ? item("propoor_ops", "doc", vi ? "Sổ tay Vận hành & THT" : "Operations & THT") : ""}
@@ -273,6 +274,7 @@ function renderBlockTabs() {
     ["propoor_leaders", vi ? "Trưởng thôn" : "Leaders"],
     ["propoor_photos", vi ? `Thư viện ảnh (${ppPhotoCount()})` : `Photos (${ppPhotoCount()})`],
     ...(PP.activeBlock === "THT" ? [["propoor_ops", vi ? "Sổ tay THT" : "Operations"]] : []),
+    ...(PP.activeBlock === "HO" ? [["ho_plans", vi ? "Kế hoạch Hộ (42)" : "HH Plans (42)"]] : []),
     ...(PP.activeBlock === "MN" ? [["mn_milk", vi ? "Sữa hạt & Dị ứng" : "Nut Milk & Safety"]] : []),
   ].filter(([id]) => canV(id));
   el.innerHTML = tabs.map(([id, lbl]) =>
@@ -301,6 +303,8 @@ async function selectPropoorBlock(code) {
   if (sel) sel.value = PP.activeBlock === "ALL" ? "" : PP.activeBlock;
   if (PP.activeBlock === "THT") {
     await go("tht_portal");
+  } else if (PP.activeBlock === "HO") {
+    await go("ho_plans");
   } else if (PP.activeBlock === "MN") {
     await go("mn_portal");
   } else if (PP.activeBlock !== "ALL") {

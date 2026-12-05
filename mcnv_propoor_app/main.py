@@ -44,6 +44,7 @@ from routes_forms import router as forms_router, list_templates, form_dict, _vis
 from routes_propoor import router as propoor_router
 from routes_mn import router as mn_router
 from routes_operations import router as ops_router
+from routes_ho_plans import router as ho_plans_router
 from propoor_seed import seed_propoor_normalized
 
 def ensure_review_permission(db: Session):
@@ -82,6 +83,7 @@ app.include_router(forms_router)
 app.include_router(propoor_router)
 app.include_router(mn_router)
 app.include_router(ops_router)
+app.include_router(ho_plans_router)
 
 LOGIN_THROTTLE = LoginThrottle(max_attempts=5, window_seconds=600, lockout_seconds=600)
 
@@ -1198,6 +1200,21 @@ def serve_project_doc(fname: str):
                 "Content-Disposition": f'inline; filename="{safe}"',
                 "Cache-Control": "public, max-age=86400",
             },
+        )
+    return FileResponse(path, headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/media/ho_docs/{fname}")
+def serve_ho_plan_doc(fname: str):
+    safe = os.path.basename(fname)
+    path = os.path.join(media_store.UPLOAD_DIR, "ho_docs", safe)
+    if not os.path.isfile(path):
+        raise HTTPException(404, "Document not found")
+    if safe.lower().endswith(".pdf"):
+        return FileResponse(
+            path,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'inline; filename="{safe}"', "Cache-Control": "public, max-age=86400"},
         )
     return FileResponse(path, headers={"Cache-Control": "public, max-age=86400"})
 
