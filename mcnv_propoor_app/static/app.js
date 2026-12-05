@@ -2347,12 +2347,80 @@ function enhanceSingleTable(tbl) {
         const txt = (td.innerText || td.textContent || "").trim();
         if (txt && numRe.test(txt)) td.classList.add("num");
       });
+      const isEmptyRow = !r.cells.length || r.querySelector("td.empty") || (r.cells.length === 1 && r.cells[0].colSpan > 1);
+      if (!isEmptyRow && !r.getAttribute("onclick") && !r.dataset.detailBound) {
+        r.dataset.detailBound = "1";
+        r.classList.add("clickable");
+        r.title = getLang() === "vi" ? "Bấm vào dòng để xem chi tiết" : "Click row to view details";
+        r.addEventListener("click", (ev) => {
+          if (ev.target.closest("a, button, input, select, textarea")) return;
+          openTableRowDetail(tbl, r);
+        });
+      }
     });
   };
   // Update count & alignment when tbody rows change dynamically
   new MutationObserver(() => { autoAlignCols(); applyFilter(); }).observe(tbody, { childList: true });
   autoAlignCols();
   applyFilter();
+}
+
+function openTableRowDetail(tbl, tr) {
+  if (!tbl || !tr) return;
+  const old = document.getElementById("modal-tbl-detail");
+  if (old) old.remove();
+  const vi = getLang() === "vi";
+  const thead = tbl.tHead;
+  const tbody = tbl.tBodies && tbl.tBodies[0];
+  const hdrs = thead ? [...thead.querySelectorAll("th")].map(x => (x.textContent || "").replace(/[↑↓⇅]/g, "").trim()) : [];
+  const visRows = tbody ? [...tbody.querySelectorAll("tr")].filter(r => r.style.display !== "none" && !r.querySelector("td.empty") && !(r.cells.length === 1 && r.cells[0].colSpan > 1)) : [tr];
+  const rowIdx = visRows.indexOf(tr);
+
+  const fields = [];
+  const rowLinks = [];
+  [...tr.cells].forEach((td, idx) => {
+    const label = hdrs[idx] || td.dataset.lbl || `#${idx + 1}`;
+    const link = td.querySelector("a[href]");
+    if (link) rowLinks.push({ href: link.getAttribute("href"), text: link.textContent.trim(), target: link.getAttribute("target") || "" });
+    if (td.querySelector("button, .btn") && !td.textContent.replace(/[🗑️✏️🔍📄]/g, "").trim()) return;
+    if (label === "Thao tác" || label === "Actions") return;
+    const valText = (td.innerText || td.textContent || "").trim() || "—";
+    fields.push({ label, valText, isNum: td.classList.contains("num") });
+  });
+
+  const modal = document.createElement("div");
+  modal.className = "modal-backdrop on";
+  modal.id = "modal-tbl-detail";
+  modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+  modal.innerHTML = `
+    <div class="modal-box" style="max-width:640px;max-height:90vh;overflow-y:auto;">
+      <div class="modal-head">
+        <h3>🔍 ${vi ? "Chi tiết Bản ghi" : "Record Details"}${rowIdx >= 0 ? ` (${rowIdx + 1} / ${visRows.length})` : ""}</h3>
+        <button type="button" class="x-btn" onclick="document.getElementById('modal-tbl-detail')?.remove()">✕</button>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-bottom:14px;">
+        ${fields.map(f => `
+          <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:6px;padding:8px 10px;">
+            <div style="font-size:11.5px;font-weight:700;color:#64748B;margin-bottom:3px;">${esc(f.label)}</div>
+            <div style="font-size:13.5px;font-weight:${f.isNum ? "700" : "500"};color:${f.isNum ? "#107C41" : "#0F172A"};word-break:break-word;white-space:pre-wrap;">${esc(f.valText)}</div>
+          </div>`).join("")}
+      </div>
+      <div class="form-actions" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn ghost sm" ${rowIdx <= 0 ? "disabled" : ""} id="tbl-det-prev">← ${vi ? "Trước" : "Prev"}</button>
+          <button type="button" class="btn ghost sm" ${rowIdx < 0 || rowIdx >= visRows.length - 1 ? "disabled" : ""} id="tbl-det-next">${vi ? "Tiếp" : "Next"} →</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          ${rowLinks.map(l => `<a class="btn sm" href="${esc(l.href)}" ${l.target ? `target="${esc(l.target)}"` : ""}>${esc(l.text || (vi ? "Mở tệp" : "Open"))}</a>`).join("")}
+          <button type="button" class="btn ghost" onclick="document.getElementById('modal-tbl-detail')?.remove()">${vi ? "Đóng" : "Close"}</button>
+        </div>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+  const prevBtn = document.getElementById("tbl-det-prev");
+  const nextBtn = document.getElementById("tbl-det-next");
+  if (prevBtn && rowIdx > 0) prevBtn.onclick = () => openTableRowDetail(tbl, visRows[rowIdx - 1]);
+  if (nextBtn && rowIdx >= 0 && rowIdx < visRows.length - 1) nextBtn.onclick = () => openTableRowDetail(tbl, visRows[rowIdx + 1]);
 }
 
 let _excelTimer = null;

@@ -42,14 +42,14 @@ DEFAULT_THT_TEAMS = [
 ]
 
 THT01_CONTRACT_MEMBERS = [
-    ("Hồ Văn Chương", "Tổ trưởng", 1985, "Nam", "CCCD: 045085007780 • 20/12/1985 • Góp đất/địa điểm 1.000 m² (300.000.000 đ) + Lao động", "0986419986"),
-    ("Hồ Thị Xa Le", "Thành viên", 1983, "Nữ", "CCCD: 045183007846 • 10/10/1983 • Góp vốn 1.500.000 đ + Lao động", ""),
-    ("Hồ Văn Chiến", "Tổ phó", 1980, "Nam", "CCCD: 045080005326 • 01/01/1980 • Góp vốn 1.500.000 đ + Lao động", ""),
-    ("Hồ Thị Văn", "Thành viên", 1984, "Nữ", "CCCD: 045184008507 • 01/01/1984 • Góp vốn 1.000.000 đ + Lao động", ""),
-    ("Hồ Văn Phể", "Thành viên", 1989, "Nam", "CCCD: 045089006403 • 20/04/1989 • Góp vốn 1.500.000 đ + Lao động", ""),
-    ("Hồ Thị Chàn", "Thư ký kiêm Thủ quỹ", 1992, "Nữ", "CCCD: 045192006293 • 23/03/1992 • Góp vốn 1.000.000 đ + Lao động", ""),
-    ("Hồ Mạnh Ý", "Thành viên", 2000, "Nam", "CCCD: 045200002102 • 13/12/2000 • Góp vốn 1.500.000 đ + Lao động", ""),
-    ("Hồ Thị Rừng", "Thành viên", 2004, "Nữ", "CCCD: 045304005717 • 04/01/2004 • Góp vốn 1.000.000 đ + Lao động", ""),
+    ("Hồ Văn Chương", "Tổ trưởng (Hộ 1)", 1985, "Nam", "CCCD: 045085007780 • 20/12/1985 • Tiền mặt: 0 đ • Góp quyền SD đất/địa điểm 1.000 m² (10/2026-12/2028) + Lao động", "0986419986"),
+    ("Hồ Thị Xa Le", "Thành viên (Hộ 1)", 1983, "Nữ", "CCCD: 045183007846 • 10/10/1983 • Tiền mặt: 1.500.000 đ + Lao động", ""),
+    ("Hồ Văn Chiến", "Tổ phó (Hộ 2)", 1980, "Nam", "CCCD: 045080005326 • 01/01/1980 • Tiền mặt: 1.500.000 đ + Lao động", ""),
+    ("Hồ Thị Văn", "Thành viên (Hộ 2)", 1984, "Nữ", "CCCD: 045184008507 • 01/01/1984 • Tiền mặt: 1.000.000 đ + Lao động", ""),
+    ("Hồ Văn Phể", "Thành viên (Hộ 3)", 1989, "Nam", "CCCD: 045089006403 • 20/04/1989 • Tiền mặt: 1.500.000 đ + Lao động", ""),
+    ("Hồ Thị Chàn", "Thư ký kiêm Thủ quỹ (Hộ 3)", 1992, "Nữ", "CCCD: 045192006293 • 23/03/1992 • Tiền mặt: 1.000.000 đ + Lao động", ""),
+    ("Hồ Mạnh Ý", "Thành viên (Hộ 4)", 2000, "Nam", "CCCD: 045200002102 • 13/12/2000 • Tiền mặt: 1.500.000 đ + Lao động", ""),
+    ("Hồ Thị Rừng", "Thành viên (Hộ 4)", 2004, "Nữ", "CCCD: 045304005717 • 04/01/2004 • Tiền mặt: 1.000.000 đ + Lao động", ""),
 ]
 
 _MARKET_CACHE = {"ts": 0.0, "data": None}
@@ -82,14 +82,20 @@ def ensure_tht_teams(db: Session):
                 cur_ids.append(hh_tht.id)
                 t1.member_households_json = json.dumps(cur_ids)
                 changed = True
-            existing_names = {m.full_name for m in db.query(HouseholdMember).filter(HouseholdMember.household_id == hh_tht.id).all()}
+            existing_by_name = {m.full_name: m for m in db.query(HouseholdMember).filter(HouseholdMember.household_id == hh_tht.id).all()}
             for fname, rel, byear, gen, role_m, ph in THT01_CONTRACT_MEMBERS:
-                if fname not in existing_names:
+                if fname not in existing_by_name:
                     db.add(HouseholdMember(
                         household_id=hh_tht.id, full_name=fname, relation=rel,
                         birth_year=byear, gender=gen, role_in_model=role_m, phone=ph,
                     ))
                     changed = True
+                else:
+                    ex = existing_by_name[fname]
+                    if ex.relation != rel or ex.role_in_model != role_m:
+                        ex.relation = rel
+                        ex.role_in_model = role_m
+                        changed = True
         pdf_url = "/media/docs/hop_dong_hop_tac_vuon_uom.pdf"
         has_pdf = db.query(ProjectDocument).filter(
             ProjectDocument.team_id == t1.id, ProjectDocument.file_url == pdf_url
@@ -106,14 +112,13 @@ def ensure_tht_teams(db: Session):
         ).count()
         if fin_cnt == 0:
             seed_fin = [
-                ("2026-09-25", "in", "family", "Vốn góp quyền sử dụng đất 1.000 m² — Hồ Văn Chương", 300000000, "Định giá theo Hợp đồng hợp tác (10/2026 - 12/2028)"),
-                ("2026-09-25", "in", "tht", "Vốn góp tiền mặt — Hồ Thị Xa Le", 1500000, "CCCD 045183007846 • Thành viên"),
-                ("2026-09-25", "in", "tht", "Vốn góp tiền mặt — Hồ Văn Chiến", 1500000, "CCCD 045080005326 • Tổ phó"),
-                ("2026-09-25", "in", "tht", "Vốn góp tiền mặt — Hồ Thị Văn", 1000000, "CCCD 045184008507 • Thành viên"),
-                ("2026-09-25", "in", "tht", "Vốn góp tiền mặt — Hồ Văn Phể", 1500000, "CCCD 045089006403 • Thành viên"),
-                ("2026-09-25", "in", "tht", "Vốn góp tiền mặt — Hồ Thị Chàn", 1000000, "CCCD 045192006293 • Thư ký kiêm Thủ quỹ"),
-                ("2026-09-25", "in", "tht", "Vốn góp tiền mặt — Hồ Mạnh Ý", 1500000, "CCCD 045200002102 • Thành viên"),
-                ("2026-09-25", "in", "tht", "Vốn góp tiền mặt — Hồ Thị Rừng", 1000000, "CCCD 045304005717 • Thành viên"),
+                ("2026-09-25", "in", "tht", "Vốn góp tiền mặt — Hồ Thị Xa Le", 1500000, "CCCD 045183007846 • Thành viên (Hộ 1)"),
+                ("2026-09-25", "in", "tht", "Vốn góp tiền mặt — Hồ Văn Chiến", 1500000, "CCCD 045080005326 • Tổ phó (Hộ 2)"),
+                ("2026-09-25", "in", "tht", "Vốn góp tiền mặt — Hồ Thị Văn", 1000000, "CCCD 045184008507 • Thành viên (Hộ 2)"),
+                ("2026-09-25", "in", "tht", "Vốn góp tiền mặt — Hồ Văn Phể", 1500000, "CCCD 045089006403 • Thành viên (Hộ 3)"),
+                ("2026-09-25", "in", "tht", "Vốn góp tiền mặt — Hồ Thị Chàn", 1000000, "CCCD 045192006293 • Thư ký kiêm Thủ quỹ (Hộ 3)"),
+                ("2026-09-25", "in", "tht", "Vốn góp tiền mặt — Hồ Mạnh Ý", 1500000, "CCCD 045200002102 • Thành viên (Hộ 4)"),
+                ("2026-09-25", "in", "tht", "Vốn góp tiền mặt — Hồ Thị Rừng", 1000000, "CCCD 045304005717 • Thành viên (Hộ 4)"),
                 ("2026-09-25", "in", "project", "Hỗ trợ Dự án MCNV (HPHM-015 — Vườn ươm keo giống)", 125000000, "Ngân sách dự án MCNV phân bổ cho THT Vườn ươm"),
             ]
             for edate, ddir, src, cat, amt, note in seed_fin:
