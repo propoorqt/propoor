@@ -195,9 +195,12 @@
             </div>
           </div>
 
-          ${bRows.length ? `
-            <div class="card" style="margin-bottom:10px;">
-              <b style="color:#1B5E20;display:block;margin-bottom:6px;">💰 ${isVi ? "Bảng Dự toán Chi phí Đầu tư (Số hóa từ hồ sơ gốc)" : "Digitized Investment Budget Breakdown"}</b>
+          <div class="card" style="margin-bottom:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+              <b style="color:#1B5E20;">💰 ${isVi ? "Bảng Dự toán Chi phí Đầu tư" : "Investment Budget Breakdown"}</b>
+              ${can("edit", "create") ? `<button type="button" class="btn ghost sm" onclick="closeDynModal();openHoPlanForm(${p.id})">✏️ ${isVi ? "Sửa Dự toán" : "Edit Budget"}</button>` : ""}
+            </div>
+            ${bRows.length ? `
               <div class="tbl-wrap"><table>
                 <thead><tr><th>#</th><th>${isVi ? "Hạng mục" : "Item"}</th><th>${isVi ? "ĐVT" : "Unit"}</th><th class="num">${isVi ? "SL" : "Qty"}</th><th>${isVi ? "Nguồn" : "Source"}</th><th class="num">${isVi ? "Thành tiền" : "Total"}</th></tr></thead>
                 <tbody>
@@ -206,29 +209,33 @@
                     <td class="num">${esc(b.qty)}</td><td><span class="badge">${esc(b.source)}</span></td><td class="num"><b>${esc(b.total)}</b></td>
                   </tr>`).join("")}
                 </tbody>
-              </table></div>
-            </div>` : ""}
+              </table></div>` : `<div class="muted" style="font-size:12.5px;">${isVi ? "Chưa có bảng dự toán chi tiết. Bấm «Sửa Dự toán» để nhập hoặc nạp mẫu theo mô hình." : "No budget items yet."}</div>`}
+          </div>
 
-          ${rRows.length ? `
-            <div class="card" style="margin-bottom:10px;">
-              <b style="color:#B45309;display:block;margin-bottom:6px;">⚠️ ${isVi ? "Phân tích Rủi ro & Biện pháp Phòng ngừa" : "Risk Analysis & Mitigation"}</b>
+          <div class="card" style="margin-bottom:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+              <b style="color:#B45309;">⚠️ ${isVi ? "Phân tích Rủi ro & Biện pháp Phòng ngừa" : "Risk Analysis & Mitigation"}</b>
+              ${can("edit", "create") ? `<button type="button" class="btn ghost sm" onclick="closeDynModal();openHoPlanForm(${p.id})">✏️ ${isVi ? "Sửa Rủi ro" : "Edit Risks"}</button>` : ""}
+            </div>
+            ${rRows.length ? `
               <div class="tbl-wrap"><table>
                 <thead><tr><th>#</th><th>${isVi ? "Rủi ro" : "Risk"}</th><th>${isVi ? "Mức độ" : "Impact"}</th><th>${isVi ? "Biện pháp xử lý" : "Mitigation"}</th></tr></thead>
                 <tbody>
                   ${rRows.map(r => `<tr><td>${esc(r.stt)}</td><td><b>${esc(r.risk)}</b></td><td>${esc(r.impact)}</td><td style="font-size:12px;">${esc(r.mitigation)}</td></tr>`).join("")}
                 </tbody>
-              </table></div>
-            </div>` : ""}
+              </table></div>` : `<div class="muted" style="font-size:12.5px;">${isVi ? "Chưa có phân tích rủi ro. Bấm «Sửa Rủi ro» để nhập hoặc nạp mẫu theo mô hình." : "No risk analysis yet."}</div>`}
+          </div>
 
           <div class="form-actions" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               ${p.household_id ? `<button type="button" class="btn sm" onclick="closeDynModal();openProfile(${p.household_id})">👤 ${isVi ? "Hồ sơ Thành viên & M&E" : "Member Profile & M&E"}</button>` : ""}
+              ${p.household_id && can("edit", "create") ? `<button type="button" class="btn ghost sm" onclick="closeDynModal();if(typeof openRoundForm==='function'){openProfile(${p.household_id});setTimeout(()=>openRoundForm(${p.household_id}),350);}">📝 ${isVi ? "Ghi nhận Giám sát (M&E)" : "Add M&E Round"}</button>` : ""}
               ${p.pdf_url ? `<a class="btn ghost sm" href="${esc(p.pdf_url)}" target="_blank" rel="noopener">📄 ${isVi ? "Xem Bản Scan PDF" : "View Scan PDF"}</a>` : ""}
               ${p.doc_url ? `<a class="btn ghost sm" href="${esc(p.doc_url)}" target="_blank" rel="noopener">📝 ${isVi ? "Tải File Word" : "Download Word"}</a>` : ""}
               <button type="button" class="btn ghost sm" onclick="printSingleHoPlan(${p.id})">🖨️ ${isVi ? "In PDF" : "Print PDF"}</button>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              ${can("edit", "create") ? `<button type="button" class="btn sm" onclick="closeDynModal();openHoPlanForm(${p.id})">✏️ ${isVi ? "Sửa" : "Edit"}</button>` : ""}
+              ${can("edit", "create") ? `<button type="button" class="btn sm" onclick="closeDynModal();openHoPlanForm(${p.id})">✏️ ${isVi ? "Sửa Kế hoạch & Dự toán" : "Edit Plan & Budget"}</button>` : ""}
               ${can("delete") ? `<button type="button" class="btn danger sm" onclick="deleteHoPlan(${p.id})">🗑️ ${isVi ? "Xóa" : "Delete"}</button>` : ""}
               <button type="button" class="btn ghost" onclick="closeDynModal()">${isVi ? "Đóng" : "Close"}</button>
             </div>
@@ -272,20 +279,196 @@
     w.document.close();
   };
 
-  window.openHoPlanForm = function (editId) {
+  function mapModelToHoCat(modelType) {
+    const m = String(modelType || "").toLowerCase();
+    if (m.includes("bò") || m.includes("cow") || m.includes("cattle")) return "Chăn nuôi Bò";
+    if (m.includes("lợn") || m.includes("heo") || m.includes("pig")) return "Chăn nuôi Lợn";
+    if (m.includes("gà") || m.includes("ngan") || m.includes("vịt") || m.includes("gia cầm") || m.includes("poultry")) return "Chăn nuôi Gia cầm (Ngan & Gà)";
+    if (m.includes("cá") || m.includes("fish")) return "Nuôi Cá";
+    return "Mô hình khác";
+  }
+
+  function parseNum(v) {
+    return Number(String(v || "").replace(/[^\d]/g, "")) || 0;
+  }
+
+  function fmtNum(n) {
+    return (Number(n) || 0).toLocaleString("vi-VN");
+  }
+
+  window.addHoBudgetRow = function (row) {
+    const tb = document.getElementById("hp-budget-tbody");
+    if (!tb) return;
+    const idx = tb.children.length + 1;
+    const r = row || { stt: String(idx), item: "", unit: "Con", qty: "1", price: "0", source: "MCNV", total: "0" };
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td style="width:42px;"><input class="hp-b-stt" value="${esc(r.stt || idx)}" style="width:38px;text-align:center;"></td>
+      <td style="min-width:190px;"><input class="hp-b-item" value="${esc(r.item || "")}" placeholder="Tên hạng mục chi phí..." required style="width:100%;"></td>
+      <td style="width:72px;"><input class="hp-b-unit" value="${esc(r.unit || "")}" placeholder="ĐVT" style="width:66px;"></td>
+      <td style="width:64px;"><input class="hp-b-qty" value="${esc(r.qty || "")}" oninput="recalcHoBudgetRow(this)" style="width:58px;text-align:right;"></td>
+      <td style="width:105px;"><input class="hp-b-price" value="${esc(r.price || "")}" oninput="recalcHoBudgetRow(this)" style="width:98px;text-align:right;"></td>
+      <td style="width:96px;"><select class="hp-b-src" onchange="recalcHoBudgetTotals()" style="width:92px;">
+        <option value="MCNV" ${String(r.source || "MCNV").includes("MCNV") ? "selected" : ""}>MCNV</option>
+        <option value="Đối ứng" ${String(r.source || "").includes("Đối") ? "selected" : ""}>Đối ứng</option>
+        <option value="Khác" ${!String(r.source || "MCNV").includes("MCNV") && !String(r.source || "").includes("Đối") ? "selected" : ""}>Khác</option>
+      </select></td>
+      <td style="width:118px;"><input class="hp-b-total" value="${esc(r.total || "0")}" oninput="recalcHoBudgetTotals()" style="width:112px;text-align:right;font-weight:700;"></td>
+      <td style="width:40px;text-align:center;"><button type="button" class="btn ghost sm" onclick="this.closest('tr').remove();recalcHoBudgetTotals()">✕</button></td>`;
+    tb.appendChild(tr);
+    recalcHoBudgetTotals();
+  };
+
+  window.recalcHoBudgetRow = function (el) {
+    const tr = el.closest("tr");
+    if (!tr) return;
+    const q = parseNum(tr.querySelector(".hp-b-qty")?.value);
+    const p = parseNum(tr.querySelector(".hp-b-price")?.value);
+    if (q > 0 && p > 0) {
+      const totEl = tr.querySelector(".hp-b-total");
+      if (totEl) totEl.value = fmtNum(q * p);
+    }
+    recalcHoBudgetTotals();
+  };
+
+  window.recalcHoBudgetTotals = function () {
+    const tb = document.getElementById("hp-budget-tbody");
+    if (!tb) return;
+    let mcnv = 0, cnt = 0, other = 0;
+    [...tb.querySelectorAll("tr")].forEach(tr => {
+      const src = tr.querySelector(".hp-b-src")?.value || "MCNV";
+      const valNum = parseNum(tr.querySelector(".hp-b-total")?.value);
+      if (src === "MCNV") mcnv += valNum;
+      else if (src === "Đối ứng") cnt += valNum;
+      else other += valNum;
+    });
+    const sumEl = document.getElementById("hp-budget-summary");
+    if (sumEl) {
+      sumEl.innerHTML = `MCNV: <b style="color:#107C41;">${fmtNum(mcnv)} đ</b> • Đối ứng: <b style="color:#B45309;">${fmtNum(cnt)} đ</b> • Tổng dự toán: <b>${fmtNum(mcnv + cnt + other)} đ</b>`;
+    }
+    if (mcnv > 0 || cnt > 0) {
+      const mEl = document.getElementById("hp-mcnv");
+      const cEl = document.getElementById("hp-cnt");
+      if (mEl) mEl.value = fmtNum(mcnv);
+      if (cEl) cEl.value = fmtNum(cnt);
+    }
+  };
+
+  window.addHoRiskRow = function (row) {
+    const tb = document.getElementById("hp-risk-tbody");
+    if (!tb) return;
+    const idx = tb.children.length + 1;
+    const r = row || { stt: String(idx), risk: "", impact: "Trung bình", mitigation: "" };
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td style="width:42px;"><input class="hp-r-stt" value="${esc(r.stt || idx)}" style="width:38px;text-align:center;"></td>
+      <td style="min-width:190px;"><input class="hp-r-risk" value="${esc(r.risk || "")}" placeholder="Mô tả rủi ro..." required style="width:100%;"></td>
+      <td style="width:110px;"><select class="hp-r-impact" style="width:105px;">
+        <option value="Cao" ${r.impact === "Cao" ? "selected" : ""}>Cao</option>
+        <option value="Trung bình" ${!r.impact || r.impact === "Trung bình" ? "selected" : ""}>Trung bình</option>
+        <option value="Thấp" ${r.impact === "Thấp" ? "selected" : ""}>Thấp</option>
+      </select></td>
+      <td style="min-width:240px;"><input class="hp-r-mit" value="${esc(r.mitigation || "")}" placeholder="Biện pháp phòng ngừa / xử lý..." style="width:100%;"></td>
+      <td style="width:40px;text-align:center;"><button type="button" class="btn ghost sm" onclick="this.closest('tr').remove()">✕</button></td>`;
+    tb.appendChild(tr);
+  };
+
+  window.applyHoPlanTemplate = async function (onlyIfEmpty) {
+    const cat = val("hp-cat");
+    if (!HO_P.templates) {
+      try {
+        const res = await api("/api/ho-plans/templates");
+        HO_P.templates = res.templates || {};
+      } catch (_) {
+        HO_P.templates = {};
+      }
+    }
+    const tpl = HO_P.templates[cat];
+    if (!tpl) {
+      if (!onlyIfEmpty) toast(vi() ? "Chưa có mẫu sẵn cho loại hình này, anh có thể tự thêm dòng." : "No template for this category yet.");
+      return;
+    }
+    const bTb = document.getElementById("hp-budget-tbody");
+    const rTb = document.getElementById("hp-risk-tbody");
+    if (onlyIfEmpty && ((bTb && bTb.children.length > 0) || (rTb && rTb.children.length > 0))) return;
+    if (bTb) {
+      bTb.innerHTML = "";
+      (tpl.budget_rows || []).forEach(r => addHoBudgetRow(r));
+    }
+    if (rTb) {
+      rTb.innerHTML = "";
+      (tpl.risk_rows || []).forEach(r => addHoRiskRow(r));
+    }
+    if (!val("hp-title").trim() && tpl.model_title) document.getElementById("hp-title").value = tpl.model_title;
+    if (!val("hp-obj").trim() && tpl.objective) document.getElementById("hp-obj").value = tpl.objective;
+    if (!val("hp-inc").trim() && tpl.expected_income_text) document.getElementById("hp-inc").value = tpl.expected_income_text;
+    if (!val("hp-reason").trim() && tpl.reason) document.getElementById("hp-reason").value = tpl.reason;
+    if (!onlyIfEmpty) toast(vi() ? `Đã nạp mẫu Dự toán & Rủi ro cho "${cat}"` : "Loaded template");
+  };
+
+  window.onHoPlanHhChange = function () {
+    const hhId = Number(val("hp-hh-id") || 0);
+    if (!hhId || typeof S === "undefined") return;
+    const h = (S.hhById && S.hhById[hhId]) || (S.hh || []).find(x => x.id === hhId);
+    if (!h) return;
+    if (!val("hp-woman").trim()) document.getElementById("hp-woman").value = h.beneficiary_woman_name || h.head_name || "";
+    if (!val("hp-head").trim()) document.getElementById("hp-head").value = h.head_name || "";
+    if (!val("hp-vil").trim()) document.getElementById("hp-vil").value = h.village_name_vi || "";
+    if (h.commune_code === "HL") document.getElementById("hp-com").value = "Hướng Lập";
+    else if (h.commune_code === "HP") document.getElementById("hp-com").value = "Hướng Phùng";
+    if (!val("hp-phone").trim() && h.phone) document.getElementById("hp-phone").value = h.phone;
+    const cat = mapModelToHoCat(h.model_type);
+    const catEl = document.getElementById("hp-cat");
+    if (catEl) {
+      catEl.value = cat;
+      applyHoPlanTemplate(true);
+    }
+  };
+
+  window.openHoPlanFormForHousehold = function (hhId) {
+    const h = (typeof S !== "undefined" && ((S.hhById && S.hhById[hhId]) || (S.hh || []).find(x => x.id === hhId))) || null;
+    if (!h) { openHoPlanForm(null); return; }
+    const preset = {
+      household_id: h.id,
+      category: mapModelToHoCat(h.model_type),
+      woman_name: h.beneficiary_woman_name || h.head_name || "",
+      head_name: h.head_name || "",
+      village_name: h.village_name_vi || "",
+      commune_name: h.commune_code === "HL" ? "Hướng Lập" : "Hướng Phùng",
+      phone: h.phone || "",
+      members_count: h.member_count || 4,
+      mcnv_support_vnd: h.support_amount_vnd || 0,
+      model_title: h.activity_vi || h.model_type || "",
+    };
+    openHoPlanForm(null, preset);
+    setTimeout(() => applyHoPlanTemplate(true), 60);
+  };
+
+  window.openHoPlanForm = function (editId, preset) {
     const isVi = vi();
-    const p = editId ? HO_P.items.find(x => x.id === editId) : {};
+    const p = editId ? (HO_P.items.find(x => x.id === editId) || {}) : (preset || {});
+    const allHh = (typeof S !== "undefined" && Array.isArray(S.hh)) ? S.hh : [];
+    const hoHh = allHh.filter(x => (x.target_group_code || "HO") === "HO");
+    const hhOpts = (hoHh.length ? hoHh : allHh).map(h =>
+      `<option value="${h.id}" ${Number(p.household_id) === Number(h.id) ? "selected" : ""}>${esc(h.smart_id)} — ${esc(h.beneficiary_woman_name || h.head_name)} (${esc(h.model_type)})</option>`
+    ).join("");
     const html = `
       <div class="modal-backdrop on" id="modal-pp-dynamic">
-        <div class="modal-box" style="max-width:680px;max-height:92vh;overflow-y:auto;">
+        <div class="modal-box" style="max-width:960px;max-height:92vh;overflow-y:auto;">
           <div class="modal-head">
-            <h3>${editId ? (isVi ? "✏️ Sửa Kế hoạch Hộ cá thể" : "Edit Household Plan") : (isVi ? "+ Thêm Kế hoạch Mô hình Hộ cá thể" : "+ Add Household Model Plan")}</h3>
+            <h3>${editId ? (isVi ? "✏️ Sửa Kế hoạch, Dự toán & Rủi ro Hộ cá thể" : "Edit Household Plan") : (isVi ? "+ Thêm Kế hoạch, Dự toán & Rủi ro Hộ cá thể" : "+ Add Household Model Plan")}</h3>
             <button type="button" class="x-btn" onclick="closeDynModal()">✕</button>
           </div>
           <form onsubmit="submitHoPlanForm(event, ${editId || "null"})">
             <div class="form-grid">
-              <div><label class="fl">${isVi ? "Loại hình chăn nuôi *" : "Model Type *"}</label>
-                <select id="hp-cat" required>
+              <div class="full"><label class="fl">${isVi ? "Liên kết Thành viên / Hộ hưởng lợi (Code ID)" : "Linked Member (Smart ID)"}</label>
+                <select id="hp-hh-id" onchange="onHoPlanHhChange()">
+                  <option value="">${isVi ? "-- Chọn thành viên để liên kết (hoặc nhập mới bên dưới) --" : "-- Select member --"}</option>
+                  ${hhOpts}
+                </select>
+              </div>
+              <div><label class="fl">${isVi ? "Loại hình chăn nuôi / Mô hình *" : "Model Type *"}</label>
+                <select id="hp-cat" required onchange="if(!${editId ? "true" : "false"})applyHoPlanTemplate(true)">
                   ${["Chăn nuôi Bò", "Chăn nuôi Lợn", "Chăn nuôi Gia cầm (Ngan & Gà)", "Nuôi Cá", "Mô hình khác"].map(c => `<option value="${c}" ${p.category === c ? "selected" : ""}>${c}</option>`).join("")}
                 </select>
               </div>
@@ -300,13 +483,46 @@
                 </select>
               </div>
               <div><label class="fl">${isVi ? "Điện thoại" : "Phone"}</label><input id="hp-phone" value="${esc(p.phone || "")}"></div>
-              <div><label class="fl">${isVi ? "Số lao động" : "Labor Count"}</label><input type="number" id="hp-labor" value="${p.labor_count || 2}"></div>
+              <div><label class="fl">${isVi ? "Nhân khẩu / Lao động" : "Members / Labor"}</label>
+                <div style="display:flex;gap:6px;">
+                  <input type="number" id="hp-members" value="${p.members_count || 4}" placeholder="Nhân khẩu" style="width:50%;">
+                  <input type="number" id="hp-labor" value="${p.labor_count || 2}" placeholder="Lao động" style="width:50%;">
+                </div>
+              </div>
               <div><label class="fl">${isVi ? "Ngân sách MCNV hỗ trợ (VNĐ)" : "MCNV Support (VND)"}</label><input type="text" data-money="1" id="hp-mcnv" value="${Number(p.mcnv_support_vnd || 0).toLocaleString("vi-VN")}"></div>
               <div><label class="fl">${isVi ? "Vốn đối ứng Hộ (VNĐ)" : "Counterpart (VND)"}</label><input type="text" data-money="1" id="hp-cnt" value="${Number(p.counterpart_vnd || 0).toLocaleString("vi-VN")}"></div>
               <div class="full"><label class="fl">${isVi ? "Tên / Ý tưởng mô hình" : "Model Title"}</label><input id="hp-title" value="${esc(p.model_title || "")}" placeholder="VD: Nuôi bò cỏ sinh sản để cải thiện thu nhập"></div>
+              <div class="full"><label class="fl">${isVi ? "Lý do lựa chọn mô hình" : "Rationale"}</label><input id="hp-reason" value="${esc(p.reason || "")}"></div>
               <div class="full"><label class="fl">${isVi ? "Mục tiêu & Kết quả kỳ vọng" : "Objective & Expected Income"}</label><textarea id="hp-obj" rows="2">${esc(p.objective || "")}</textarea></div>
               <div class="full"><label class="fl">${isVi ? "Tăng thu nhập kỳ vọng" : "Expected Income Increase"}</label><input id="hp-inc" value="${esc(p.expected_income_text || "")}" placeholder="VD: Tăng thêm 35% (~4.500.000 đ/năm)"></div>
             </div>
+
+            <div class="card" style="margin-top:12px;background:#F8FAFC;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                <b style="color:#1B5E20;">💰 ${isVi ? "Bảng Dự toán Chi phí Đầu tư" : "Investment Budget Table"}</b>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" class="btn ghost sm" onclick="applyHoPlanTemplate(false)">✨ ${isVi ? "Nạp mẫu theo mô hình" : "Load Model Template"}</button>
+                  <button type="button" class="btn sm" onclick="addHoBudgetRow()">+ ${isVi ? "Thêm hạng mục" : "Add Item"}</button>
+                </div>
+              </div>
+              <div id="hp-budget-summary" style="font-size:12px;margin-bottom:6px;color:#334155;"></div>
+              <div class="tbl-wrap"><table>
+                <thead><tr><th>#</th><th>${isVi ? "Hạng mục *" : "Item *"}</th><th>${isVi ? "ĐVT" : "Unit"}</th><th>${isVi ? "SL" : "Qty"}</th><th>${isVi ? "Đơn giá" : "Price"}</th><th>${isVi ? "Nguồn" : "Source"}</th><th>${isVi ? "Thành tiền (đ)" : "Total"}</th><th></th></tr></thead>
+                <tbody id="hp-budget-tbody"></tbody>
+              </table></div>
+            </div>
+
+            <div class="card" style="margin-top:10px;background:#FFFBEB;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                <b style="color:#B45309;">⚠️ ${isVi ? "Phân tích Rủi ro & Biện pháp Phòng ngừa" : "Risk Analysis & Mitigation"}</b>
+                <button type="button" class="btn sm" onclick="addHoRiskRow()">+ ${isVi ? "Thêm rủi ro" : "Add Risk"}</button>
+              </div>
+              <div class="tbl-wrap"><table>
+                <thead><tr><th>#</th><th>${isVi ? "Rủi ro *" : "Risk *"}</th><th>${isVi ? "Mức độ" : "Impact"}</th><th>${isVi ? "Biện pháp xử lý" : "Mitigation"}</th><th></th></tr></thead>
+                <tbody id="hp-risk-tbody"></tbody>
+              </table></div>
+            </div>
+
             <div class="form-actions">
               <button type="button" class="btn ghost" onclick="closeDynModal()">${esc(t("common_cancel"))}</button>
               <button type="submit" class="btn">${esc(t("common_save"))}</button>
@@ -315,6 +531,9 @@
         </div>
       </div>`;
     document.body.insertAdjacentHTML("beforeend", html);
+    (p.budget_rows || []).forEach(r => addHoBudgetRow(r));
+    (p.risk_rows || []).forEach(r => addHoRiskRow(r));
+    recalcHoBudgetTotals();
     if (typeof window.initMoneyInputs === "function") window.initMoneyInputs();
   };
 
@@ -323,7 +542,24 @@
     const rawM = typeof window.ppRawMoney === "function" ? window.ppRawMoney : (v => Number(String(v || "").replace(/\D/g, "")) || 0);
     const mcnv = rawM(val("hp-mcnv"));
     const cnt = rawM(val("hp-cnt"));
+    const budgetRows = [...document.querySelectorAll("#hp-budget-tbody tr")].map((tr, i) => ({
+      stt: tr.querySelector(".hp-b-stt")?.value.trim() || String(i + 1),
+      item: tr.querySelector(".hp-b-item")?.value.trim() || "",
+      unit: tr.querySelector(".hp-b-unit")?.value.trim() || "",
+      qty: tr.querySelector(".hp-b-qty")?.value.trim() || "1",
+      price: tr.querySelector(".hp-b-price")?.value.trim() || "",
+      source: tr.querySelector(".hp-b-src")?.value || "MCNV",
+      total: tr.querySelector(".hp-b-total")?.value.trim() || "0",
+    })).filter(r => r.item);
+    const riskRows = [...document.querySelectorAll("#hp-risk-tbody tr")].map((tr, i) => ({
+      stt: tr.querySelector(".hp-r-stt")?.value.trim() || String(i + 1),
+      risk: tr.querySelector(".hp-r-risk")?.value.trim() || "",
+      impact: tr.querySelector(".hp-r-impact")?.value || "Trung bình",
+      mitigation: tr.querySelector(".hp-r-mit")?.value.trim() || "",
+    })).filter(r => r.risk);
+    const hhIdVal = Number(val("hp-hh-id") || 0) || null;
     const body = {
+      household_id: hhIdVal,
       category: val("hp-cat"),
       cycle_label: val("hp-cycle").trim() || "Chu kỳ 1 (2026-2029)",
       woman_name: val("hp-woman").trim(),
@@ -331,20 +567,29 @@
       village_name: val("hp-vil").trim(),
       commune_name: val("hp-com"),
       phone: val("hp-phone").trim(),
+      members_count: Number(val("hp-members") || 4),
       labor_count: Number(val("hp-labor") || 2),
       mcnv_support_vnd: mcnv,
       counterpart_vnd: cnt,
       total_invest_vnd: mcnv + cnt,
       model_title: val("hp-title").trim() || val("hp-cat"),
+      reason: val("hp-reason").trim(),
       objective: val("hp-obj").trim(),
       expected_income_text: val("hp-inc").trim(),
+      budget_rows: budgetRows,
+      risk_rows: riskRows,
     };
     try {
       if (editId) await api(`/api/ho-plans/${editId}`, { method: "PUT", body });
       else await api("/api/ho-plans", { method: "POST", body });
       closeDynModal();
       toast(t("saved_ok"));
-      await renderHoPlans();
+      if (document.getElementById("view-ho_plans")?.classList.contains("on")) {
+        await renderHoPlans();
+      }
+      if (typeof S !== "undefined" && S.profileId && hhIdVal && Number(S.profileId) === Number(hhIdVal) && typeof openProfile === "function") {
+        await openProfile(S.profileId);
+      }
     } catch (err) {
       toast(err.message, true);
     }

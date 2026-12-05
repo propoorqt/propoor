@@ -106,6 +106,7 @@ def _plan_dict(p: HouseholdProductionPlan, hh_map: dict = None) -> dict:
 
 
 class HoPlanIn(BaseModel):
+    household_id: Optional[int] = None
     category: str = Field(..., min_length=1, max_length=80)
     woman_name: str = Field(..., min_length=1, max_length=120)
     birth_year_woman: str = ""
@@ -130,6 +131,8 @@ class HoPlanIn(BaseModel):
     year3_vnd: int = 0
     expected_income_text: str = ""
     payback_period: str = ""
+    budget_rows: Optional[list[dict]] = None
+    risk_rows: Optional[list[dict]] = None
     cycle_label: str = "Chu kỳ 1 (2026-2029)"
     status: str = "Đang triển khai"
 
@@ -196,11 +199,38 @@ def list_ho_plans(
     }
 
 
+@router.get("/templates")
+def get_ho_plan_templates(db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "view", "view_summary")
+    ensure_ho_plans(db)
+    templates = {}
+    for p in db.query(HouseholdProductionPlan).order_by(HouseholdProductionPlan.id.asc()).all():
+        cat = p.category or "Mô hình khác"
+        if cat in templates:
+            continue
+        b = json.loads(p.budget_rows_json or "[]")
+        r = json.loads(p.risk_rows_json or "[]")
+        if b or r:
+            templates[cat] = {
+                "model_title": p.model_title,
+                "reason": p.reason,
+                "objective": p.objective,
+                "advantages": p.advantages,
+                "difficulties": p.difficulties,
+                "expected_income_text": p.expected_income_text,
+                "payback_period": p.payback_period,
+                "budget_rows": b,
+                "risk_rows": r,
+            }
+    return {"templates": templates}
+
+
 @router.post("")
 def create_ho_plan(payload: HoPlanIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
     require(user, "create", "edit")
     tot = payload.total_invest_vnd or (payload.mcnv_support_vnd + payload.counterpart_vnd)
     p = HouseholdProductionPlan(
+        household_id=payload.household_id,
         category=payload.category,
         woman_name=payload.woman_name.strip(),
         birth_year_woman=payload.birth_year_woman,
@@ -225,6 +255,8 @@ def create_ho_plan(payload: HoPlanIn, db: Session = Depends(get_db), user=Depend
         year3_vnd=payload.year3_vnd,
         expected_income_text=payload.expected_income_text,
         payback_period=payload.payback_period,
+        budget_rows_json=json.dumps(payload.budget_rows or [], ensure_ascii=False),
+        risk_rows_json=json.dumps(payload.risk_rows or [], ensure_ascii=False),
         cycle_label=payload.cycle_label,
         status=payload.status,
         created_by=user.id,
@@ -241,8 +273,18 @@ def update_ho_plan(plan_id: int, payload: HoPlanIn, db: Session = Depends(get_db
     p = db.query(HouseholdProductionPlan).filter(HouseholdProductionPlan.id == plan_id).first()
     if not p:
         raise HTTPException(404, "Plan not found")
-    for k, v in payload.dict().items():
+    data = payload.dict()
+    b_rows = data.pop("budget_rows", None)
+    r_rows = data.pop("risk_rows", None)
+    hh_id = data.pop("household_id", None)
+    if hh_id is not None:
+        p.household_id = hh_id
+    for k, v in data.items():
         setattr(p, k, v)
+    if b_rows is not None:
+        p.budget_rows_json = json.dumps(b_rows, ensure_ascii=False)
+    if r_rows is not None:
+        p.risk_rows_json = json.dumps(r_rows, ensure_ascii=False)
     if not p.total_invest_vnd:
         p.total_invest_vnd = (p.mcnv_support_vnd or 0) + (p.counterpart_vnd or 0)
     db.commit()

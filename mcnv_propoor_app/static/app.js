@@ -1323,8 +1323,10 @@ async function openProfile(id) {
         ${kv("prof_disb", esc(tv(d.livelihood.disbursement_status)))}${kv("prof_counterpart", esc(d.livelihood.counterpart_description))}
         ${kv("th_status", esc(tv(d.status)))}
       </dl></div>
-      ${linkedPlans.length ? `<div class="psec green"><h4>📋 ${getLang() === "vi" ? "Kế hoạch Sản xuất & Ngân sách chi tiết (Số hóa)" : "Digitized Production Plan & Budget"}</h4>
-        ${linkedPlans.map(pl => `
+      <div class="psec green"><h4>📋 ${getLang() === "vi" ? "Kế hoạch Sản xuất & Ngân sách chi tiết (Số hóa)" : "Digitized Production Plan & Budget"}
+        ${editable && typeof openHoPlanFormForHousehold === "function" ? `<button class="btn ghost sm" style="float:right" onclick="openHoPlanFormForHousehold(${d.id})">+ ${getLang() === "vi" ? "Lập Kế hoạch & Dự toán" : "Add Plan & Budget"}</button>` : ""}
+      </h4>
+        ${linkedPlans.length ? linkedPlans.map(pl => `
           <div class="rcard">
             <div class="rhead"><b>${esc(pl.category)}</b> <span class="badge">${esc(pl.cycle_label)}</span></div>
             <div style="font-size:12.5px;margin:4px 0;"><b>${esc(pl.model_title)}</b></div>
@@ -1332,12 +1334,13 @@ async function openProfile(id) {
             ${pl.expected_income_text ? `<div style="font-size:12px;color:#1B5E20;margin-top:2px;">📈 ${esc(pl.expected_income_text)}</div>` : ""}
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
               <button type="button" class="btn sm" onclick="var pl=(window._profileLinkedPlans||{})[${pl.id}];if(pl&&typeof HO_P!=='undefined'){if(!HO_P.items.some(x=>x.id===pl.id))HO_P.items.push(pl);}if(typeof openHoPlanDetail==='function'){openHoPlanDetail(${pl.id});}else{go('ho_plans');}">🔍 ${getLang() === "vi" ? "Chi tiết Kế hoạch & Dự toán" : "Full Plan & Budget"}</button>
+              ${editable && typeof openHoPlanForm === "function" ? `<button type="button" class="btn ghost sm" onclick="var pl=(window._profileLinkedPlans||{})[${pl.id}];if(pl&&typeof HO_P!=='undefined'){if(!HO_P.items.some(x=>x.id===pl.id))HO_P.items.push(pl);}openHoPlanForm(${pl.id})">✏️ ${getLang() === "vi" ? "Sửa Dự toán & Rủi ro" : "Edit Plan"}</button>` : ""}
               ${pl.pdf_url ? `<a class="btn ghost sm" href="${esc(pl.pdf_url)}" target="_blank" rel="noopener">📄 PDF</a>` : ""}
               ${pl.doc_url ? `<a class="btn ghost sm" href="${esc(pl.doc_url)}" target="_blank" rel="noopener">📝 Word</a>` : ""}
             </div>
           </div>
-        `).join("")}
-      </div>` : ""}
+        `).join("") : `<div class="muted">${getLang() === "vi" ? "Chưa có kế hoạch sản xuất & dự toán chi phí. Bấm «+ Lập Kế hoạch & Dự toán» để nhập theo mô hình." : "No production plan yet."}</div>`}
+      </div>
       ${d.key_person_name || d.key_person_phone ? `<div class="psec"><h4>${esc(t("prof_sec_keyperson"))}</h4><dl class="kv">
         ${kv("fm_key_name", esc(d.key_person_name))}${kv("fm_key_phone", esc(d.key_person_phone))}
       </dl></div>` : ""}
@@ -1761,6 +1764,11 @@ function openHhForm(id) {
     $("f-target-group").value = h ? (h.target_group_code || "HO") : ((typeof PP !== "undefined" && PP.activeBlock && PP.activeBlock !== "ALL") ? PP.activeBlock : "HO");
   }
   $("f-support-wrap").style.display = h ? "none" : "";
+  if ($("f-open-plan-wrap")) {
+    $("f-open-plan-wrap").style.display = h ? "none" : "";
+    const tg = $("f-target-group") ? $("f-target-group").value : "HO";
+    if ($("f-open-plan")) $("f-open-plan").checked = !h && tg === "HO";
+  }
   $("f-fund-source").value = ""; $("f-cash").value = ""; $("f-counterpart").value = "";
   // never pre-fill a guessed position: it would be saved as the household's real GPS fix
   $("f-lat").value = h?.lat ?? ""; $("f-lng").value = h?.lng ?? "";
@@ -1828,6 +1836,8 @@ async function submitHhForm(e) {
     }
     putHousehold(saved);
     if (!S.modelGroups.includes(saved.model_type)) S.modelGroups.push(saved.model_type);
+    const isNewHh = !S.editId;
+    const openPlanNext = isNewHh && $("f-open-plan") && $("f-open-plan").checked;
     closeModal("modal-hh");
     toast(t("saved_ok"));
     if (coordsChanged) S.gis = await api("/api/gis-features");  // skip this fetch when only non-spatial fields changed
@@ -1835,6 +1845,9 @@ async function submitHhForm(e) {
     renderNav();
     if (S.view) await renderView(S.view);
     if (S.profileId === id) openProfile(id);
+    if (openPlanNext && typeof openHoPlanFormForHousehold === "function") {
+      openHoPlanFormForHousehold(id);
+    }
   });
 }
 
