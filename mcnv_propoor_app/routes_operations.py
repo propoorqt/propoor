@@ -34,11 +34,22 @@ router = APIRouter(prefix="/api/ops", tags=["operations"])
 MEDIA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "media_uploads")
 
 DEFAULT_THT_TEAMS = [
-    ("THT-01", "Tổ vườn ươm keo giống", "Tổ vườn ươm keo giống", "HP", "HP04", "Thôn Hồ Mới", 16.6982, 106.5912, "Mô hình vườn ươm với 4 hộ tham gia (nhân công, tài chính, chấm công 1/2 ngày)"),
+    ("THT-01", "Tổ vườn ươm keo giống", "Tổ vườn ươm keo giống", "HP", "HP04", "Tổ dân cư Hồ, Thôn Hồ Mới", 16.6982, 106.5912, "Hợp đồng hợp tác THT Vườn ươm keo giống Hồ (25/09/2026 – 31/12/2028) • Quy mô: 1.000 m², 08 thành viên thuộc 04 hộ gia đình • Ngành 02104: Ươm giống cây lâm nghiệp • Ban điều hành: Hồ Văn Chương (Tổ trưởng), Hồ Văn Chiến (Tổ phó), Hồ Thị Chàn (Thư ký - Thủ quỹ) • Tổng vốn góp: 309.000.000 đ (300M quyền sử dụng đất + 9M tiền mặt) + Dự kiến tài trợ: 150.000.000 đ."),
     ("THT-02", "Tổ sản xuất dầu lạc", "Tổ sản xuất dầu lạc", "HP", "HP05", "Thôn Hướng Sơn", 16.7125, 106.5784, "Ép dầu lạc nguyên chất từ vùng nguyên liệu hộ nông dân"),
     ("THT-03", "Tổ sản xuất măng", "Tổ sản xuất măng", "HL", "HL01", "Thôn Ka Tiêng - Tà Rùng", 16.8421, 106.5610, "Khai thác, sơ chế & tiêu thụ măng rừng bền vững"),
     ("THT-04", "Tổ sản xuất phân bón từ cà phê phụ phẩm nông nghiệp", "Tổ sản xuất phân bón từ cà phê phụ phẩm nông nghiệp", "HP", "HP08", "Thôn Chênh Vênh", 16.6845, 106.6120, "Ủ phân hữu cơ vi sinh từ vỏ cà phê và phụ phẩm nông nghiệp"),
     ("THT-05", "Tổ du lịch cộng đồng", "Tổ du lịch cộng đồng", "HP", "HP08", "Thôn Chênh Vênh", 16.6860, 106.6145, "Du lịch sinh thái cộng đồng bản địa Vân Kiều (homestay, ẩm thực, dẫn tuyến)"),
+]
+
+THT01_CONTRACT_MEMBERS = [
+    ("Hồ Văn Chương", "Tổ trưởng", 1985, "Nam", "CCCD: 045085007780 • 20/12/1985 • Góp đất/địa điểm 1.000 m² (300.000.000 đ) + Lao động", "0986419986"),
+    ("Hồ Thị Xa Le", "Thành viên", 1983, "Nữ", "CCCD: 045183007846 • 10/10/1983 • Góp vốn 1.500.000 đ + Lao động", ""),
+    ("Hồ Văn Chiến", "Tổ phó", 1980, "Nam", "CCCD: 045080005326 • 01/01/1980 • Góp vốn 1.500.000 đ + Lao động", ""),
+    ("Hồ Thị Văn", "Thành viên", 1984, "Nữ", "CCCD: 045184008507 • 01/01/1984 • Góp vốn 1.000.000 đ + Lao động", ""),
+    ("Hồ Văn Phể", "Thành viên", 1989, "Nam", "CCCD: 045089006403 • 20/04/1989 • Góp vốn 1.500.000 đ + Lao động", ""),
+    ("Hồ Thị Chàn", "Thư ký kiêm Thủ quỹ", 1992, "Nữ", "CCCD: 045192006293 • 23/03/1992 • Góp vốn 1.000.000 đ + Lao động", ""),
+    ("Hồ Mạnh Ý", "Thành viên", 2000, "Nam", "CCCD: 045200002102 • 13/12/2000 • Góp vốn 1.500.000 đ + Lao động", ""),
+    ("Hồ Thị Rừng", "Thành viên", 2004, "Nữ", "CCCD: 045304005717 • 04/01/2004 • Góp vốn 1.000.000 đ + Lao động", ""),
 ]
 
 _MARKET_CACHE = {"ts": 0.0, "data": None}
@@ -52,6 +63,46 @@ def ensure_tht_teams(db: Session):
                 village_code=vcode, village_name=vname, lat=lat, lng=lng, notes=note,
             ))
         db.commit()
+
+    # Sync digitized THT-01 Cooperation Contract (8 members + PDF vault + team intro)
+    t1 = db.query(CooperativeTeam).filter(CooperativeTeam.code == "THT-01").first()
+    if t1:
+        changed = False
+        if not t1.leader_name:
+            t1.leader_name = "Hồ Văn Chương (SĐT: 0986419986)"
+            changed = True
+        if "1.000 m²" not in (t1.notes or ""):
+            t1.notes = DEFAULT_THT_TEAMS[0][8]
+            t1.village_name = "Tổ dân cư Hồ, Thôn Hồ Mới"
+            changed = True
+        hh_tht = db.query(Household).filter(Household.target_group_code == "THT", Household.archived_at.is_(None)).first()
+        if hh_tht:
+            cur_ids = json.loads(t1.member_households_json or "[]")
+            if hh_tht.id not in cur_ids:
+                cur_ids.append(hh_tht.id)
+                t1.member_households_json = json.dumps(cur_ids)
+                changed = True
+            existing_names = {m.full_name for m in db.query(HouseholdMember).filter(HouseholdMember.household_id == hh_tht.id).all()}
+            for fname, rel, byear, gen, role_m, ph in THT01_CONTRACT_MEMBERS:
+                if fname not in existing_names:
+                    db.add(HouseholdMember(
+                        household_id=hh_tht.id, full_name=fname, relation=rel,
+                        birth_year=byear, gender=gen, role_in_model=role_m, phone=ph,
+                    ))
+                    changed = True
+        pdf_url = "/media/docs/hop_dong_hop_tac_vuon_uom.pdf"
+        has_pdf = db.query(ProjectDocument).filter(
+            ProjectDocument.team_id == t1.id, ProjectDocument.file_url == pdf_url
+        ).first()
+        if not has_pdf:
+            db.add(ProjectDocument(
+                scope_type="THT", team_id=t1.id, doc_category="Hợp đồng hợp tác",
+                title="Hợp đồng hợp tác THT Vườn ươm keo giống Hồ (10 trang - Bản scan PDF)",
+                file_url=pdf_url, uploaded_by="Hồ Văn Chương",
+            ))
+            changed = True
+        if changed:
+            db.commit()
 
 
 # ------------------------------------------------------------------------------

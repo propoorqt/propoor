@@ -1190,6 +1190,15 @@ def serve_project_doc(fname: str):
     path = os.path.join(media_store.UPLOAD_DIR, "docs", safe)
     if not os.path.isfile(path):
         raise HTTPException(404, "Document not found")
+    if safe.lower().endswith(".pdf"):
+        return FileResponse(
+            path,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'inline; filename="{safe}"',
+                "Cache-Control": "public, max-age=86400",
+            },
+        )
     return FileResponse(path, headers={"Cache-Control": "public, max-age=86400"})
 
 

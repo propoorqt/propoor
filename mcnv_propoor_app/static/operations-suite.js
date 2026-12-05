@@ -330,25 +330,30 @@
       memberHhs = hhs.filter(h => h.target_group_code === "THT");
     }
     const memberBudgetApproved = memberHhs.reduce((s, h) => s + (Number(h.budget_approved) || 0), 0);
+    const memLists = await Promise.all(
+      memberHhs.map(h => api(`/api/ops/members?household_id=${h.id}`).catch(() => ({ members: [] })))
+    );
+    const contractMembers = memLists.flatMap(r => r.members || []);
     const fs = finRes.summary || { total_in: 0, total_out: 0, balance: 0, by_source: {} };
     const prodItems = (prodRes.items || []).filter(x => x.log_kind !== "fixed_asset");
     const assetItems = (prodRes.items || []).filter(x => x.log_kind === "fixed_asset");
     const thtActs = (actRes.activities || []).filter(a => a.target_group_code === "THT" || a.target_group_code === "ALL");
     const tIdx = OPS.teams.findIndex(x => x.id === team.id);
     const coverUrl = thtCoverFor(team, tIdx);
+    const pdfDoc = (docRes.documents || []).find(d => (d.file_url || "").toLowerCase().endsWith(".pdf"));
 
     const en = isEn();
     const bySrc = fs.by_source || {};
     const hasChartData = ((bySrc.project || 0) + (bySrc.family || 0) + (bySrc.tht || 0)) > 0;
     const secMenus = en ? [
-      { id: "staff", icon: "👥", title: "1. Staff & Members", sub: `${memberHhs.length} households • ${(attRes.items || []).length} shifts` },
+      { id: "staff", icon: "👥", title: "1. Staff & Members", sub: `${contractMembers.length} members (${memberHhs.length} HH) • ${(attRes.items || []).length} shifts` },
       { id: "prod", icon: "🌱", title: "2. Production Logbook", sub: `${prodItems.length} production & supply records` },
       { id: "fin", icon: "💰", title: "3. Financial Logbook", sub: `In: ${moneyVal(fs.total_in)} | Out: ${moneyVal(fs.total_out)}` },
       { id: "plan", icon: "📅", title: "4. Workplan & Progress", sub: `${thtActs.length} planned activities` },
       { id: "asset", icon: "🚜", title: "5. Fixed Assets", sub: `${assetItems.length} equipment & facilities` },
       { id: "doc", icon: "📁", title: "6. Documents", sub: `${(docRes.documents || []).length} training, plans, charters, contracts` },
     ] : [
-      { id: "staff", icon: "👥", title: "1. Danh sách Nhân sự", sub: `${memberHhs.length} hộ tham gia • ${(attRes.items || []).length} ca` },
+      { id: "staff", icon: "👥", title: "1. Danh sách Nhân sự", sub: `${contractMembers.length} thành viên (${memberHhs.length} hộ) • ${(attRes.items || []).length} ca` },
       { id: "prod", icon: "🌱", title: "2. Nhật ký Sản xuất", sub: `${prodItems.length} bản ghi nhật ký SX & sổ vật tư` },
       { id: "fin", icon: "💰", title: "3. Nhật ký Tài chính", sub: `Thu: ${moneyVal(fs.total_in)} | Chi: ${moneyVal(fs.total_out)}` },
       { id: "plan", icon: "📅", title: "4. Kế hoạch Tiến độ", sub: `${thtActs.length} kế hoạch hoạt động` },
@@ -380,13 +385,29 @@
           <!-- 1. DANH SÁCH NHÂN SỰ -->
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
-              <h3 style="margin:0;color:#1B5E20;">1. Danh sách Nhân sự & Chấm công 1/2 ngày (${memberHhs.length} hộ • ${(attRes.items || []).length} ca)</h3>
+              <h3 style="margin:0;color:#1B5E20;">1. ${en ? "Members & Attendance" : "Danh sách Thành viên & Chấm công"} (${contractMembers.length} ${en ? "members" : "thành viên"} • ${memberHhs.length} ${en ? "HH" : "hộ"})</h3>
               <div style="display:flex;gap:6px;">
-                ${can("edit", "create") ? `<button type="button" class="btn ghost sm" onclick="openTeamEditModal(${team.id})">+ Chọn hộ tham gia</button>` : ""}
-                ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openAttendanceModal(${team.id})">+ Chấm công 1/2 ngày</button>` : ""}
+                ${can("edit", "create") ? `<button type="button" class="btn ghost sm" onclick="openTeamEditModal(${team.id})">+ ${en ? "Select Households" : "Chọn hộ tham gia"}</button>` : ""}
+                ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openAttendanceModal(${team.id})">+ ${en ? "Add Attendance" : "Chấm công"}</button>` : ""}
               </div>
             </div>
-            ${memberHhs.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">${memberHhs.map(h => `<span class="badge">${esc(h.smart_id)} — ${esc(h.head_name)}</span>`).join("")}</div>` : ""}
+            ${memberHhs.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">${memberHhs.map(h => `<span class="badge">${esc(h.smart_id)} — ${esc(h.head_name)}</span>`).join("")}</div>` : ""}
+            ${contractMembers.length ? `
+              <div style="font-weight:700;color:#1B5E20;margin-bottom:6px;font-size:13px;">📋 ${en ? "Digitized Cooperative Members (Cooperation Contract)" : "Danh sách Thành viên Tổ hợp tác (Số hóa theo Hợp đồng hợp tác)"}</div>
+              <table style="margin-bottom:14px;">
+                <thead><tr><th>#</th><th>${en ? "Full Name" : "Họ và tên"}</th><th>${en ? "Birth" : "Năm sinh"}</th><th>${en ? "Gender" : "Giới tính"}</th><th>${en ? "Position" : "Chức danh"}</th><th>${en ? "ID & Capital Contribution" : "CCCD & Phần đóng góp"}</th><th>${en ? "Phone" : "SĐT"}</th></tr></thead>
+                <tbody>
+                  ${contractMembers.map((m, idx) => `<tr>
+                    <td>${idx + 1}</td>
+                    <td><b>${esc(m.full_name)}</b></td>
+                    <td>${esc(m.birth_year || "")}</td>
+                    <td>${esc(m.gender || "")}</td>
+                    <td><span class="badge ${m.relation && m.relation !== "Thành viên" ? "ok" : ""}">${esc(m.relation)}</span></td>
+                    <td style="font-size:12px;">${esc(m.role_in_model)}</td>
+                    <td>${esc(m.phone || "—")}</td>
+                  </tr>`).join("")}
+                </tbody>
+              </table>` : ""}
             <table>
               <thead><tr><th>Ngày</th><th>Buổi (0,5)</th><th>Nhân sự</th><th>Công việc</th><th class="num">Tiền công</th><th></th></tr></thead>
               <tbody>
@@ -533,13 +554,14 @@
             <div><b>${en ? "Location:" : "Địa bàn:"}</b> ${esc(team.village_name)} (${esc(team.commune_code)})</div>
             <div><b>${en ? "Team Leader:" : "Tổ trưởng:"}</b> ${esc(team.leader_name || (en ? "Updating" : "Đang cập nhật"))}</div>
             <div><b>${en ? "GPS Coordinates:" : "Tọa độ GPS:"}</b> ${team.lat && team.lng ? `${team.lat}, ${team.lng}` : (en ? "N/A" : "Chưa có")}</div>
-            <div><b>${en ? "Members:" : "Số hộ tham gia:"}</b> ${memberHhs.length} ${en ? "households" : "hộ"}</div>
+            <div><b>${en ? "Members:" : "Thành viên / Hộ:"}</b> ${contractMembers.length ? `${contractMembers.length} ${en ? "members" : "thành viên"} (${memberHhs.length} ${en ? "HH" : "hộ"})` : `${memberHhs.length} ${en ? "households" : "hộ"}`}</div>
             ${memberBudgetApproved > 0 ? `<div><b>${en ? "Approved Budget:" : "Ngân sách dự án duyệt:"}</b> <b style="color:#107C41;">${moneyVal(memberBudgetApproved)}</b></div>` : ""}
             <div><b>${en ? "Fund Balance:" : "Tồn quỹ THT:"}</b> <b style="color:#107C41;">${moneyVal(fs.balance)}</b></div>
             <div><b>${en ? "Total Workdays:" : "Tổng công:"}</b> ${attRes.summary ? attRes.summary.total_days : 0} ${en ? "days" : "ngày"}</div>
-            ${(() => { const cn = (team.notes || "").replace(/\s*\(nhân công[^)]*\)/gi, "").trim(); return cn && !en ? `<div style="margin-top:6px;padding-top:6px;border-top:1px solid #E2E8F0;"><b>Ghi chú:</b> ${esc(cn)}</div>` : ""; })()}
+            ${(() => { const cn = (team.notes || "").replace(/\s*\(nhân công[^)]*\)/gi, "").trim(); return cn ? `<div style="margin-top:6px;padding-top:6px;border-top:1px solid #E2E8F0;font-size:12.5px;line-height:1.5;"><b>${en ? "Contract & Profile Summary:" : "Nội dung số hóa & Giới thiệu:"}</b><br>${esc(cn)}</div>` : ""; })()}
           </div>
-          ${can("edit", "create") ? `<button type="button" class="btn sm" style="width:100%;margin-top:10px;justify-content:center;" onclick="openTeamEditModal(${team.id})">✏️ ${en ? "Edit Team & Members" : "Sửa thông tin Tổ & Thành viên"}</button>` : ""}
+          ${pdfDoc ? `<a class="btn ghost sm" href="${esc(pdfDoc.file_url)}" target="_blank" rel="noopener" style="width:100%;margin-top:10px;justify-content:center;border-color:#1B5E20;color:#1B5E20;font-weight:700;">📄 ${en ? "View Cooperation Contract (PDF)" : "Xem Hợp đồng hợp tác (PDF)"}</a>` : ""}
+          ${can("edit", "create") ? `<button type="button" class="btn sm" style="width:100%;margin-top:8px;justify-content:center;" onclick="openTeamEditModal(${team.id})">✏️ ${en ? "Edit Team & Members" : "Sửa thông tin Tổ & Thành viên"}</button>` : ""}
         </div>
 
         <!-- BÊN PHẢI: 6 MENU HOẶC CHI TIẾT MỤC ĐANG CHỌN -->
