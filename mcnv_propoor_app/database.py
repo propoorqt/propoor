@@ -58,6 +58,12 @@ _NEW_COLUMNS = {
     "me_periodic_records": [
         ("lat", "FLOAT"), ("lng", "FLOAT"),
     ],
+    "attendance_logs": [
+        ("base_hours", "FLOAT DEFAULT 4.0"),
+        ("deducted_hours", "FLOAT DEFAULT 0.0"),
+        ("actual_hours", "FLOAT DEFAULT 4.0"),
+        ("attendance_status", "VARCHAR(30) DEFAULT 'Có mặt'"),
+    ],
 }
 
 # FK lookup indexes added after the first release (Base.metadata.create_all only applies index=True to new tables)

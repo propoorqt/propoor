@@ -405,16 +405,32 @@ def delete_finance(entry_id: int, db: Session = Depends(get_db), user=Depends(ge
 
 
 # ------------------------------------------------------------------------------
-# 5. HALF-DAY ATTENDANCE (CHẤM CÔNG 1/2 NGÀY: SÁNG / CHIỀU)
+# 5. FLEXIBLE ATTENDANCE (CHẤM CÔNG LINH HOẠT THEO BUỔI / GIỜ & TRỪ MUỘN)
 # ------------------------------------------------------------------------------
 class AttendanceIn(BaseModel):
     team_id: Optional[int] = None
     household_id: Optional[int] = None
     work_date: str
-    session: str = "Sáng"  # Sáng | Chiều
+    session: str = "Sáng"  # Sáng (4h) | Chiều (4h) | Cả ngày (8h)
     member_name: str = Field(..., min_length=1, max_length=120)
     task_note: str = ""
     wage_vnd: int = Field(0, ge=0, le=50_000_000)
+    base_hours: Optional[float] = Field(None, ge=0, le=24)
+    deducted_hours: float = Field(0.0, ge=0, le=24)
+    attendance_status: str = "Có mặt"  # Có mặt | Đến muộn | Vắng mặt
+
+
+class AttendanceBatchIn(BaseModel):
+    items: list[AttendanceIn]
+
+
+def _calc_att_hours(session: str, base_hours: Optional[float], deducted_hours: float, attendance_status: str):
+    base = float(base_hours) if base_hours is not None else (8.0 if session == "Cả ngày" else 4.0)
+    if attendance_status == "Vắng mặt":
+        return base, base, 0.0
+    ded = min(base, max(0.0, float(deducted_hours or 0.0)))
+    actual = max(0.0, round(base - ded, 2))
+    return base, ded, actual
 
 
 @router.get("/attendance")
@@ -426,29 +442,130 @@ def list_attendance(team_id: Optional[int] = None, household_id: Optional[int] =
     if household_id:
         q = q.filter(AttendanceLog.household_id == household_id)
     rows = q.order_by(AttendanceLog.work_date.desc(), AttendanceLog.id.desc()).all()
-    total_days = len(rows) * 0.5
-    total_wage = sum(r.wage_vnd or 0 for r in rows)
-    return {
-        "summary": {"total_half_days": len(rows), "total_days": total_days, "total_wage_vnd": total_wage},
-        "items": [
-            {
-                "id": r.id, "team_id": r.team_id, "household_id": r.household_id,
-                "work_date": r.work_date, "session": r.session, "member_name": r.member_name,
-                "task_note": r.task_note, "wage_vnd": r.wage_vnd,
+
+    items_out = []
+    by_member = {}
+    tot_hours = 0.0
+    tot_ded = 0.0
+    tot_wage = 0
+    present_cnt = late_cnt = absent_cnt = 0
+
+    for r in rows:
+        base = float(r.base_hours if r.base_hours is not None else (8.0 if r.session == "Cả ngày" else 4.0))
+        ded = float(r.deducted_hours or 0.0)
+        st = r.attendance_status or ("Đến muộn" if ded > 0 else "Có mặt")
+        act = float(r.actual_hours if r.actual_hours is not None else (0.0 if st == "Vắng mặt" else max(0.0, round(base - ded, 2))))
+        wd = round(act / 8.0, 2)
+        tot_hours += act
+        tot_ded += ded
+        tot_wage += r.wage_vnd or 0
+        if st == "Vắng mặt":
+            absent_cnt += 1
+        elif st == "Đến muộn" or ded > 0:
+            late_cnt += 1
+        else:
+            present_cnt += 1
+
+        items_out.append({
+            "id": r.id, "team_id": r.team_id, "household_id": r.household_id,
+            "work_date": r.work_date, "session": r.session, "member_name": r.member_name,
+            "task_note": r.task_note, "wage_vnd": r.wage_vnd,
+            "base_hours": base, "deducted_hours": ded, "actual_hours": act,
+            "work_days": wd, "attendance_status": st,
+        })
+
+        mkey = r.member_name.strip()
+        if mkey not in by_member:
+            by_member[mkey] = {
+                "member_name": mkey, "sessions_count": 0,
+                "present_count": 0, "late_count": 0, "absent_count": 0,
+                "total_hours": 0.0, "total_deducted_hours": 0.0,
+                "total_days": 0.0, "total_wage_vnd": 0,
             }
-            for r in rows
-        ],
+        bm = by_member[mkey]
+        bm["sessions_count"] += 1
+        if st == "Vắng mặt":
+            bm["absent_count"] += 1
+        elif st == "Đến muộn" or ded > 0:
+            bm["late_count"] += 1
+        else:
+            bm["present_count"] += 1
+        bm["total_hours"] = round(bm["total_hours"] + act, 2)
+        bm["total_deducted_hours"] = round(bm["total_deducted_hours"] + ded, 2)
+        bm["total_days"] = round(bm["total_hours"] / 8.0, 2)
+        bm["total_wage_vnd"] += r.wage_vnd or 0
+
+    member_summary = []
+    for bm in sorted(by_member.values(), key=lambda x: (-x["total_hours"], x["member_name"])):
+        attended = bm["present_count"] + bm["late_count"]
+        bm["participation_rate"] = round(attended * 100.0 / bm["sessions_count"], 1) if bm["sessions_count"] else 0.0
+        member_summary.append(bm)
+
+    return {
+        "summary": {
+            "total_half_days": len(rows),
+            "total_sessions": len(rows),
+            "total_hours": round(tot_hours, 2),
+            "total_deducted_hours": round(tot_ded, 2),
+            "total_days": round(tot_hours / 8.0, 2),
+            "total_wage_vnd": tot_wage,
+            "present_count": present_cnt,
+            "late_count": late_cnt,
+            "absent_count": absent_cnt,
+        },
+        "by_member": member_summary,
+        "items": items_out,
     }
 
 
 @router.post("/attendance")
 def create_attendance(payload: AttendanceIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
     require(user, "create", "edit")
-    row = AttendanceLog(**payload.model_dump(), created_by=user.id)
+    base, ded, act = _calc_att_hours(payload.session, payload.base_hours, payload.deducted_hours, payload.attendance_status)
+    data = payload.model_dump()
+    data["base_hours"] = base
+    data["deducted_hours"] = ded
+    data["actual_hours"] = act
+    row = AttendanceLog(**data, created_by=user.id)
     db.add(row)
     db.commit()
     db.refresh(row)
     return {"id": row.id}
+
+
+@router.post("/attendance/batch")
+def create_attendance_batch(payload: AttendanceBatchIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "create", "edit")
+    created_ids = []
+    for item in payload.items:
+        base, ded, act = _calc_att_hours(item.session, item.base_hours, item.deducted_hours, item.attendance_status)
+        data = item.model_dump()
+        data["base_hours"] = base
+        data["deducted_hours"] = ded
+        data["actual_hours"] = act
+        row = AttendanceLog(**data, created_by=user.id)
+        db.add(row)
+        db.flush()
+        created_ids.append(row.id)
+    db.commit()
+    return {"created": len(created_ids), "ids": created_ids}
+
+
+@router.put("/attendance/{att_id}")
+def update_attendance(att_id: int, payload: AttendanceIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "edit", "create")
+    row = db.query(AttendanceLog).filter(AttendanceLog.id == att_id).first()
+    if not row:
+        raise HTTPException(404, "Không tìm thấy dữ liệu")
+    base, ded, act = _calc_att_hours(payload.session, payload.base_hours, payload.deducted_hours, payload.attendance_status)
+    data = payload.model_dump()
+    data["base_hours"] = base
+    data["deducted_hours"] = ded
+    data["actual_hours"] = act
+    for k, v in data.items():
+        setattr(row, k, v)
+    db.commit()
+    return {"ok": True}
 
 
 @router.delete("/attendance/{att_id}")
