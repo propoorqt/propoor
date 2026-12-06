@@ -569,8 +569,9 @@ async function loadDash() {
   }
   const showMnKpi = (!me?.allowed_blocks || me.allowed_blocks === "ALL" || me.allowed_blocks.includes("MN"))
     && (typeof PP === "undefined" || PP.activeBlock === "ALL" || PP.activeBlock === "MN");
+  const dashUrl = activeBlk ? `/api/dashboard/summary?target_group_code=${encodeURIComponent(activeBlk)}` : "/api/dashboard/summary";
   const [dashRes, mnRes] = await Promise.all([
-    api("/api/dashboard/summary"),
+    api(dashUrl),
     showMnKpi ? api("/api/mn/summary").catch(() => null) : Promise.resolve(null),
   ]);
   S.dash = dashRes;
@@ -582,33 +583,33 @@ async function loadDash() {
     let verified = 0, woman = 0, monitored = 0, notMon = 0, delayed = 0, risk = 0, unloc = 0, bud = 0, deliv = 0;
     const vMeta = (S.meta && S.meta.villages) ? S.meta.villages : [];
     blkHhs.forEach(h => {
-      if (h.is_verified) verified++;
-      if (h.woman_headed) woman++;
-      if (h.is_monitored) monitored++; else notMon++;
-      if (h.is_delayed) delayed++;
-      if (h.has_risk) risk++;
+      if (h.verified) verified++;
+      if (h.is_woman_headed) woman++;
+      if (h.monitored) monitored++; else notMon++;
+      if (h.delayed) delayed++;
+      if (h.risk_flag) risk++;
       if (h.lat == null || h.lng == null) unloc++;
-      bud += Number(h.budget_approved || 0);
-      deliv += Number(h.budget_disbursed || 0);
+      bud += Number(h.support_amount_vnd || 0);
+      deliv += Number(h.delivered_vnd || 0);
       const mt = h.model_type || "Khác";
       md[mt] = (md[mt] || 0) + 1;
-      const st = h.impl_status || "other";
+      const st = h.status || "Khác";
       sd[st] = (sd[st] || 0) + 1;
       const vc = h.village_code || "OTHER";
       if (!vMap[vc]) {
         const vm = vMeta.find(v => v.code === vc || v.short_code === vc);
-        vMap[vc] = { code: vc, name_vi: vm ? vm.name_vi : (h.village_name || vc), name_en: vm ? vm.name_en : (h.village_name || vc), count: 0, monitored: 0 };
+        vMap[vc] = { code: vc, name_vi: vm ? vm.name_vi : (h.village_vi || vc), name_en: vm ? vm.name_en : (h.village_en || vc), count: 0, monitored: 0 };
       }
       vMap[vc].count++;
-      if (h.is_monitored) vMap[vc].monitored++;
+      if (h.monitored) vMap[vc].monitored++;
     });
     k = {
       ...k,
       total_households: blkHhs.length,
       target_households: blkHhs.length,
       verified_households: verified,
-      total_budget_m: Math.round(bud / 1e5) / 10,
-      total_delivered_m: Math.round(deliv / 1e5) / 10,
+      total_budget_m: Math.round(bud / 1e4) / 100,
+      total_delivered_m: Math.round(deliv / 1e4) / 100,
       woman_headed_pct: blkHhs.length ? Math.round(woman * 1000 / blkHhs.length) / 10 : 0,
       monitored_households: monitored,
       not_monitored_households: notMon,
@@ -636,6 +637,13 @@ async function loadDash() {
     card(k.delayed_households ? "warn" : "", num(k.delayed_households), `${t("kpi_delayed")} (${t("kpi_delayed_hint")} ${k.delay_threshold}%)`, "", can("view") ? "goMeFiltered('delayed')" : ""),
     card(k.risk_alerts ? "bad" : "", num(k.risk_alerts), t("kpi_risk_alerts"), "", can("view") ? "goMeFiltered('risk')" : "")
   ];
+  if (!activeBlk && dashRes && dashRes.block_counts) {
+    const bc = dashRes.block_counts;
+    const vi = getLang() === "vi";
+    cards.push(card("", `${num(bc.HO || 0)} ${vi ? "hộ" : "HH"}`, vi ? "Hộ cá thể (không gồm Trường MN)" : "Individual HH (excl. Schools)", "", "selectPropoorBlock('HO')"));
+    cards.push(card("", `${num(bc.THT || 0)} ${vi ? `tổ (${bc.THT_households || 4} hộ)` : "teams"}`, vi ? "Tổ hợp tác (Vườn ươm: 4 hộ)" : "Cooperatives", "", "selectPropoorBlock('THT')"));
+    cards.push(card("", `${num(bc.MN || 0)} ${vi ? "trường" : "schools"}`, vi ? "Trường Mầm non (HP & HL)" : "Kindergartens", "", "selectPropoorBlock('MN')"));
+  }
   if (can("view")) cards.push(card(k.unlocated_households ? "mute" : "", num(k.unlocated_households), t("kpi_unlocated"), "", "goHouseholds({'hl-gps':'no'})"));
   if (mnRes && mnRes.kpis && (typeof canView !== "function" || canView("mn_milk"))) {
     const mk = mnRes.kpis;
@@ -1929,7 +1937,12 @@ function setMeKpiFilter(filterVal) {
 }
 
 function renderMe() {
-  const base = S.hh.filter(h => matchHH(h, { commune: val("me-commune") }));
+  const activeBlk = (typeof PP !== "undefined" && PP.activeBlock && PP.activeBlock !== "ALL") ? PP.activeBlock : "";
+  const base = S.hh.filter(h => {
+    const tg = h.target_group_code || "HO";
+    if (activeBlk ? tg !== activeBlk : tg === "MN") return false;
+    return matchHH(h, { commune: val("me-commune") });
+  });
   const count = test => base.filter(test).length;
   const card = (cls, v, l, filterKey) => `<div class="kpi ${cls} clickable" onclick="setMeKpiFilter('${filterKey}')"><div class="kpi-val">${v}</div><div class="kpi-lbl">${esc(l)}</div></div>`;
   const not = count(h => !h.monitored), delayed = count(h => h.delayed), risk = count(h => h.risk_flag);
@@ -1960,7 +1973,8 @@ function renderMe() {
 
 // ---------------------------------------------------------------- reports
 async function renderReports() {
-  S.dash = await api("/api/dashboard/summary");
+  const activeBlk = (typeof PP !== "undefined" && PP.activeBlock && PP.activeBlock !== "ALL") ? PP.activeBlock : "";
+  S.dash = await api(activeBlk ? `/api/dashboard/summary?target_group_code=${encodeURIComponent(activeBlk)}` : "/api/dashboard/summary");
   const vs = S.dash.charts.village_stats;
   const commune = code => nm(S.meta.communes.find(c => c.code === code) || { name_vi: code, name_en: code }, "name");
   const tot = vs.reduce((a, v) => ({ c: a.c + v.count, m: a.m + v.monitored, b: a.b + v.budget_m, d: a.d + v.delivered_m }), { c: 0, m: 0, b: 0, d: 0 });

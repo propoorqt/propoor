@@ -584,11 +584,28 @@ def meta(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
 # --- Dashboard KPI & Charts API ---
 @app.get("/api/dashboard/summary")
 def dashboard_summary(
+    target_group_code: Optional[str] = None,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     require(user, "view", "view_summary")
-    rows = scoped_households(user, db)
+    from models import CooperativeTeam
+    all_rows = scoped_households(user, db)
+    block_counts = {
+        "HO": sum(1 for r in all_rows if (r.target_group_code or "HO") == "HO"),
+        "THT": max(
+            sum(1 for r in all_rows if (r.target_group_code or "HO") == "THT"),
+            db.query(CooperativeTeam).count(),
+        ),
+        "THT_households": 4,
+        "NT": sum(1 for r in all_rows if (r.target_group_code or "HO") == "NT"),
+        "MN": sum(1 for r in all_rows if (r.target_group_code or "HO") == "MN"),
+    }
+    if target_group_code and target_group_code != "ALL":
+        rows = [h for h in all_rows if (h.target_group_code or "HO") == target_group_code]
+    else:
+        # Exclude kindergartens (MN) from household KPIs so schools are never counted as individual households.
+        rows = [h for h in all_rows if (h.target_group_code or "HO") != "MN"]
     items = [household_dict(h) for h in rows]
     total = len(items)
     woman_headed = sum(1 for h in items if h["is_woman_headed"])
@@ -633,11 +650,11 @@ def dashboard_summary(
     return {
         "kpis": {
             "total_households": total,
-            "target_households": TARGET_HOUSEHOLDS,
+            "target_households": total if (target_group_code and target_group_code != "ALL") else TARGET_HOUSEHOLDS,
             "verified_households": sum(1 for h in items if h["verified"]),
             "unlocated_households": sum(1 for h in items if h["lat"] is None or h["lng"] is None),
-            "total_budget_m": round(total_budget / 1_000_000, 1),
-            "total_delivered_m": round(total_delivered / 1_000_000, 1),
+            "total_budget_m": round(total_budget / 1_000_000, 2),
+            "total_delivered_m": round(total_delivered / 1_000_000, 2),
             "woman_headed_pct": round(woman_headed / total * 100, 1) if total else 0,
             "monitored_households": monitored,
             "not_monitored_households": total - monitored,
@@ -645,6 +662,7 @@ def dashboard_summary(
             "delayed_households": sum(1 for h in items if h["delayed"]),
             "delay_threshold": DELAY_THRESHOLD,
         },
+        "block_counts": block_counts,
         "charts": {
             "model_distribution": model_counts,
             "status_distribution": status_counts,

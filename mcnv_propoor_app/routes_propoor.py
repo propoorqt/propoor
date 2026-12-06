@@ -49,6 +49,8 @@ def list_blocks(db: Session = Depends(get_db), user=Depends(get_current_user)):
     for m in models_all:
         budget_by_hh[m.household_id] = budget_by_hh.get(m.household_id, 0) + (m.support_amount_vnd or 0)
 
+    from models import CooperativeTeam
+    tht_teams_cnt = db.query(CooperativeTeam).count()
     out = []
     blks = allowed_blocks_of(user)
     for g in groups:
@@ -56,6 +58,7 @@ def list_blocks(db: Session = Depends(get_db), user=Depends(get_current_user)):
             continue
         ghh = [h for h in households if (h.target_group_code or "HO") == g.code]
         total_vnd = sum(budget_by_hh.get(h.id, 0) for h in ghh)
+        ent_cnt = max(len(ghh), tht_teams_cnt) if g.code == "THT" else len(ghh)
         out.append({
             "code": g.code,
             "sort_order": g.sort_order,
@@ -66,7 +69,7 @@ def list_blocks(db: Session = Depends(get_db), user=Depends(get_current_user)):
             "unit_vi": g.unit_vi,
             "unit_en": g.unit_en,
             "image_url": g.image_url,
-            "entity_count": len(ghh),
+            "entity_count": ent_cnt,
             "budget_vnd": total_vnd,
         })
     return {"blocks": out}
@@ -87,17 +90,31 @@ def consolidated_report(db: Session = Depends(get_db), user=Depends(get_current_
     for m in models_all:
         budget_by_hh[m.household_id] = budget_by_hh.get(m.household_id, 0) + (m.support_amount_vnd or 0)
 
+    from models import CooperativeTeam
+    tht_teams = db.query(CooperativeTeam).all()
     blocks_summary = []
     for g in groups:
         ghh = [h for h in households if (h.target_group_code or "HO") == g.code]
         hp_cnt = sum(1 for h in ghh if h.village and h.village.commune and h.village.commune.code == "HP")
         hl_cnt = sum(1 for h in ghh if h.village and h.village.commune and h.village.commune.code == "HL")
         mcnv_vnd = sum(budget_by_hh.get(h.id, 0) for h in ghh)
+        ent_cnt = len(ghh)
+        unit_lbl = "hộ"
+        if g.code == "THT":
+            ent_cnt = max(len(ghh), len(tht_teams))
+            hp_cnt = max(hp_cnt, sum(1 for tm in tht_teams if tm.commune_code == "HP"))
+            hl_cnt = max(hl_cnt, sum(1 for tm in tht_teams if tm.commune_code == "HL"))
+            unit_lbl = "tổ (4 hộ vườn ươm)"
+        elif g.code == "MN":
+            unit_lbl = "trường"
+        elif g.code == "NT":
+            unit_lbl = "nông trại"
         blocks_summary.append({
             "code": g.code,
             "name_vi": g.name_vi,
             "name_en": g.name_en,
-            "total_entities": len(ghh),
+            "total_entities": ent_cnt,
+            "unit_label": unit_lbl,
             "hp_count": hp_cnt,
             "hl_count": hl_cnt,
             "mcnv_vnd": mcnv_vnd,

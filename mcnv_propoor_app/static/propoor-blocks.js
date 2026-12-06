@@ -374,8 +374,9 @@ async function renderPropoorIndicators() {
   const blkFilter = PP.activeBlock && PP.activeBlock !== "ALL" ? PP.activeBlock : "";
   const repBlk = blkFilter ? (rep.blocks || []).find(b => b.code === blkFilter) : null;
   const blkHhs = blkFilter ? (S.hh || []).filter(h => (h.target_group_code || "HO") === blkFilter) : [];
-  const dispEntities = blkFilter ? (repBlk ? repBlk.total_entities : blkHhs.length) : (tot.entities || 0);
-  const dispMcnv = blkFilter ? (repBlk ? repBlk.mcnv_vnd : blkHhs.reduce((s, h) => s + (Number(h.budget_approved) || 0), 0)) : (tot.budget_mcnv_vnd || 0);
+  const hoBlk = (rep.blocks || []).find(b => b.code === "HO");
+  const dispEntities = blkFilter ? (repBlk ? repBlk.total_entities : blkHhs.length) : (hoBlk ? hoBlk.total_entities : (tot.entities || 0));
+  const dispMcnv = blkFilter ? (repBlk ? repBlk.mcnv_vnd : blkHhs.reduce((s, h) => s + (Number(h.support_amount_vnd) || 0), 0)) : (tot.budget_mcnv_vnd || 0);
   const dispCounterpart = blkFilter ? blkHhs.reduce((s, h) => s + (Number(h.counterpart_vnd) || 0), 0) : (tot.budget_counterpart_vnd || 0);
   const dispActs = blkFilter ? (PP.activities || []).filter(a => a.target_group_code === blkFilter).length : (tot.activities || 0);
   const visPeriodic = blkFilter
@@ -415,7 +416,7 @@ async function renderPropoorIndicators() {
           ${(rep.blocks || []).filter(b => !blkFilter || b.code === blkFilter).map(b => `<tr${blkFilter === b.code ? ' style="background:#F0FDF4;font-weight:700;"' : ""}>
             <td><b class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="selectPropoorBlock('${esc(b.code)}')">${esc(b.code)}</b></td>
             <td>${esc(vi ? b.name_vi : b.name_en)}</td>
-            <td style="text-align:right" class="clickable" onclick="selectPropoorBlock('${esc(b.code)}')"><b>${ppFmt(b.total_entities)}</b></td>
+            <td style="text-align:right" class="clickable" onclick="selectPropoorBlock('${esc(b.code)}')"><b>${ppFmt(b.total_entities)}</b> ${b.unit_label ? `<span class="muted" style="font-size:11.5px;">${esc(b.unit_label)}</span>` : ""}</td>
             <td style="text-align:right" class="clickable" onclick="openBlockCommune('${esc(b.code)}','HP')">${ppFmt(b.hp_count)}</td>
             <td style="text-align:right" class="clickable" onclick="openBlockCommune('${esc(b.code)}','HL')">${ppFmt(b.hl_count)}</td>
             <td style="text-align:right" class="clickable" onclick="openBlockView('${esc(b.code)}','propoor_budget')">${ppMoney(b.mcnv_vnd)}</td>
