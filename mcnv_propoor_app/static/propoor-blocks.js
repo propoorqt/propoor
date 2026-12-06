@@ -486,7 +486,7 @@ async function renderPropoorIndicators() {
 
 function filterPropoorIndicators() {
   const sc = val("pp-ind-scope");
-  const gr = val("pp-ind-grp");
+  const gr = val("pp-ind-grp") || ((PP.activeBlock && PP.activeBlock !== "ALL") ? PP.activeBlock : "");
   const vi = ppIsVi();
   const isPriv = me && (me.role_code === "admin" || me.role_code === "project_manager" || can("manage_users"));
   const rows = PP.indicators.filter(i =>
@@ -873,7 +873,15 @@ function onEvalActOrGroupChange(savedValues) {
   const tgSel = $("de-tg");
   if (actSel && tgSel && event && event.target === actSel) {
     const chosen = (PP.activities || []).find(a => a.id === Number(actSel.value));
-    if (chosen && chosen.target_group_code) tgSel.value = chosen.target_group_code;
+    if (chosen && chosen.target_group_code && [...tgSel.options].some(o => o.value === chosen.target_group_code)) {
+      tgSel.value = chosen.target_group_code;
+    }
+  } else if (actSel && tgSel && event && event.target === tgSel) {
+    const selTg = tgSel.value;
+    const filteredActs = selTg === "ALL"
+      ? (PP.activities || [])
+      : (PP.activities || []).filter(a => a.target_group_code === selTg || a.target_group_code === "ALL");
+    actSel.innerHTML = filteredActs.map(a => `<option value="${a.id}">[${esc(a.target_group_code)}] ${esc(a.code)} — ${esc(a.title_vi)}</option>`).join("");
   }
   renderEvalIndicatorsBox(tgSel ? tgSel.value : "ALL", savedValues || []);
 }
@@ -883,8 +891,12 @@ function openActivityEvalForm(activityId, editId) {
   const ev = editId ? (PP.activityEvals || []).find(x => x.id === editId) : null;
   const act = (PP.activities || []).find(x => x.id === (ev ? ev.activity_id : activityId)) || {};
   const blkOpts = allowedBlockCodes();
-  const tgChoices = blkOpts.length === 4 ? ["ALL", ...blkOpts] : blkOpts;
-  const initTg = ev ? ev.target_group_code : (act.target_group_code && tgChoices.includes(act.target_group_code) ? act.target_group_code : tgChoices[0]);
+  const activeBlk = (PP.activeBlock && PP.activeBlock !== "ALL" && blkOpts.includes(PP.activeBlock)) ? PP.activeBlock : "";
+  const tgChoices = activeBlk ? [activeBlk] : (blkOpts.length === 4 ? ["ALL", ...blkOpts] : blkOpts);
+  const initTg = activeBlk || (ev ? ev.target_group_code : (act.target_group_code && tgChoices.includes(act.target_group_code) ? act.target_group_code : tgChoices[0]));
+  const actList = activeBlk
+    ? (PP.activities || []).filter(a => a.target_group_code === activeBlk || a.target_group_code === "ALL")
+    : (PP.activities || []);
   const phases = ["Theo hoạt động kế hoạch", "Đầu kỳ (Baseline)", "Giữa kỳ (Midline)", "Cuối kỳ (Endline)"];
   const html = `
     <div class="modal-backdrop on" id="modal-pp-dynamic">
@@ -892,9 +904,9 @@ function openActivityEvalForm(activityId, editId) {
         <div class="modal-head"><h3>${editId ? (vi ? "✏️ Sửa Đánh giá Hoạt động & Bộ Chỉ số" : "Edit Activity Evaluation") : (vi ? "📊 Đánh giá Hoạt động & Chấm Bộ Chỉ số" : "Activity & Indicator Evaluation")}</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
         <form onsubmit="submitActivityEval(event, ${editId || "null"})">
           <div class="form-grid">
-            <div class="full"><label class="fl">${vi ? "1. Hoạt động theo kế hoạch (04 chuyên đề)" : "Planned Activity"}</label>
+            <div class="full"><label class="fl">${vi ? `1. Hoạt động theo kế hoạch (${esc(ppGroupLabel(initTg))})` : "Planned Activity"}</label>
               <select id="de-act" required onchange="onEvalActOrGroupChange()">
-                ${(PP.activities || []).map(a => `<option value="${a.id}" ${(ev ? ev.activity_id : activityId) === a.id ? "selected" : ""}>[${esc(a.target_group_code)}] ${esc(a.code)} — ${esc(a.title_vi)}</option>`).join("")}
+                ${actList.map(a => `<option value="${a.id}" ${(ev ? ev.activity_id : activityId) === a.id ? "selected" : ""}>[${esc(a.target_group_code)}] ${esc(a.code)} — ${esc(a.title_vi)}</option>`).join("")}
               </select>
             </div>
             <div><label class="fl">${vi ? "Chuyên đề" : "Group"}</label>
@@ -1028,6 +1040,9 @@ async function deleteActivityEval(id) {
 function openActivityForm(editId) {
   const vi = ppIsVi();
   const a = editId ? PP.activities.find(x => x.id === editId) : {};
+  const activeBlk = (PP.activeBlock && PP.activeBlock !== "ALL" && allowedBlockCodes().includes(PP.activeBlock)) ? PP.activeBlock : "";
+  const actTgOpts = activeBlk ? [activeBlk] : (allowedBlockCodes().length === 4 ? ["ALL", ...allowedBlockCodes()] : allowedBlockCodes());
+  const defTg = a.target_group_code || activeBlk || actTgOpts[0];
   const html = `
     <div class="modal-backdrop on" id="modal-pp-dynamic">
       <div class="modal-box" style="max-width:680px">
@@ -1038,7 +1053,7 @@ function openActivityForm(editId) {
             <div class="full"><label class="fl">${vi ? "Tên hoạt động (Tiếng Anh)" : "Activity Title (EN)"}</label><input id="da-ten" value="${esc(a.title_en || "")}"></div>
             <div><label class="fl">${vi ? "Chuyên đề" : "Target Group"}</label>
               <select id="da-tg">
-                ${(allowedBlockCodes().length === 4 ? ["ALL", ...allowedBlockCodes()] : allowedBlockCodes()).map(c => `<option value="${c}" ${a.target_group_code === c ? "selected" : ""}>${esc(ppGroupLabel(c))}</option>`).join("")}
+                ${actTgOpts.map(c => `<option value="${c}" ${defTg === c ? "selected" : ""}>${esc(ppGroupLabel(c))}</option>`).join("")}
               </select>
             </div>
             <div><label class="fl">${vi ? "Xã" : "Commune"}</label>
