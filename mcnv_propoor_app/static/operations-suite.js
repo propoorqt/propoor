@@ -423,48 +423,48 @@
               const bm = attRes.by_member || [];
               window._opsAttCache = Object.fromEntries((attRes.items || []).map(x => [x.id, x]));
               return `
-                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin:10px 0;">
-                  <div class="kpi" style="padding:8px;"><div class="kpi-val" style="font-size:15px;color:#107C41;">${asm.total_hours || 0} giờ</div><div class="kpi-lbl" style="font-size:11.5px;">Tổng giờ công đóng góp</div></div>
-                  <div class="kpi" style="padding:8px;"><div class="kpi-val" style="font-size:15px;">${asm.total_days || 0} công</div><div class="kpi-lbl" style="font-size:11.5px;">Quy đổi ngày công (8h)</div></div>
-                  <div class="kpi" style="padding:8px;"><div class="kpi-val" style="font-size:15px;">${asm.present_count || 0} / ${asm.late_count || 0} / ${asm.absent_count || 0}</div><div class="kpi-lbl" style="font-size:11.5px;">Có mặt / Muộn / Vắng</div></div>
-                  <div class="kpi" style="padding:8px;"><div class="kpi-val" style="font-size:15px;color:#B45309;">${asm.total_deducted_hours || 0} giờ</div><div class="kpi-lbl" style="font-size:11.5px;">Tổng giờ trừ đi muộn</div></div>
+                <div class="kpi-grid" style="margin:8px 0;">
+                  <div class="kpi"><div class="kpi-val" style="color:#107C41;">${asm.total_hours || 0}h</div><div class="kpi-lbl">Giờ công đóng góp</div></div>
+                  <div class="kpi"><div class="kpi-val">${asm.total_days || 0} công</div><div class="kpi-lbl">Quy đổi (8h/công)</div></div>
+                  <div class="kpi"><div class="kpi-val">${asm.present_count || 0}/${asm.late_count || 0}/${asm.absent_count || 0}</div><div class="kpi-lbl">Đủ / Muộn / Vắng</div></div>
+                  <div class="kpi"><div class="kpi-val" style="color:#B45309;">${asm.total_deducted_hours || 0}h</div><div class="kpi-lbl">Giờ trừ muộn</div></div>
                 </div>
                 ${bm.length ? `<div style="margin-bottom:10px;">
-                  <b style="color:#1B5E20;font-size:13px;display:block;margin-bottom:4px;">📊 Tổng hợp Thời lượng Công &amp; Tham gia theo Thành viên</b>
-                  <div class="tbl-wrap"><table>
+                  <b style="color:#1B5E20;font-size:13px;display:block;margin-bottom:4px;">📊 Tổng hợp Công &amp; Tham gia theo Thành viên</b>
+                  <div class="tbl-wrap"><table class="pp-mob-cards">
                     <thead><tr><th>Nhân sự</th><th class="num">Số buổi</th><th class="num">Có mặt</th><th class="num">Muộn</th><th class="num">Vắng</th><th class="num">Tham gia</th><th class="num">Giờ thực tế</th><th class="num">Trừ muộn</th><th class="num">Ngày công (8h)</th></tr></thead>
                     <tbody>
                       ${bm.map(m => `<tr>
                         <td><b>${esc(m.member_name)}</b></td>
-                        <td class="num">${m.sessions_count}</td>
-                        <td class="num" style="color:#107C41;">${m.present_count}</td>
-                        <td class="num" style="color:#B45309;">${m.late_count}</td>
-                        <td class="num" style="color:#DC2626;">${m.absent_count}</td>
-                        <td class="num"><b>${m.participation_rate}%</b></td>
-                        <td class="num"><b>${m.total_hours} h</b></td>
-                        <td class="num">${m.total_deducted_hours ? `-${m.total_deducted_hours} h` : "0"}</td>
-                        <td class="num"><b style="color:#107C41;">${m.total_days}</b></td>
+                        <td class="num" data-lbl="Số buổi">${m.sessions_count}</td>
+                        <td class="num" data-lbl="Có mặt" style="color:#107C41;">${m.present_count}</td>
+                        <td class="num" data-lbl="Đến muộn" style="color:#B45309;">${m.late_count}</td>
+                        <td class="num" data-lbl="Vắng" style="color:#DC2626;">${m.absent_count}</td>
+                        <td class="num" data-lbl="Tỷ lệ tham gia"><b>${m.participation_rate}%</b></td>
+                        <td class="num" data-lbl="Giờ thực tế"><b>${m.total_hours} h</b></td>
+                        <td class="num" data-lbl="Trừ muộn">${m.total_deducted_hours ? `-${m.total_deducted_hours} h` : "0"}</td>
+                        <td class="num" data-lbl="Ngày công"><b style="color:#107C41;">${m.total_days}</b></td>
                       </tr>`).join("")}
                     </tbody>
                   </table></div>
                 </div>` : ""}`;
             })()}
-            <div class="tbl-wrap"><table>
-              <thead><tr><th>Ngày</th><th>Buổi</th><th>Nhân sự</th><th>Trạng thái</th><th class="num">Thực tế (Công)</th><th>Công việc</th><th class="num">Tiền công</th><th></th></tr></thead>
+            <div class="tbl-wrap"><table class="pp-mob-cards">
+              <thead><tr><th>Nhân sự</th><th>Ngày</th><th>Buổi</th><th>Trạng thái</th><th class="num">Thực tế (Công)</th><th>Công việc</th><th class="num">Tiền công</th><th></th></tr></thead>
               <tbody>
                 ${(attRes.items || []).map(a => {
                   const stCls = a.attendance_status === "Vắng mặt" ? "bad" : (a.attendance_status === "Đến muộn" || a.deducted_hours > 0 ? "warn" : "ok");
                   const stTxt = a.deducted_hours > 0 && a.attendance_status !== "Vắng mặt" ? `${a.attendance_status} (-${a.deducted_hours}h)` : (a.attendance_status || "Có mặt");
                   return `<tr>
-                    <td>${esc(a.work_date)}</td>
-                    <td><span class="badge ${a.session === "Sáng" ? "ok" : "warn"}">${esc(a.session)}</span></td>
                     <td><b>${esc(a.member_name)}</b></td>
-                    <td><span class="badge ${stCls}">${esc(stTxt)}</span></td>
-                    <td class="num"><b>${a.actual_hours ?? 4}h</b> <span class="muted">(${a.work_days ?? 0.5})</span></td>
-                    <td>${esc(a.task_note)}</td>
-                    <td class="num">${moneyVal(a.wage_vnd)}</td>
-                    <td style="white-space:nowrap;">
-                      ${can("edit", "create") ? `<button class="btn ghost sm" onclick="openAttendanceModal(${team.id}, window._opsAttCache[${a.id}])">✏️</button>` : ""}
+                    <td data-lbl="Ngày">${esc(a.work_date)}</td>
+                    <td data-lbl="Buổi"><span class="badge ${a.session === "Sáng" ? "ok" : "warn"}">${esc(a.session)}</span></td>
+                    <td data-lbl="Trạng thái"><span class="badge ${stCls}">${esc(stTxt)}</span></td>
+                    <td class="num" data-lbl="Thời lượng"><b>${a.actual_hours ?? 4}h</b> <span class="muted">(${a.work_days ?? 0.5} công)</span></td>
+                    <td data-lbl="Công việc">${esc(a.task_note || "—")}</td>
+                    <td class="num" data-lbl="Tiền công">${moneyVal(a.wage_vnd)}</td>
+                    <td class="pp-mob-act" style="white-space:nowrap;">
+                      ${can("edit", "create") ? `<button class="btn ghost sm" onclick="openAttendanceModal(${team.id}, window._opsAttCache[${a.id}])">✏️ Sửa</button>` : ""}
                       ${can("delete", "edit") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/attendance/${a.id}')">🗑️</button>` : ""}
                     </td>
                   </tr>`;
@@ -656,24 +656,24 @@
         <div class="pp-tht-right" style="display:flex;flex-direction:column;gap:12px;min-width:0;">
           <div class="kpi-grid" style="margin-bottom:0;">
             <div class="kpi clickable" onclick="setThtSection('staff')">
-              <div class="kpi-val">${contractMembers.length || memberHhs.length}</div>
-              <div class="kpi-lbl">${en ? "Members" : "Thành viên THT"} (${hhGroupCount} ${en ? "HH • 2/family" : "hộ • 2 người/hộ"})</div>
+              <div class="kpi-val">${contractMembers.length || memberHhs.length} (${hhGroupCount} hộ)</div>
+              <div class="kpi-lbl">${en ? "Members" : "Thành viên THT"}</div>
             </div>
             <div class="kpi clickable" onclick="setThtSection('att')">
               <div class="kpi-val" style="color:#107C41;">${attSum.total_hours || 0}h (${attSum.total_days || 0})</div>
-              <div class="kpi-lbl">${en ? "Hours / Workdays" : "Giờ công / Ngày công"}</div>
+              <div class="kpi-lbl">${en ? "Hours / Days" : "Giờ / Ngày công"}</div>
             </div>
             <div class="kpi clickable" onclick="setThtSection('staff')">
               <div class="kpi-val">${moneyVal(totalMemberContrib)}</div>
-              <div class="kpi-lbl">${en ? "Member Cash Capital" : "Vốn góp Tiền mặt TV"}</div>
+              <div class="kpi-lbl">${en ? "Cash Capital" : "Vốn góp TV"}</div>
             </div>
             <div class="kpi clickable" onclick="setThtSection('fin')">
               <div class="kpi-val">${moneyVal(fs.balance)}</div>
-              <div class="kpi-lbl">${en ? "Financial Fund Balance" : "Tồn quỹ Nhật ký Tài chính"}</div>
+              <div class="kpi-lbl">${en ? "Fund Balance" : "Tồn quỹ TC"}</div>
             </div>
             <div class="kpi clickable" onclick="setThtSection('plan')">
               <div class="kpi-val">${thtActs.length}</div>
-              <div class="kpi-lbl">${en ? "Planned Activities" : "Kế hoạch Hoạt động"}</div>
+              <div class="kpi-lbl">${en ? "Activities" : "Kế hoạch HĐ"}</div>
             </div>
           </div>
           ${secHeaderNav}
@@ -898,63 +898,63 @@
     const bm = attRes.by_member || [];
     window._opsAttCache = Object.fromEntries((attRes.items || []).map(x => [x.id, x]));
     body.innerHTML = `
-      <div class="kpi-grid" style="margin-bottom:12px;">
-        <div class="kpi"><div class="lbl">Tổng giờ công đóng góp</div><div class="val" style="color:#107C41;">${sm.total_hours || 0} giờ</div></div>
-        <div class="kpi"><div class="lbl">Ngày công quy đổi (8h)</div><div class="val">${sm.total_days || 0} công</div></div>
-        <div class="kpi"><div class="lbl">Có mặt / Muộn / Vắng</div><div class="val">${sm.present_count || 0} / ${sm.late_count || 0} / ${sm.absent_count || 0}</div></div>
-        <div class="kpi"><div class="lbl">Giờ trừ đi muộn</div><div class="val" style="color:#B45309;">${sm.total_deducted_hours || 0} giờ</div></div>
-        <div class="kpi"><div class="lbl">Tổng tiền công</div><div class="val">${moneyVal(sm.total_wage_vnd)}</div></div>
+      <div class="kpi-grid" style="margin-bottom:10px;">
+        <div class="kpi"><div class="kpi-val" style="color:#107C41;">${sm.total_hours || 0}h</div><div class="kpi-lbl">Giờ công đóng góp</div></div>
+        <div class="kpi"><div class="kpi-val">${sm.total_days || 0} công</div><div class="kpi-lbl">Quy đổi (8h/công)</div></div>
+        <div class="kpi"><div class="kpi-val">${sm.present_count || 0}/${sm.late_count || 0}/${sm.absent_count || 0}</div><div class="kpi-lbl">Đủ / Muộn / Vắng</div></div>
+        <div class="kpi"><div class="kpi-val" style="color:#B45309;">${sm.total_deducted_hours || 0}h</div><div class="kpi-lbl">Giờ trừ muộn</div></div>
+        <div class="kpi"><div class="kpi-val">${moneyVal(sm.total_wage_vnd)}</div><div class="kpi-lbl">Tiền công</div></div>
       </div>
-      ${bm.length ? `<div class="card" style="margin-bottom:12px;">
-        <h3 style="margin:0 0 8px;">📊 Tổng hợp Thời lượng Công &amp; Quản lý Tham gia theo Thành viên</h3>
-        <table>
+      ${bm.length ? `<div class="card" style="margin-bottom:10px;">
+        <h3 style="margin:0 0 8px;">📊 Tổng hợp Công &amp; Tham gia theo Thành viên</h3>
+        <div class="tbl-wrap"><table class="pp-mob-cards">
           <thead><tr><th>Nhân sự</th><th class="num">Số buổi</th><th class="num">Có mặt</th><th class="num">Muộn</th><th class="num">Vắng</th><th class="num">Tỷ lệ tham gia</th><th class="num">Giờ thực tế</th><th class="num">Trừ muộn</th><th class="num">Ngày công (8h)</th><th class="num">Tiền công</th></tr></thead>
           <tbody>
             ${bm.map(m => `<tr>
               <td><b>${esc(m.member_name)}</b></td>
-              <td class="num">${m.sessions_count}</td>
-              <td class="num" style="color:#107C41;">${m.present_count}</td>
-              <td class="num" style="color:#B45309;">${m.late_count}</td>
-              <td class="num" style="color:#DC2626;">${m.absent_count}</td>
-              <td class="num"><b>${m.participation_rate}%</b></td>
-              <td class="num"><b>${m.total_hours} h</b></td>
-              <td class="num">${m.total_deducted_hours ? `-${m.total_deducted_hours} h` : "0"}</td>
-              <td class="num"><b style="color:#107C41;">${m.total_days}</b></td>
-              <td class="num">${moneyVal(m.total_wage_vnd)}</td>
+              <td class="num" data-lbl="Số buổi">${m.sessions_count}</td>
+              <td class="num" data-lbl="Có mặt" style="color:#107C41;">${m.present_count}</td>
+              <td class="num" data-lbl="Đến muộn" style="color:#B45309;">${m.late_count}</td>
+              <td class="num" data-lbl="Vắng" style="color:#DC2626;">${m.absent_count}</td>
+              <td class="num" data-lbl="Tham gia"><b>${m.participation_rate}%</b></td>
+              <td class="num" data-lbl="Giờ thực tế"><b>${m.total_hours} h</b></td>
+              <td class="num" data-lbl="Trừ muộn">${m.total_deducted_hours ? `-${m.total_deducted_hours} h` : "0"}</td>
+              <td class="num" data-lbl="Ngày công"><b style="color:#107C41;">${m.total_days}</b></td>
+              <td class="num" data-lbl="Tiền công">${moneyVal(m.total_wage_vnd)}</td>
             </tr>`).join("")}
           </tbody>
-        </table>
+        </table></div>
       </div>` : ""}
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
-          <h3 style="margin:0;">⏱️ Nhật ký Chấm công Linh hoạt (Theo buổi / giờ &amp; Trừ muộn)</h3>
+          <h3 style="margin:0;">⏱️ Nhật ký Chấm công Linh hoạt</h3>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            ${can("create", "edit") ? `<button type="button" class="btn" onclick="openBatchAttendanceModal()">⚡ Chấm công nhanh (Hàng loạt)</button>
+            ${can("create", "edit") ? `<button type="button" class="btn" onclick="openBatchAttendanceModal()">⚡ Chấm công nhanh</button>
             <button type="button" class="btn ghost" onclick="openAttendanceModal()">+ Chấm công lẻ</button>` : ""}
           </div>
         </div>
-        <table>
-          <thead><tr><th>Ngày</th><th>Buổi</th><th>Nhân sự</th><th>Trạng thái</th><th class="num">Thực tế (Công)</th><th>Công việc</th><th class="num">Tiền công</th><th></th></tr></thead>
+        <div class="tbl-wrap"><table class="pp-mob-cards">
+          <thead><tr><th>Nhân sự</th><th>Ngày</th><th>Buổi</th><th>Trạng thái</th><th class="num">Thực tế (Công)</th><th>Công việc</th><th class="num">Tiền công</th><th></th></tr></thead>
           <tbody>
             ${(attRes.items || []).map(a => {
               const stCls = a.attendance_status === "Vắng mặt" ? "bad" : (a.attendance_status === "Đến muộn" || a.deducted_hours > 0 ? "warn" : "ok");
               const stTxt = a.deducted_hours > 0 && a.attendance_status !== "Vắng mặt" ? `${a.attendance_status} (-${a.deducted_hours}h)` : (a.attendance_status || "Có mặt");
               return `<tr>
-                <td>${esc(a.work_date)}</td>
-                <td><span class="badge ${a.session === "Sáng" ? "ok" : "warn"}">${esc(a.session)}</span></td>
                 <td><b>${esc(a.member_name)}</b></td>
-                <td><span class="badge ${stCls}">${esc(stTxt)}</span></td>
-                <td class="num"><b>${a.actual_hours ?? 4}h</b> <span class="muted">(${a.work_days ?? 0.5})</span></td>
-                <td>${esc(a.task_note)}</td>
-                <td class="num">${moneyVal(a.wage_vnd)}</td>
-                <td style="white-space:nowrap;">
-                  ${can("edit", "create") ? `<button class="btn ghost sm" onclick="openAttendanceModal(${a.team_id || "null"}, window._opsAttCache[${a.id}])">✏️</button>` : ""}
+                <td data-lbl="Ngày">${esc(a.work_date)}</td>
+                <td data-lbl="Buổi"><span class="badge ${a.session === "Sáng" ? "ok" : "warn"}">${esc(a.session)}</span></td>
+                <td data-lbl="Trạng thái"><span class="badge ${stCls}">${esc(stTxt)}</span></td>
+                <td class="num" data-lbl="Thời lượng"><b>${a.actual_hours ?? 4}h</b> <span class="muted">(${a.work_days ?? 0.5} công)</span></td>
+                <td data-lbl="Công việc">${esc(a.task_note || "—")}</td>
+                <td class="num" data-lbl="Tiền công">${moneyVal(a.wage_vnd)}</td>
+                <td class="pp-mob-act" style="white-space:nowrap;">
+                  ${can("edit", "create") ? `<button class="btn ghost sm" onclick="openAttendanceModal(${a.team_id || "null"}, window._opsAttCache[${a.id}])">✏️ Sửa</button>` : ""}
                   ${can("delete", "edit") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/attendance/${a.id}')">🗑️</button>` : ""}
                 </td>
               </tr>`;
             }).join("") || `<tr><td colspan="8" class="empty">Chưa có dữ liệu chấm công</td></tr>`}
           </tbody>
-        </table>
+        </table></div>
       </div>
     `;
   }
@@ -1319,20 +1319,24 @@
               <div><label class="fl">Tổ hợp tác</label><select id="ba-team">${OPS.teams.map(t => `<option value="${t.id}" ${Number(tid) === Number(t.id) ? "selected" : ""}>${esc(t.name_vi)}</option>`).join("")}</select></div>
               <div><label class="fl">Nội dung công việc chung</label><input id="ba-task" placeholder="VD: Chăm sóc vườn ươm, đóng bầu, tưới cây..."></div>
             </div>
-            <div class="tbl-wrap"><table>
-              <thead><tr><th style="width:36px;"><input type="checkbox" checked onchange="document.querySelectorAll('.ba-chk').forEach(c=>{c.checked=this.checked;recalcBatchRow(c.closest('tr'));})"></th><th>Thành viên</th><th>Trạng thái</th><th style="width:95px;">Trừ muộn (h)</th><th>Thực tế</th><th style="width:110px;">Tiền công (đ)</th></tr></thead>
+            <div class="tbl-wrap"><table class="pp-batch-att-tbl">
+              <thead><tr><th><label style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer;"><input type="checkbox" checked onchange="document.querySelectorAll('.ba-chk').forEach(c=>{c.checked=this.checked;recalcBatchRow(c.closest('tr'));})"> Thành viên &amp; Thực tế</label></th><th>Trạng thái</th><th style="width:95px;">Trừ muộn (h)</th><th style="width:110px;">Tiền công (đ)</th></tr></thead>
               <tbody id="ba-tbody">
                 ${members.map(m => `<tr>
-                  <td><input type="checkbox" class="ba-chk" checked onchange="recalcBatchRow(this.closest('tr'))"></td>
-                  <td><b class="ba-name">${esc(m.full_name)}</b><div class="muted" style="font-size:11px;">${esc(m.relation || "")}</div></td>
-                  <td><select class="ba-st" onchange="recalcBatchRow(this.closest('tr'))">
+                  <td class="ba-head-cell">
+                    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:0;">
+                      <input type="checkbox" class="ba-chk" checked onchange="recalcBatchRow(this.closest('tr'))" style="width:17px;height:17px;">
+                      <span><b class="ba-name">${esc(m.full_name)}</b> <span class="muted" style="font-size:11px;">(${esc(m.relation || "")})</span></span>
+                    </label>
+                    <span class="ba-act" style="white-space:nowrap;font-size:12px;"><b>4h</b> (0.5 công)</span>
+                  </td>
+                  <td data-lbl="Trạng thái"><select class="ba-st" onchange="recalcBatchRow(this.closest('tr'))">
                     <option value="Có mặt">Có mặt</option>
                     <option value="Đến muộn">Đến muộn</option>
                     <option value="Vắng mặt">Vắng mặt</option>
                   </select></td>
-                  <td><input type="number" step="0.5" min="0" max="8" class="ba-ded" value="0" oninput="if(Number(this.value)>0)this.closest('tr').querySelector('.ba-st').value='Đến muộn';recalcBatchRow(this.closest('tr'))" style="width:82px;text-align:right;"></td>
-                  <td class="ba-act" style="white-space:nowrap;"><b>4h</b> (0.5 công)</td>
-                  <td><input type="number" min="0" step="10000" class="ba-wage" value="0" style="width:100px;text-align:right;"></td>
+                  <td data-lbl="Trừ muộn (giờ)"><input type="number" step="0.5" min="0" max="8" class="ba-ded" value="0" oninput="if(Number(this.value)>0)this.closest('tr').querySelector('.ba-st').value='Đến muộn';recalcBatchRow(this.closest('tr'))" style="width:82px;text-align:right;"></td>
+                  <td data-lbl="Tiền công (đ)"><input type="number" min="0" step="10000" class="ba-wage" value="0" style="width:100px;text-align:right;"></td>
                 </tr>`).join("")}
               </tbody>
             </table></div>

@@ -2319,10 +2319,27 @@
       .pp-mob-bottom button .ico { font-size: 16px; line-height: 1; }
       .pp-mob-bottom button.active { color: #1B5E20; background: #F0FDF4; }
       .pp-block-tabs {
-        flex-wrap: nowrap !important; overflow-x: auto; -webkit-overflow-scrolling: touch;
-        padding: 6px 10px !important; gap: 6px !important;
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 5px !important;
+        padding: 6px 8px !important;
+        overflow-x: visible !important;
       }
-      .pp-tab-btn { flex-shrink: 0; padding: 6px 12px !important; font-size: 12.5px !important; }
+      .pp-tab-btn {
+        padding: 6px 4px !important;
+        font-size: 11.5px !important;
+        white-space: normal !important;
+        line-height: 1.2 !important;
+        text-align: center;
+      }
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 6px !important;
+        margin-bottom: 8px !important;
+      }
+      .kpi { padding: 6px 8px !important; }
+      .kpi-val { font-size: 14px !important; line-height: 1.2 !important; }
+      .kpi-lbl { font-size: 10.5px !important; line-height: 1.2 !important; margin-top: 2px !important; }
       table.users-tbl th:nth-child(2), table.users-tbl td:nth-child(2),
       table.users-tbl th:nth-child(5), table.users-tbl td:nth-child(5),
       table.users-tbl th:nth-child(6), table.users-tbl td:nth-child(6) {
@@ -2497,27 +2514,68 @@
       .pp-sb-item { font-size: 14.5px !important; }
       body.sb-open .pp-sidebar { display: flex !important; box-shadow: 6px 0 24px rgba(15, 23, 42, 0.26); }
       body.in-workspace .pp-block-tabs {
-        display: flex !important;
-        flex-wrap: nowrap !important;
-        overflow-x: auto !important;
-        -webkit-overflow-scrolling: touch;
-        gap: 6px;
-        padding: 7px 10px;
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 5px !important;
+        padding: 6px 8px !important;
+        overflow-x: visible !important;
       }
       .pp-tab-btn {
-        flex-shrink: 0;
-        padding: 7px 11px;
-        font-size: 12.5px !important;
+        padding: 6px 4px !important;
+        font-size: 11.5px !important;
         font-weight: 700 !important;
-        line-height: 1.2;
+        line-height: 1.2 !important;
         text-align: center;
-        white-space: nowrap;
+        white-space: normal !important;
       }
       .pp-tab-btn.active { transform: none; }
       .pp-tht-left { position: static !important; order: 2; }
       .pp-tht-right { order: 1; }
-      .pp-tht-secnav { flex-direction: column; align-items: stretch !important; }
-      .pp-tht-secnav-pills { flex-wrap: nowrap !important; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+      .pp-tht-secnav { flex-direction: column; align-items: stretch !important; gap: 6px !important; }
+      .pp-tht-secnav-pills {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 5px !important;
+        overflow-x: visible !important;
+      }
+      .pp-tht-secnav-pills .pp-tab-btn { font-size: 11.5px !important; padding: 6px 6px !important; }
+      .pp-batch-att-tbl thead { display: none !important; }
+      .pp-batch-att-tbl tbody { display: flex; flex-direction: column; gap: 8px; }
+      .pp-batch-att-tbl tbody tr {
+        display: grid !important;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px 8px;
+        padding: 8px 10px !important;
+        border: 1px solid #CBD5E1 !important;
+        border-left: 3px solid #107C41 !important;
+        border-radius: 8px;
+        background: #FFFFFF !important;
+      }
+      .pp-batch-att-tbl tbody tr td {
+        border: none !important;
+        padding: 0 !important;
+        white-space: normal !important;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .pp-batch-att-tbl tbody tr td[data-lbl]::before {
+        content: attr(data-lbl);
+        font-size: 10px;
+        font-weight: 700;
+        color: #64748B;
+      }
+      .pp-batch-att-tbl tbody tr td.ba-head-cell {
+        grid-column: 1 / -1;
+        flex-direction: row !important;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 1px solid #F1F5F9 !important;
+        padding-bottom: 5px !important;
+      }
+      .pp-batch-att-tbl tbody tr td.ba-head-cell::before { display: none !important; }
+      .pp-batch-att-tbl tbody tr td input,
+      .pp-batch-att-tbl tbody tr td select { width: 100% !important; box-sizing: border-box; }
     }
 
     /* Validation & Schedule Alert Styles */
@@ -3472,15 +3530,15 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261206-112" />
-  <script src="/static/app.js?v=20261206-112"></script>
-  <script src="/static/calculator-money.js?v=20261206-112"></script>
-  <script src="/static/validation-alerts.js?v=20261206-112"></script>
-  <script src="/static/photo-logs.js?v=20261206-112"></script>
-  <script src="/static/operations-suite.js?v=20261206-112"></script>
-  <script src="/static/propoor-blocks.js?v=20261206-112"></script>
-  <script src="/static/mn-kindergarten.js?v=20261206-112"></script>
-  <script src="/static/ho-plans.js?v=20261206-112"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261206-113" />
+  <script src="/static/app.js?v=20261206-113"></script>
+  <script src="/static/calculator-money.js?v=20261206-113"></script>
+  <script src="/static/validation-alerts.js?v=20261206-113"></script>
+  <script src="/static/photo-logs.js?v=20261206-113"></script>
+  <script src="/static/operations-suite.js?v=20261206-113"></script>
+  <script src="/static/propoor-blocks.js?v=20261206-113"></script>
+  <script src="/static/mn-kindergarten.js?v=20261206-113"></script>
+  <script src="/static/ho-plans.js?v=20261206-113"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>
