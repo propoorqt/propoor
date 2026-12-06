@@ -191,7 +191,7 @@ function ppActiveSubLabel() {
     const nm = (sc && sc.name) || MN.activeSchoolName || "";
     if (nm) return nm;
   }
-  if (PP.activeBlock === "THT" && typeof OPS !== "undefined" && OPS.singleTeamMode && OPS.selectedTeamId && S.view === "propoor_ops") {
+  if (PP.activeBlock === "THT" && typeof OPS !== "undefined" && OPS.selectedTeamId) {
     const tm = (OPS.teams || []).find(x => Number(x.id) === Number(OPS.selectedTeamId));
     if (tm) return (typeof getLang === "function" && getLang() === "en" && typeof window.thtName === "function") ? window.thtName(tm) : (tm.name_vi || "");
   }

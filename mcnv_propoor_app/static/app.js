@@ -663,7 +663,13 @@ async function loadDash() {
         api("/api/ops/tht-teams").catch(() => ({ teams: [] })),
         api("/api/ops/documents?scope_type=THT").catch(() => ({ documents: [] })),
       ]).then(([tr, dr]) => {
-        const tm = (tr.teams || [])[0];
+        if (typeof OPS !== "undefined") {
+          OPS.teams = tr.teams || OPS.teams || [];
+          if (!OPS.selectedTeamId && OPS.teams.length) OPS.selectedTeamId = OPS.teams[0].id;
+          if (typeof renderSidebar === "function") renderSidebar();
+        }
+        const selId = (typeof OPS !== "undefined" && OPS.selectedTeamId) ? Number(OPS.selectedTeamId) : 0;
+        const tm = (tr.teams || []).find(x => Number(x.id) === selId) || (tr.teams || [])[0];
         if (!tm) { thtIntroEl.innerHTML = ""; return; }
         const pdfDoc = (dr.documents || []).find(x => (x.file_url || "").toLowerCase().endsWith(".pdf"));
         const notes = (tm.notes || "").replace(/\s*\(nhân công[^)]*\)/gi, "").trim();
