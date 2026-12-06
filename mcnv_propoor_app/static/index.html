@@ -7,6 +7,13 @@
   <meta name="theme-color" content="#1B5E20">
   <link rel="manifest" href="/static/manifest.webmanifest">
   <title>PRO-POOR</title>
+  <nav class="pp-mob-bottom" id="pp-mob-bottom" aria-label="Điều hướng nhanh">
+    <button type="button" onclick="openPortal()"><span class="ico">🏠</span><span>Trang chủ</span></button>
+    <button type="button" data-mob-view="dashboard" onclick="go('dashboard')"><span class="ico">📊</span><span>Tổng quan</span></button>
+    <button type="button" data-mob-view="households" onclick="go('households')"><span class="ico">👥</span><span>Thành viên</span></button>
+    <button type="button" data-mob-view="map" onclick="go('map')"><span class="ico">🗺️</span><span>Bản đồ</span></button>
+    <button type="button" onclick="document.body.classList.toggle('sb-open')"><span class="ico">☰</span><span>Tất cả</span></button>
+  </nav>
   <script src="/static/vendor/chart.umd.js"></script>
   <link rel="stylesheet" href="/static/vendor/leaflet.css" />
   <script src="/static/vendor/leaflet.js"></script>
@@ -2285,9 +2292,32 @@
       background: #0284C7; border: 3px solid #FFFFFF;
       box-shadow: 0 0 0 6px rgba(2, 132, 199, 0.28), 0 2px 6px rgba(15, 23, 42, 0.35);
     }
-    #v-households .filters, #v-households #hl-count { display: none !important; }
     .excel-mob-toggle { display: none; }
+    #mob-hh-filter-btn { display: none; }
+    .pp-mob-bottom { display: none; }
     @media (max-width: 768px) {
+      #mob-hh-filter-btn { display: inline-flex !important; }
+      #v-households .filters { display: none !important; }
+      #v-households .filters.mob-open { display: grid !important; }
+      body.in-workspace main { padding-bottom: 68px !important; }
+      body.in-workspace .pp-mob-bottom {
+        display: grid !important;
+        grid-template-columns: repeat(5, 1fr);
+        position: fixed;
+        left: 0; right: 0; bottom: 0;
+        height: 56px;
+        background: #FFFFFF;
+        border-top: 1px solid #CBD5E1;
+        box-shadow: 0 -4px 14px rgba(15, 23, 42, 0.10);
+        z-index: 1250;
+      }
+      .pp-mob-bottom button {
+        border: none; background: transparent; color: #334155;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 2px; font-size: 10.5px; font-weight: 700; cursor: pointer; padding: 4px 2px;
+      }
+      .pp-mob-bottom button .ico { font-size: 16px; line-height: 1; }
+      .pp-mob-bottom button.active { color: #1B5E20; background: #F0FDF4; }
       .pp-block-tabs {
         flex-wrap: nowrap !important; overflow-x: auto; -webkit-overflow-scrolling: touch;
         padding: 6px 10px !important; gap: 6px !important;
@@ -2442,34 +2472,48 @@
         line-height: 1.25;
         color: #0F172A;
       }
-      .pp-portal-desc,
-      .pp-portal-stats { display: none !important; }
-      .pp-portal-settings { display: flex; }
-      .pp-portal-actions { display: none; margin-top: 12px; gap: 8px; flex-direction: column; }
-      .pp-portal-actions.mob-open { display: flex; }
-      .pp-portal-actions .btn { width: 100%; justify-content: center; font-size: 14px; padding: 9px 12px; }
-      body.in-portal .pp-footer { font-size: 12px; padding: 8px 10px 56px; }
+      .pp-portal-desc { display: none !important; }
+      .pp-portal-stats {
+        display: flex !important;
+        justify-content: center;
+        gap: 8px;
+        margin-top: 4px;
+        font-size: 11px;
+      }
+      .pp-portal-stats > div { display: flex; gap: 3px; align-items: baseline; }
+      .pp-portal-stats b { color: #1B5E20; font-size: 12px; }
+      .pp-portal-stats span { color: #475569; font-size: 10.5px; }
+      .pp-portal-settings { display: none !important; }
+      .pp-portal-actions {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin-top: 12px;
+        gap: 8px;
+      }
+      .pp-portal-actions .btn { width: 100%; justify-content: center; font-size: 12.5px; padding: 8px 8px; white-space: normal; text-align: center; line-height: 1.25; }
+      body.in-portal .pp-footer { font-size: 12px; padding: 8px 10px 20px; }
       #mobile-nav, #mobile-nav.on { display: none !important; }
-      .pp-sidebar { position: fixed; left: 0; top: 48px; bottom: 0; z-index: 1300; display: none !important; }
-      .pp-sb-item { font-size: 15px !important; }
+      .pp-sidebar { position: fixed; left: 0; top: 48px; bottom: 56px; z-index: 1300; display: none !important; }
+      .pp-sb-item { font-size: 14.5px !important; }
       body.sb-open .pp-sidebar { display: flex !important; box-shadow: 6px 0 24px rgba(15, 23, 42, 0.26); }
       body.in-workspace .pp-block-tabs {
-        display: grid !important;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
         gap: 6px;
-        padding: 8px 10px;
+        padding: 7px 10px;
       }
       .pp-tab-btn {
-        padding: 8px 4px;
+        flex-shrink: 0;
+        padding: 7px 11px;
         font-size: 12.5px !important;
-        font-weight: 800 !important;
+        font-weight: 700 !important;
         line-height: 1.2;
         text-align: center;
         white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
       }
-      .pp-tab-btn.active { transform: translateY(-1px); }
+      .pp-tab-btn.active { transform: none; }
     }
 
     /* Validation & Schedule Alert Styles */
@@ -2786,6 +2830,7 @@
         <div class="page-head">
           <h2 data-i18n="hh_title"></h2>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn ghost sm" id="mob-hh-filter-btn" onclick="document.querySelector('#v-households .filters')?.classList.toggle('mob-open')">🔽 Bộ lọc</button>
             <button class="btn ghost" id="btn-archived" onclick="openArchived()" data-i18n="ar_list"></button>
             <button class="btn ghost" id="btn-export-filtered" onclick="exportFiltered()" data-i18n="btn_export_filtered"></button>
             <button class="btn" id="btn-add-hh" onclick="openHhForm()" data-i18n="btn_add_hh2"></button>
@@ -3423,15 +3468,15 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261206-109" />
-  <script src="/static/app.js?v=20261206-109"></script>
-  <script src="/static/calculator-money.js?v=20261206-109"></script>
-  <script src="/static/validation-alerts.js?v=20261206-109"></script>
-  <script src="/static/photo-logs.js?v=20261206-109"></script>
-  <script src="/static/operations-suite.js?v=20261206-109"></script>
-  <script src="/static/propoor-blocks.js?v=20261206-109"></script>
-  <script src="/static/mn-kindergarten.js?v=20261206-109"></script>
-  <script src="/static/ho-plans.js?v=20261206-109"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261206-110" />
+  <script src="/static/app.js?v=20261206-110"></script>
+  <script src="/static/calculator-money.js?v=20261206-110"></script>
+  <script src="/static/validation-alerts.js?v=20261206-110"></script>
+  <script src="/static/photo-logs.js?v=20261206-110"></script>
+  <script src="/static/operations-suite.js?v=20261206-110"></script>
+  <script src="/static/propoor-blocks.js?v=20261206-110"></script>
+  <script src="/static/mn-kindergarten.js?v=20261206-110"></script>
+  <script src="/static/ho-plans.js?v=20261206-110"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>

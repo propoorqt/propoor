@@ -269,8 +269,10 @@ function renderBlockTabs() {
     ...(can("view") ? [["households", vi ? "Thành viên" : "Members"]] : []),
     ["map", vi ? "Bản đồ" : "Map"],
     ["propoor_indicators", vi ? "Chỉ số & Báo cáo" : "Indicators"],
+    ...(can("view") ? [["me", vi ? "Giám sát" : "M&E"]] : []),
     ["propoor_plan", vi ? "Kế hoạch" : "Workplan"],
     ["propoor_budget", vi ? "Ngân sách" : "Budget"],
+    ["reports", vi ? "Xuất Báo cáo" : "Reports"],
     ["propoor_leaders", vi ? "Trưởng thôn" : "Leaders"],
     ["propoor_photos", vi ? `Thư viện ảnh (${ppPhotoCount()})` : `Photos (${ppPhotoCount()})`],
     ...(PP.activeBlock === "THT" ? [["propoor_ops", vi ? "Sổ tay THT" : "Operations"]] : []),
@@ -280,6 +282,9 @@ function renderBlockTabs() {
   el.innerHTML = tabs.map(([id, lbl]) =>
     `<button class="pp-tab-btn pp-tab-${id}${S.view === id ? " active" : ""}" onclick="go('${id}')">${esc(lbl)}</button>`
   ).join("");
+  document.querySelectorAll("#pp-mob-bottom button[data-mob-view]").forEach(btn => {
+    btn.classList.toggle("active", btn.getAttribute("data-mob-view") === S.view);
+  });
 }
 
 function openMobileSettings() {
