@@ -1108,16 +1108,25 @@ async function renderPropoorBudget() {
   PP.budget = await api("/api/propoor/budget");
   const vi = ppIsVi();
   const blkFilter = PP.activeBlock && PP.activeBlock !== "ALL" ? PP.activeBlock : "";
-  const items = blkFilter
+  const srcFilter = PP.budgetSourceFilter || "";
+  const rawItems = blkFilter
     ? (PP.budget.items || []).filter(b => b.target_group_code === blkFilter)
     : (PP.budget.items || []);
+  const sources = [...new Set(rawItems.map(b => b.source).filter(Boolean))];
+  const items = srcFilter ? rawItems.filter(b => b.source === srcFilter) : rawItems;
   const totPlan = items.reduce((acc, b) => acc + (b.planned_vnd || 0), 0);
   const totDisb = items.reduce((acc, b) => acc + (b.disbursed_vnd || 0), 0);
   const cur = ppCurUnit();
   host.innerHTML = `
     <div class="page-head">
       <h2>${blkFilter ? `[${esc(blkFilter)}] ` : ""}${vi ? "Bảng Ngân sách Dự án Pro Poor" : "Pro Poor Project Budget Ledger"}</h2>
-      ${can("create", "edit") ? `<button class="btn" onclick="openBudgetForm()">+ ${vi ? "Thêm khoản ngân sách" : "Add Budget Item"}</button>` : ""}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <select onchange="PP.budgetSourceFilter=this.value;renderPropoorBudget()">
+          <option value="">${vi ? "Tất cả nguồn vốn" : "All sources"}</option>
+          ${sources.map(s => `<option value="${esc(s)}" ${srcFilter === s ? "selected" : ""}>${esc(s)}</option>`).join("")}
+        </select>
+        ${can("create", "edit") ? `<button class="btn" onclick="openBudgetForm()">+ ${vi ? "Thêm khoản ngân sách" : "Add Budget Item"}</button>` : ""}
+      </div>
     </div>
     <div class="kpi-grid" style="margin-bottom:14px;">
       <div class="kpi"><div class="lbl">${vi ? `Tổng dự toán (${cur})` : `Total Planned (${cur})`}</div><div class="val">${ppMoney(totPlan)}</div></div>

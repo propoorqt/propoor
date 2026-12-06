@@ -33,6 +33,34 @@ router = APIRouter(prefix="/api/ops", tags=["operations"])
 
 MEDIA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "media_uploads")
 
+
+def _allowed_tht_team_ids(db: Session, user):
+    """Return None for unrestricted (admin/PM), or set of CooperativeTeam IDs the user belongs to."""
+    if user.role.code in ("admin", "project_manager") or "manage_users" in perms_of(user):
+        return None
+    uname = (user.full_name or "").strip().lower()
+    if not uname or uname in ("chuyên gia đánh giá độc lập", "guest", "viewer"):
+        return set()
+    allowed = set()
+    teams = db.query(CooperativeTeam).all()
+    all_members = db.query(HouseholdMember).all()
+    mem_by_hh = {}
+    for m in all_members:
+        mem_by_hh.setdefault(m.household_id, []).append((m.full_name or "").strip().lower())
+    for t in teams:
+        if (t.leader_name or "").strip().lower() == uname:
+            allowed.add(t.id)
+            continue
+        try:
+            hh_ids = json.loads(t.member_households_json or "[]")
+        except Exception:
+            hh_ids = []
+        for hid in hh_ids:
+            if uname in mem_by_hh.get(hid, []):
+                allowed.add(t.id)
+                break
+    return allowed
+
 DEFAULT_THT_TEAMS = [
     ("THT-01", "Tổ vườn ươm keo giống", "Tổ vườn ươm keo giống", "HP", "HP04", "Tổ dân cư Hồ, Thôn Hồ Mới", 16.6982, 106.5912, "Hợp đồng hợp tác THT Vườn ươm keo giống Hồ (25/09/2026 – 31/12/2028) • Quy mô: 1.000 m², 08 thành viên thuộc 04 hộ gia đình • Ngành 02104: Ươm giống cây lâm nghiệp • Ban điều hành: Hồ Văn Chương (Tổ trưởng), Hồ Văn Chiến (Tổ phó), Hồ Thị Chàn (Thư ký - Thủ quỹ) • Tổng vốn góp: 309.000.000 đ (300M quyền sử dụng đất + 9M tiền mặt) + Dự kiến tài trợ: 150.000.000 đ."),
     ("THT-02", "Tổ sản xuất dầu lạc", "Tổ sản xuất dầu lạc", "HP", "HP05", "Thôn Hướng Sơn", 16.7125, 106.5784, "Ép dầu lạc nguyên chất từ vùng nguyên liệu hộ nông dân"),
@@ -220,19 +248,23 @@ class TeamIn(BaseModel):
 def list_tht_teams(db: Session = Depends(get_db), user=Depends(get_current_user)):
     require(user, "view", "view_summary")
     ensure_tht_teams(db)
+    allowed = _allowed_tht_team_ids(db, user)
     teams = db.query(CooperativeTeam).order_by(CooperativeTeam.id.asc()).all()
-    return {
-        "teams": [
-            {
-                "id": t.id, "code": t.code, "name_vi": t.name_vi, "team_type": t.team_type,
-                "commune_code": t.commune_code, "village_code": t.village_code, "village_name": t.village_name,
-                "lat": t.lat, "lng": t.lng, "photo_url": t.photo_url, "leader_name": t.leader_name,
-                "member_households": json.loads(t.member_households_json or "[]"),
-                "status": t.status, "notes": t.notes,
-            }
-            for t in teams
-        ]
-    }
+    out = []
+    for t in teams:
+        can_priv = (allowed is None) or (t.id in allowed)
+        notes = t.notes or ""
+        if not can_priv:
+            notes = re.sub(r"Tổng vốn góp:[^•]+•?", "", notes)
+            notes = re.sub(r"Dự kiến tài trợ:[^•.]+[•.]?", "", notes).strip(" •")
+        out.append({
+            "id": t.id, "code": t.code, "name_vi": t.name_vi, "team_type": t.team_type,
+            "commune_code": t.commune_code, "village_code": t.village_code, "village_name": t.village_name,
+            "lat": t.lat, "lng": t.lng, "photo_url": t.photo_url, "leader_name": t.leader_name,
+            "member_households": json.loads(t.member_households_json or "[]"),
+            "status": t.status, "notes": notes, "can_view_private": can_priv,
+        })
+    return {"teams": out}
 
 
 @router.post("/tht-teams")
@@ -280,20 +312,34 @@ class MemberIn(BaseModel):
 @router.get("/members")
 def list_members(household_id: Optional[int] = None, db: Session = Depends(get_db), user=Depends(get_current_user)):
     require(user, "view", "view_summary")
+    allowed = _allowed_tht_team_ids(db, user)
+    hh_allowed = None
+    if allowed is not None:
+        hh_allowed = set()
+        for t in db.query(CooperativeTeam).all():
+            if t.id in allowed:
+                try:
+                    hh_allowed.update(json.loads(t.member_households_json or "[]"))
+                except Exception:
+                    pass
     q = db.query(HouseholdMember)
     if household_id:
         q = q.filter(HouseholdMember.household_id == household_id)
     rows = q.order_by(HouseholdMember.id.asc()).all()
-    return {
-        "members": [
-            {
-                "id": m.id, "household_id": m.household_id, "full_name": m.full_name,
-                "relation": m.relation, "birth_year": m.birth_year, "gender": m.gender,
-                "role_in_model": m.role_in_model, "phone": m.phone, "photo_url": m.photo_url,
-            }
-            for m in rows
-        ]
-    }
+    out = []
+    for m in rows:
+        can_priv = (hh_allowed is None) or (m.household_id in hh_allowed)
+        role_txt = m.role_in_model or ""
+        if not can_priv:
+            role_txt = re.sub(r"CCCD:\s*\d+\s*•?", "CCCD: *** •", role_txt)
+            role_txt = re.sub(r"Tiền mặt:\s*[\d\.]+\s*đ", "Tiền mặt: Nội bộ", role_txt)
+        out.append({
+            "id": m.id, "household_id": m.household_id, "full_name": m.full_name,
+            "relation": m.relation, "birth_year": m.birth_year if can_priv else None, "gender": m.gender,
+            "role_in_model": role_txt, "phone": m.phone if can_priv else "", "photo_url": m.photo_url,
+            "private_masked": not can_priv,
+        })
+    return {"members": out}
 
 
 @router.post("/members")
@@ -341,6 +387,9 @@ def list_finances(
     user=Depends(get_current_user),
 ):
     require(user, "view", "view_summary")
+    allowed = _allowed_tht_team_ids(db, user)
+    if allowed is not None and team_id and team_id not in allowed:
+        return {"restricted": True, "summary": {"total_in": 0, "total_out": 0, "balance": 0, "by_source": {"project": 0, "family": 0, "tht": 0}}, "items": []}
     q = db.query(FinancialLogEntry)
     if scope_type:
         q = q.filter(FinancialLogEntry.scope_type == scope_type)
@@ -349,6 +398,8 @@ def list_finances(
     if team_id:
         q = q.filter(FinancialLogEntry.team_id == team_id)
     rows = q.order_by(FinancialLogEntry.entry_date.desc(), FinancialLogEntry.id.desc()).all()
+    if allowed is not None:
+        rows = [r for r in rows if not r.team_id or r.team_id in allowed]
     by_src = {"project": 0, "family": 0, "tht": 0}
     tot_in, tot_out = 0, 0
     for r in rows:
@@ -436,12 +487,17 @@ def _calc_att_hours(session: str, base_hours: Optional[float], deducted_hours: f
 @router.get("/attendance")
 def list_attendance(team_id: Optional[int] = None, household_id: Optional[int] = None, db: Session = Depends(get_db), user=Depends(get_current_user)):
     require(user, "view", "view_summary")
+    allowed = _allowed_tht_team_ids(db, user)
+    if allowed is not None and team_id and team_id not in allowed:
+        return {"restricted": True, "summary": {"total_half_days": 0, "total_sessions": 0, "total_hours": 0, "total_deducted_hours": 0, "total_days": 0, "total_wage_vnd": 0, "present_count": 0, "late_count": 0, "absent_count": 0}, "by_member": [], "items": []}
     q = db.query(AttendanceLog)
     if team_id:
         q = q.filter(AttendanceLog.team_id == team_id)
     if household_id:
         q = q.filter(AttendanceLog.household_id == household_id)
     rows = q.order_by(AttendanceLog.work_date.desc(), AttendanceLog.id.desc()).all()
+    if allowed is not None:
+        rows = [r for r in rows if not r.team_id or r.team_id in allowed]
 
     items_out = []
     by_member = {}
@@ -606,6 +662,9 @@ def list_production(
     user=Depends(get_current_user),
 ):
     require(user, "view", "view_summary")
+    allowed = _allowed_tht_team_ids(db, user)
+    if allowed is not None and team_id and team_id not in allowed:
+        return {"restricted": True, "items": []}
     q = db.query(ProductionLog)
     if scope_type:
         q = q.filter(ProductionLog.scope_type == scope_type)
@@ -616,6 +675,8 @@ def list_production(
     if household_id:
         q = q.filter(ProductionLog.household_id == household_id)
     rows = q.order_by(ProductionLog.log_date.desc(), ProductionLog.id.desc()).all()
+    if allowed is not None:
+        rows = [r for r in rows if not r.team_id or r.team_id in allowed]
     return {
         "items": [
             {

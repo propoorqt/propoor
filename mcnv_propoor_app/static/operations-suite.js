@@ -247,7 +247,7 @@
             <div class="pp-portal-title">${esc(thtName(tm))}</div>
             <div class="pp-portal-stats">
               <div><b>${hhCnt}</b><span>${en ? "Members" : "Hộ tham gia"}</span></div>
-              <div><b>${totFin > 0 ? Math.round(totFin / 1e6) + "M" : totDays + (en ? "d" : "c")}</b><span>${totFin > 0 ? (en ? "Finance (VND)" : "Tài chính (VNĐ)") : (en ? "Workdays" : "Ngày công")}</span></div>
+              <div><b>${tm.can_view_private === false ? (en ? "Private" : "Nội bộ") : (totFin > 0 ? Math.round(totFin / 1e6) + "M" : totDays + (en ? "d" : "c"))}</b><span>${tm.can_view_private === false ? (en ? "Team Only" : "Riêng tư tổ") : (totFin > 0 ? (en ? "Finance (VND)" : "Tài chính (VNĐ)") : (en ? "Workdays" : "Ngày công"))}</span></div>
             </div>
           </div>
         </div>`;
@@ -449,13 +449,26 @@
                   </table></div>
                 </div>` : ""}`;
             })()}
+            ${attRes.restricted ? `<div class="notice" style="margin-bottom:10px;">🔒 Thông tin công cán chi tiết chỉ hiển thị cho thành viên của Tổ hợp tác này và Ban Quản lý dự án.</div>` : ""}
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+              <select id="tht-att-mem" onchange="filterThtSubTable('tht-att-tbody', {mem:this.value, st:val('tht-att-st')})">
+                <option value="">Tất cả nhân sự</option>
+                ${[...new Set((attRes.items || []).map(a => a.member_name))].map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("")}
+              </select>
+              <select id="tht-att-st" onchange="filterThtSubTable('tht-att-tbody', {mem:val('tht-att-mem'), st:this.value})">
+                <option value="">Tất cả trạng thái</option>
+                <option value="Có mặt">Có mặt</option>
+                <option value="Đến muộn">Đến muộn</option>
+                <option value="Vắng mặt">Vắng mặt</option>
+              </select>
+            </div>
             <div class="tbl-wrap"><table class="pp-mob-cards">
               <thead><tr><th>Nhân sự</th><th>Ngày</th><th>Buổi</th><th>Trạng thái</th><th class="num">Thực tế (Công)</th><th>Công việc</th><th class="num">Tiền công</th><th></th></tr></thead>
-              <tbody>
+              <tbody id="tht-att-tbody">
                 ${(attRes.items || []).map(a => {
                   const stCls = a.attendance_status === "Vắng mặt" ? "bad" : (a.attendance_status === "Đến muộn" || a.deducted_hours > 0 ? "warn" : "ok");
                   const stTxt = a.deducted_hours > 0 && a.attendance_status !== "Vắng mặt" ? `${a.attendance_status} (-${a.deducted_hours}h)` : (a.attendance_status || "Có mặt");
-                  return `<tr>
+                  return `<tr data-mem="${esc(a.member_name)}" data-st="${esc(a.attendance_status || "Có mặt")}">
                     <td><b>${esc(a.member_name)}</b></td>
                     <td data-lbl="Ngày">${esc(a.work_date)}</td>
                     <td data-lbl="Buổi"><span class="badge ${a.session === "Sáng" ? "ok" : "warn"}">${esc(a.session)}</span></td>
@@ -539,11 +552,25 @@
               <h3 style="margin:0;color:#1B5E20;">3. Nhật ký Tài chính — Thu: ${moneyVal(fs.total_in)} | Chi: ${moneyVal(fs.total_out)}</h3>
               ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openFinModal('THT', null, ${team.id})">+ Ghi thu/chi</button>` : ""}
             </div>
+            ${finRes.restricted ? `<div class="notice" style="margin-bottom:10px;">🔒 Sổ Nhật ký Tài chính chi tiết chỉ hiển thị cho thành viên của Tổ hợp tác này và Ban Quản lý dự án.</div>` : ""}
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+              <select id="tht-fin-dir" onchange="filterThtSubTable('tht-fin-tbody', {dir:this.value, src:val('tht-fin-src')})">
+                <option value="">Tất cả Thu / Chi</option>
+                <option value="in">🟢 Thu</option>
+                <option value="out">🔴 Chi</option>
+              </select>
+              <select id="tht-fin-src" onchange="filterThtSubTable('tht-fin-tbody', {dir:val('tht-fin-dir'), src:this.value})">
+                <option value="">Tất cả nguồn vốn</option>
+                <option value="project">Dự án MCNV</option>
+                <option value="family">Gia đình</option>
+                <option value="tht">Quỹ THT</option>
+              </select>
+            </div>
             ${hasChartData ? `<div style="max-width:460px;margin-bottom:10px;"><canvas id="ops-inv-chart" height="140"></canvas></div>` : `<div class="muted" style="font-size:12.5px;margin-bottom:10px;">Chưa có số liệu biểu đồ đầu tư theo nguồn vốn.</div>`}
             <table>
               <thead><tr><th>Ngày</th><th>Loại</th><th>Nguồn vốn</th><th>Hạng mục</th><th class="num">Số tiền</th><th>Ghi chú</th><th></th></tr></thead>
-              <tbody>
-                ${(finRes.items || []).map(x => `<tr>
+              <tbody id="tht-fin-tbody">
+                ${(finRes.items || []).map(x => `<tr data-dir="${esc(x.direction)}" data-src="${esc(x.source_type)}">
                   <td>${esc(x.entry_date)}</td>
                   <td>${x.direction === "in" ? "🟢 Thu" : "🔴 Chi"}</td>
                   <td>${x.source_type === "project" ? "Dự án MCNV" : x.source_type === "family" ? "Gia đình" : "Quỹ THT"}</td>
@@ -585,10 +612,17 @@
               <h3 style="margin:0;color:#1B5E20;">5. Tài sản Cố định (${assetItems.length})</h3>
               ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openProdModal('THT', null, ${team.id}, 'fixed_asset')">+ Thêm tài sản cố định</button>` : ""}
             </div>
+            ${prodRes.restricted ? `<div class="notice" style="margin-bottom:10px;">🔒 Danh sách Tài sản Cố định chi tiết chỉ hiển thị cho thành viên của Tổ hợp tác này và Ban Quản lý dự án.</div>` : ""}
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+              <select id="tht-ast-st" onchange="filterThtSubTable('tht-ast-tbody', {st:this.value})">
+                <option value="">Tất cả tình trạng tài sản</option>
+                ${[...new Set(assetItems.map(x => x.status).filter(Boolean))].map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join("")}
+              </select>
+            </div>
             <table>
               <thead><tr><th>Ngày ghi</th><th>Tên tài sản / Máy móc / Nhà xưởng</th><th class="num">SL</th><th>ĐVT</th><th class="num">Nguyên giá</th><th>Tình trạng</th><th></th></tr></thead>
-              <tbody>
-                ${assetItems.map(x => `<tr>
+              <tbody id="tht-ast-tbody">
+                ${assetItems.map(x => `<tr data-st="${esc(x.status)}">
                   <td>${esc(x.log_date)}</td>
                   <td><b>${esc(x.item_name)}</b><div class="muted" style="font-size:11.5px">${esc(x.notes)}</div></td>
                   <td class="num">${x.quantity}</td><td>${esc(x.unit)}</td><td class="num">${moneyVal(x.value_vnd)}</td><td>${esc(x.status)}</td>
@@ -669,6 +703,18 @@
       drawOpsInvChart(bySrc);
     }
   }
+
+  window.filterThtSubTable = function (tbodyId, criteria) {
+    const tb = document.getElementById(tbodyId);
+    if (!tb) return;
+    [...tb.querySelectorAll("tr")].forEach(tr => {
+      let ok = true;
+      Object.entries(criteria || {}).forEach(([k, v]) => {
+        if (v && (tr.getAttribute("data-" + k) || "") !== v) ok = false;
+      });
+      tr.style.display = ok ? "" : "none";
+    });
+  };
 
   window.openThtMemberModal = function (idx) {
     const ctx = OPS._thtContext || {};
