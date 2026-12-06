@@ -371,21 +371,21 @@
     const hasChartData = ((bySrc.project || 0) + (bySrc.family || 0) + (bySrc.tht || 0)) > 0;
     const attSum = attRes.summary || {};
     const secMenus = en ? [
-      { id: "staff", icon: "👥", title: "1. Staff & Members", sub: `${contractMembers.length} members (${hhGroupCount} HH, 2/family) • Cash: ${moneyVal(totalMemberContrib)}` },
-      { id: "att", icon: "⏱️", title: "2. Attendance & Participation", sub: `${attSum.total_hours || 0}h (${attSum.total_days || 0} days) • Quick check-in & late deduction` },
-      { id: "prod", icon: "🌱", title: "3. Production Logbook", sub: `${prodItems.length} production & supply records` },
-      { id: "fin", icon: "💰", title: "4. Financial Logbook", sub: `In: ${moneyVal(fs.total_in)} | Out: ${moneyVal(fs.total_out)}` },
-      { id: "plan", icon: "📅", title: "5. Workplan & Progress", sub: `${thtActs.length} planned activities` },
-      { id: "asset", icon: "🚜", title: "6. Fixed Assets", sub: `${assetItems.length} equipment & facilities` },
-      { id: "doc", icon: "📁", title: "7. Documents", sub: `${(docRes.documents || []).length} training, plans, charters, contracts` },
+      { id: "staff", icon: "👥", title: "1. Members", sub: `${contractMembers.length} members (${hhGroupCount} HH)` },
+      { id: "att", icon: "⏱️", title: "2. Attendance", sub: `${attSum.total_hours || 0}h (${attSum.total_days || 0}d)` },
+      { id: "prod", icon: "🌱", title: "3. Production", sub: `${prodItems.length} logs` },
+      { id: "fin", icon: "💰", title: "4. Finance", sub: `Bal: ${moneyVal(fs.balance)}` },
+      { id: "plan", icon: "📅", title: "5. Workplan", sub: `${thtActs.length} activities` },
+      { id: "asset", icon: "🚜", title: "6. Assets", sub: `${assetItems.length} items` },
+      { id: "doc", icon: "📁", title: "7. Documents", sub: `${(docRes.documents || []).length} files` },
     ] : [
-      { id: "staff", icon: "👥", title: "1. Danh sách Nhân sự", sub: `${contractMembers.length} thành viên (${hhGroupCount} hộ, 2 người/hộ) • Tiền mặt: ${moneyVal(totalMemberContrib)}` },
-      { id: "att", icon: "⏱️", title: "2. Chấm công & Tham gia", sub: `${attSum.total_hours || 0} giờ (${attSum.total_days || 0} công) • Chấm nhanh & trừ muộn` },
-      { id: "prod", icon: "🌱", title: "3. Nhật ký Sản xuất", sub: `${prodItems.length} bản ghi nhật ký SX & sổ vật tư` },
-      { id: "fin", icon: "💰", title: "4. Nhật ký Tài chính", sub: `Thu: ${moneyVal(fs.total_in)} | Chi: ${moneyVal(fs.total_out)}` },
-      { id: "plan", icon: "📅", title: "5. Kế hoạch Tiến độ", sub: `${thtActs.length} kế hoạch hoạt động` },
-      { id: "asset", icon: "🚜", title: "6. Tài sản Cố định", sub: `${assetItems.length} tài sản, máy móc, nhà xưởng` },
-      { id: "doc", icon: "📁", title: "7. Tài liệu", sub: `${(docRes.documents || []).length} hồ sơ, phương án, quy chế, hợp đồng` },
+      { id: "staff", icon: "👥", title: "1. Nhân sự", sub: `${contractMembers.length} thành viên (${hhGroupCount} hộ)` },
+      { id: "att", icon: "⏱️", title: "2. Chấm công", sub: `${attSum.total_hours || 0} giờ (${attSum.total_days || 0} công)` },
+      { id: "prod", icon: "🌱", title: "3. Nhật ký SX", sub: `${prodItems.length} bản ghi` },
+      { id: "fin", icon: "💰", title: "4. Tài chính", sub: `Tồn: ${moneyVal(fs.balance)}` },
+      { id: "plan", icon: "📅", title: "5. Kế hoạch", sub: `${thtActs.length} hoạt động` },
+      { id: "asset", icon: "🚜", title: "6. Tài sản", sub: `${assetItems.length} tài sản` },
+      { id: "doc", icon: "📁", title: "7. Tài liệu", sub: `${(docRes.documents || []).length} hồ sơ` },
     ];
 
     const secHeaderNav = OPS.thtSection ? `
@@ -621,71 +621,47 @@
           </div>` : "";
 
     body.innerHTML = `
-      <div class="page-head" style="flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+      <div class="page-head" style="flex-wrap:wrap;gap:8px;margin-bottom:8px;">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <button type="button" class="btn ghost sm" onclick="go('tht_portal')">← ${en ? "5 Cooperatives" : "5 Tổ hợp tác"}</button>
           <h2 style="margin:0;">🏢 ${esc(thtName(team))}</h2>
+          <span class="badge">${esc(team.code)}</span>
         </div>
-        <button type="button" class="btn ghost sm" onclick="openMoneyCalculator(null)">🧮 ${en ? "Calculator" : "Máy tính"}</button>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn ghost sm" onclick="go('dashboard')">📊 ${en ? "Model Intro & KPI" : "Giới thiệu & KPI"}</button>
+          ${pdfDoc ? `<a class="btn ghost sm" href="${esc(pdfDoc.file_url)}" target="_blank" rel="noopener">📄 ${en ? "Contract PDF" : "Hợp đồng PDF"}</a>` : ""}
+          <button type="button" class="btn ghost sm" onclick="openMoneyCalculator(null)">🧮 ${en ? "Calculator" : "Máy tính"}</button>
+        </div>
       </div>
 
-      <div class="pp-tht-split">
-        <!-- BÊN TRÁI: THÔNG TIN TỔ HỢP TÁC -->
-        <div class="card pp-tht-left" style="position:sticky;top:12px;">
-          <div style="height:150px;border-radius:6px;overflow:hidden;margin-bottom:10px;background:#E2E8F0;">
-            <img src="${esc(coverUrl)}" alt="${esc(team.code)}" style="width:100%;height:100%;object-fit:cover;">
+      <div style="display:flex;flex-direction:column;gap:10px;min-width:0;">
+        <div class="kpi-grid" style="margin-bottom:0;">
+          <div class="kpi clickable" onclick="setThtSection('staff')">
+            <div class="kpi-val">${contractMembers.length || memberHhs.length} (${hhGroupCount} hộ)</div>
+            <div class="kpi-lbl">${en ? "Members" : "Thành viên THT"}</div>
           </div>
-          <div style="font-size:16px;font-weight:800;color:#1B5E20;margin-bottom:4px;">${esc(thtName(team))}</div>
-          <div style="margin-bottom:8px;"><span class="badge">${esc(team.code)}</span> <span class="badge ok">${esc(en ? "Active" : (team.status || "Đang hoạt động"))}</span></div>
-          <div style="font-size:13px;line-height:1.6;color:#334155;">
-            <div><b>${en ? "Type:" : "Loại hình:"}</b> ${esc(thtType(team))}</div>
-            <div><b>${en ? "Location:" : "Địa bàn:"}</b> ${esc(team.village_name)} (${esc(team.commune_code)})</div>
-            <div><b>${en ? "Team Leader:" : "Tổ trưởng:"}</b> ${esc(team.leader_name || (en ? "Updating" : "Đang cập nhật"))}</div>
-            <div><b>${en ? "GPS Coordinates:" : "Tọa độ GPS:"}</b> ${team.lat && team.lng ? `${team.lat}, ${team.lng}` : (en ? "N/A" : "Chưa có")}</div>
-            <div><b>${en ? "Members:" : "Thành viên / Hộ:"}</b> ${contractMembers.length ? `${contractMembers.length} ${en ? "members" : "thành viên"} (${hhGroupCount} ${en ? "HH, 2/family" : "hộ, 2 người/hộ"})` : `${memberHhs.length} ${en ? "households" : "hộ"}`}</div>
-            ${memberBudgetApproved > 0 ? `<div><b>${en ? "Approved Budget:" : "Ngân sách dự án duyệt:"}</b> <b style="color:#107C41;">${moneyVal(memberBudgetApproved)}</b></div>` : ""}
-            <div><b>${en ? "Fund Balance:" : "Tồn quỹ THT:"}</b> <b style="color:#107C41;">${moneyVal(fs.balance)}</b></div>
-            <div><b>${en ? "Total Workdays:" : "Tổng công:"}</b> ${attRes.summary ? attRes.summary.total_days : 0} ${en ? "days" : "ngày"}</div>
-            ${(() => { const cn = (team.notes || "").replace(/\s*\(nhân công[^)]*\)/gi, "").trim(); return cn ? `<div style="margin-top:6px;padding-top:6px;border-top:1px solid #E2E8F0;font-size:12.5px;line-height:1.5;"><b>${en ? "Contract & Profile Summary:" : "Nội dung số hóa & Giới thiệu:"}</b><br>${esc(cn)}</div>` : ""; })()}
+          <div class="kpi clickable" onclick="setThtSection('att')">
+            <div class="kpi-val" style="color:#107C41;">${attSum.total_hours || 0}h (${attSum.total_days || 0})</div>
+            <div class="kpi-lbl">${en ? "Hours / Days" : "Giờ / Ngày công"}</div>
           </div>
-          ${pdfDoc ? `<a class="btn ghost sm" href="${esc(pdfDoc.file_url)}" target="_blank" rel="noopener" style="width:100%;margin-top:10px;justify-content:center;border-color:#1B5E20;color:#1B5E20;font-weight:700;">📄 ${en ? "View Cooperation Contract (PDF)" : "Xem Hợp đồng hợp tác (PDF)"}</a>` : ""}
-          ${can("edit", "create") ? `<button type="button" class="btn sm" style="width:100%;margin-top:8px;justify-content:center;" onclick="openTeamEditModal(${team.id})">✏️ ${en ? "Edit Team & Members" : "Sửa thông tin Tổ & Thành viên"}</button>` : ""}
+          <div class="kpi clickable" onclick="setThtSection('staff')">
+            <div class="kpi-val">${moneyVal(totalMemberContrib)}</div>
+            <div class="kpi-lbl">${en ? "Cash Capital" : "Vốn góp TV"}</div>
+          </div>
+          <div class="kpi clickable" onclick="setThtSection('fin')">
+            <div class="kpi-val">${moneyVal(fs.balance)}</div>
+            <div class="kpi-lbl">${en ? "Fund Balance" : "Tồn quỹ TC"}</div>
+          </div>
         </div>
-
-        <!-- BÊN PHẢI: KPI TỔ + 7 MENU HOẶC CHI TIẾT MỤC ĐANG CHỌN -->
-        <div class="pp-tht-right" style="display:flex;flex-direction:column;gap:12px;min-width:0;">
-          <div class="kpi-grid" style="margin-bottom:0;">
-            <div class="kpi clickable" onclick="setThtSection('staff')">
-              <div class="kpi-val">${contractMembers.length || memberHhs.length} (${hhGroupCount} hộ)</div>
-              <div class="kpi-lbl">${en ? "Members" : "Thành viên THT"}</div>
-            </div>
-            <div class="kpi clickable" onclick="setThtSection('att')">
-              <div class="kpi-val" style="color:#107C41;">${attSum.total_hours || 0}h (${attSum.total_days || 0})</div>
-              <div class="kpi-lbl">${en ? "Hours / Days" : "Giờ / Ngày công"}</div>
-            </div>
-            <div class="kpi clickable" onclick="setThtSection('staff')">
-              <div class="kpi-val">${moneyVal(totalMemberContrib)}</div>
-              <div class="kpi-lbl">${en ? "Cash Capital" : "Vốn góp TV"}</div>
-            </div>
-            <div class="kpi clickable" onclick="setThtSection('fin')">
-              <div class="kpi-val">${moneyVal(fs.balance)}</div>
-              <div class="kpi-lbl">${en ? "Fund Balance" : "Tồn quỹ TC"}</div>
-            </div>
-            <div class="kpi clickable" onclick="setThtSection('plan')">
-              <div class="kpi-val">${thtActs.length}</div>
-              <div class="kpi-lbl">${en ? "Activities" : "Kế hoạch HĐ"}</div>
-            </div>
-          </div>
-          ${secHeaderNav}
-          ${secMenuGrid}
-          ${secStaffHtml}
-          ${secAttHtml}
-          ${secProdHtml}
-          ${secFinHtml}
-          ${secPlanHtml}
-          ${secAssetHtml}
-          ${secDocHtml}
-        </div>
+        ${secHeaderNav}
+        ${secMenuGrid}
+        ${secStaffHtml}
+        ${secAttHtml}
+        ${secProdHtml}
+        ${secFinHtml}
+        ${secPlanHtml}
+        ${secAssetHtml}
+        ${secDocHtml}
       </div>
     `;
 

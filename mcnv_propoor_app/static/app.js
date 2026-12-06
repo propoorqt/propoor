@@ -655,6 +655,40 @@ async function loadDash() {
     }
   }
   $("kpi-grid").innerHTML = cards.join("");
+  const thtIntroEl = $("dash-tht-intro");
+  if (thtIntroEl) {
+    if (activeBlk === "THT") {
+      thtIntroEl.innerHTML = `<div class="card" style="margin-bottom:12px;"><div class="muted">${esc(t("common_loading"))}</div></div>`;
+      Promise.all([
+        api("/api/ops/tht-teams").catch(() => ({ teams: [] })),
+        api("/api/ops/documents?scope_type=THT").catch(() => ({ documents: [] })),
+      ]).then(([tr, dr]) => {
+        const tm = (tr.teams || [])[0];
+        if (!tm) { thtIntroEl.innerHTML = ""; return; }
+        const pdfDoc = (dr.documents || []).find(x => (x.file_url || "").toLowerCase().endsWith(".pdf"));
+        const notes = (tm.notes || "").replace(/\s*\(nhân công[^)]*\)/gi, "").trim();
+        thtIntroEl.innerHTML = `
+          <div class="card" style="margin-bottom:12px;border-left:4px solid #1B5E20;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+              <div>
+                <h3 style="margin:0;color:#1B5E20;">📌 Giới thiệu Mô hình Tổ hợp tác: ${esc(tm.name_vi)}</h3>
+                <div class="muted" style="font-size:12px;">${esc(tm.code)} • ${esc(tm.team_type)} • ${esc(tm.village_name)} (${esc(tm.commune_code)})</div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${pdfDoc ? `<a class="btn ghost sm" href="${esc(pdfDoc.file_url)}" target="_blank" rel="noopener">📄 Xem Hợp đồng hợp tác (PDF)</a>` : ""}
+                <button type="button" class="btn sm" onclick="go('propoor_ops')">📒 Mở Sổ tay 7 mục THT</button>
+              </div>
+            </div>
+            <div style="font-size:13px;line-height:1.55;color:#334155;">
+              <div><b>Tổ trưởng:</b> ${esc(tm.leader_name || "Đang cập nhật")} • <b>Tọa độ:</b> ${tm.lat && tm.lng ? `${tm.lat}, ${tm.lng}` : "Chưa có"} • <b>Quy mô:</b> 08 thành viên (04 hộ gia đình, 2 người/hộ)</div>
+              ${notes ? `<div style="margin-top:6px;padding-top:6px;border-top:1px solid #E2E8F0;">${esc(notes)}</div>` : ""}
+            </div>
+          </div>`;
+      });
+    } else {
+      thtIntroEl.innerHTML = "";
+    }
+  }
 
   const md = c.model_distribution || {};
   const vi = getLang() === "vi";
@@ -1283,6 +1317,51 @@ function renderHouseholds() {
       ${can("edit") ? `<button class="btn ghost sm" onclick="openHhForm(${h.id})">${esc(t("btn_edit"))}</button>` : ""}
       <button class="btn ghost sm" onclick="focusHH(${h.id})">${esc(t("btn_on_map"))}</button></td></tr>`).join("")
     : `<tr><td colspan="12" class="empty">${esc(t("common_none"))}</td></tr>`;
+
+  const thtMemHost = $("hl-tht-members");
+  if (thtMemHost) {
+    if (activeBlk === "THT") {
+      thtMemHost.innerHTML = `<div class="card"><div class="muted">${esc(t("common_loading"))}</div></div>`;
+      api("/api/ops/members?household_id=46").then(res => {
+        const mems = res.members || [];
+        if (!mems.length) { thtMemHost.innerHTML = ""; return; }
+        const parsePart = (txt, re) => { const m = String(txt || "").match(re); return m ? m[1].trim() : ""; };
+        const parseCash = txt => Number(parsePart(txt, /Góp tiền mặt:\s*([\d.,]+)/i).replace(/[^\d]/g, "")) || 0;
+        const hhGroups = new Set(mems.map(m => parsePart(m.relation, /(Hộ\s*\d+)/i) || m.relation)).size;
+        $("hl-count").innerHTML = `${rows.length} tổ • ${hhGroups} hộ gia đình (${mems.length} thành viên)${catBadge}`;
+        thtMemHost.innerHTML = `
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+              <h3 style="margin:0;color:#1B5E20;">👨‍👩‍👧‍👦 Danh sách Thành viên Mô hình Vườn ươm (${hhGroups} hộ gia đình • ${mems.length} thành viên)</h3>
+              <button type="button" class="btn sm" onclick="if(typeof setThtSection==='function'){OPS.thtSection='staff';go('propoor_ops');}">📒 Quản lý Nhân sự &amp; Chấm công THT</button>
+            </div>
+            <div class="tbl-wrap"><table class="pp-mob-cards">
+              <thead><tr><th>#</th><th>Hộ gia đình / Chức danh</th><th>Họ và tên</th><th>Ngày sinh</th><th>Giới tính</th><th>CCCD</th><th class="num">Tiền mặt góp (VNĐ)</th><th>Hiện vật / Lao động</th></tr></thead>
+              <tbody>
+                ${mems.map((m, idx) => {
+                  const dob = parsePart(m.role_in_model, /Sinh:\s*([^|]+)/i) || (m.birth_year || "—");
+                  const cccd = parsePart(m.role_in_model, /CCCD:\s*([^|]+)/i) || "—";
+                  const inKind = parsePart(m.role_in_model, /Hiện vật\/Công:\s*(.+)$/i) || "Lao động";
+                  const cash = parseCash(m.role_in_model);
+                  return `<tr class="clickable" onclick="if(typeof openThtMemberModal==='function'&&OPS._thtContext){openThtMemberModal(${idx});}else{OPS.thtSection='staff';go('propoor_ops');}">
+                    <td>${idx + 1}</td>
+                    <td data-lbl="Hộ / Chức danh"><span class="badge">${esc(m.relation)}</span></td>
+                    <td data-lbl="Họ và tên"><b>${esc(m.full_name)}</b></td>
+                    <td data-lbl="Ngày sinh">${esc(dob)}</td>
+                    <td data-lbl="Giới tính">${esc(m.gender || "—")}</td>
+                    <td data-lbl="CCCD">${esc(cccd)}</td>
+                    <td class="num" data-lbl="Tiền mặt góp"><b style="color:#107C41;">${num(cash)} đ</b></td>
+                    <td data-lbl="Hiện vật / LĐ">${esc(inKind)}</td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table></div>
+          </div>`;
+      }).catch(() => { thtMemHost.innerHTML = ""; });
+    } else {
+      thtMemHost.innerHTML = "";
+    }
+  }
 }
 
 // ---------------------------------------------------------------- profile panel
