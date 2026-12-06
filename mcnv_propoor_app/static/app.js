@@ -2112,7 +2112,7 @@ function renderMe() {
     <td>${esc(tv(h.health_status))}</td><td>${issueBadges(h) || (h.monitored ? "" : `<span class="badge b-mute">${esc(t("f_mon_not"))}</span>`)}${h.overdue ? ` <span class="badge b-bad">${esc(t("badge_overdue"))}</span>` : ""}</td>
     <td>${esc(tv(h.needs_support))}</td>
     <td style="white-space:nowrap;" onclick="event.stopPropagation()">
-      ${can("edit", "create") ? `<button type="button" class="btn ghost sm" onclick="openRoundForm(${h.id})">+ Giám sát</button>` : `<button type="button" class="btn ghost sm" onclick="openProfile(${h.id})">🔍 Xem</button>`}
+      ${can("edit", "create") ? `<button type="button" class="btn ghost sm" onclick="openRoundForm(${h.id})">+ Thăm hộ</button>` : `<button type="button" class="btn ghost sm" onclick="openProfile(${h.id})">🔍 Xem</button>`}
     </td></tr>`).join("") : `<tr><td colspan="10" class="empty">${esc(t("common_none"))}</td></tr>`;
   if ($("btn-me-add-round")) $("btn-me-add-round").style.display = can("edit", "create") ? "" : "none";
   if ($("btn-me-add-act")) $("btn-me-add-act").style.display = can("edit", "create") ? "" : "none";
@@ -2121,11 +2121,11 @@ function renderMe() {
 function openMeQuickRound() {
   const activeBlk = (typeof PP !== "undefined" && PP.activeBlock && PP.activeBlock !== "ALL") ? PP.activeBlock : "";
   const list = (S.hh || []).filter(h => !activeBlk || (h.target_group_code || "HO") === activeBlk);
-  if (!list.length) { toast("Chưa có thành viên nào để ghi nhận giám sát", true); return; }
+  if (!list.length) { toast("Chưa có thành viên nào để ghi nhận thăm hộ", true); return; }
   if (list.length === 1) { openRoundForm(list[0].id); return; }
   const html = `<div class="modal-backdrop on" id="modal-me-pick">
     <div class="modal-box" style="max-width:460px;">
-      <div class="modal-head"><h3>📝 Chọn Thành viên để Ghi nhận Giám sát</h3><button type="button" class="x-btn" onclick="document.getElementById('modal-me-pick')?.remove()">✕</button></div>
+      <div class="modal-head"><h3>📋 Chọn Thành viên để Ghi nhận Thăm hộ</h3><button type="button" class="x-btn" onclick="document.getElementById('modal-me-pick')?.remove()">✕</button></div>
       <div class="form-grid">
         <div class="full"><label class="fl">Thành viên / Hộ *</label>
           <select id="me-pick-hh">${list.map(h => `<option value="${h.id}">${esc(h.smart_id)} — ${esc(h.head_name)} (${esc(h.model_type)})</option>`).join("")}</select>

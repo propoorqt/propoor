@@ -270,7 +270,7 @@ function renderBlockTabs() {
     ...(PP.activeBlock === "THT" ? [["propoor_ops", vi ? "Sổ tay THT" : "Operations"]] : []),
     ...(PP.activeBlock === "HO" ? [["ho_plans", vi ? "Kế hoạch Hộ (42)" : "HH Plans (42)"]] : []),
     ...(PP.activeBlock === "MN" ? [["mn_milk", vi ? "Sữa hạt & Dị ứng" : "Nut Milk & Safety"]] : []),
-    ...(can("view") ? [["me", vi ? "Giám sát" : "M&E"]] : []),
+    ...(can("view") ? [["me", vi ? "Thăm hộ & Tiến độ" : "Field Visits"]] : []),
     ["propoor_plan", vi ? "Kế hoạch" : "Workplan"],
     ["propoor_budget", vi ? "Ngân sách" : "Budget"],
     ["propoor_indicators", vi ? "Chỉ số & Báo cáo" : "Indicators"],
@@ -726,7 +726,7 @@ async function renderPropoorPlan() {
     <div class="page-head">
       <h2>${blkFilter ? `[${esc(blkFilter)}] ` : ""}${vi ? "Xây dựng Kế hoạch & Quản lý Hoạt động (04 Chuyên đề)" : "Workplan & Activity Management (4 Thematic Groups)"}</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        ${canEval && visActs.length ? `<button class="btn ghost" onclick="openActivityEvalForm(${visActs[0].id})">+ ${vi ? "Ghi nhận Đánh giá" : "Add Evaluation"}</button>` : ""}
+        ${canEval && visActs.length ? `<button class="btn ghost" onclick="openActivityEvalForm(${visActs[0].id})">+ ${vi ? "Đánh giá Hoạt động & Chỉ số" : "Evaluate Activity & KPIs"}</button>` : ""}
         ${can("create", "edit") ? `<button class="btn" onclick="openActivityForm()">+ ${vi ? "Thêm hoạt động / kế hoạch" : "Add Activity"}</button>` : ""}
       </div>
     </div>
@@ -772,8 +772,8 @@ async function renderPropoorPlan() {
 
     <div class="card" style="margin-top:16px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
-        <h3 style="margin:0;color:#1B5E20">${vi ? "Lịch sử Giám sát & Đánh giá theo Hoạt động (04 Chuyên đề)" : "Activity Monitoring & Evaluation Log"}</h3>
-        ${canEval && visActs.length ? `<button class="btn sm" onclick="openActivityEvalForm(${visActs[0].id})">+ ${vi ? "Thêm bản ghi đánh giá" : "New Evaluation Record"}</button>` : ""}
+        <h3 style="margin:0;color:#1B5E20">${vi ? "📊 Lịch sử Đánh giá Hoạt động & Bộ Chỉ số (04 Chuyên đề)" : "Activity & Indicator Evaluation Log"}</h3>
+        ${canEval && visActs.length ? `<button class="btn sm" onclick="openActivityEvalForm(${visActs[0].id})">+ ${vi ? "Đánh giá Hoạt động & Chỉ số" : "New Activity Evaluation"}</button>` : ""}
       </div>
       <div class="tbl-wrap"><table>
         <thead><tr>
@@ -889,7 +889,7 @@ function openActivityEvalForm(activityId, editId) {
   const html = `
     <div class="modal-backdrop on" id="modal-pp-dynamic">
       <div class="modal-box pp-eval-modal" style="width:min(1140px, 96vw);max-width:1140px;max-height:92vh;overflow-y:auto">
-        <div class="modal-head"><h3>${editId ? (vi ? "Sửa Đánh giá Hoạt động & Chỉ số" : "Edit Activity Evaluation") : (vi ? "Ghi nhận Giám sát & Đánh giá (Kế hoạch + Đầu/Giữa/Cuối kỳ)" : "Record Activity Evaluation")}</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
+        <div class="modal-head"><h3>${editId ? (vi ? "✏️ Sửa Đánh giá Hoạt động & Bộ Chỉ số" : "Edit Activity Evaluation") : (vi ? "📊 Đánh giá Hoạt động & Chấm Bộ Chỉ số" : "Activity & Indicator Evaluation")}</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
         <form onsubmit="submitActivityEval(event, ${editId || "null"})">
           <div class="form-grid">
             <div class="full"><label class="fl">${vi ? "1. Hoạt động theo kế hoạch (04 chuyên đề)" : "Planned Activity"}</label>
