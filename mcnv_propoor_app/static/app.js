@@ -664,7 +664,6 @@ async function loadDash() {
       card("", `${num(k.total_households)} / ${num(k.target_households)}`, t("kpi_hh_target"), progBar(pct), can("view") ? "goHouseholds()" : ""),
       card("", num(k.total_delivered_m), t("kpi_delivered_m"), "", "go('reports')"),
       card("", `${k.woman_headed_pct}%`, t("kpi_woman_pct"), "", can("view") ? "goHouseholds()" : ""),
-      card("", num(k.monitored_households), t("kpi_monitored_hh"), "", can("view") ? "goMeFiltered('monitored')" : ""),
     ];
     if (dashRes && dashRes.block_counts) {
       const bc = dashRes.block_counts;
