@@ -1325,32 +1325,37 @@ function renderHouseholds() {
       api("/api/ops/members?household_id=46").then(res => {
         const mems = res.members || [];
         if (!mems.length) { thtMemHost.innerHTML = ""; return; }
-        const parsePart = (txt, re) => { const m = String(txt || "").match(re); return m ? m[1].trim() : ""; };
-        const parseCash = txt => Number(parsePart(txt, /Góp tiền mặt:\s*([\d.,]+)/i).replace(/[^\d]/g, "")) || 0;
-        const hhGroups = new Set(mems.map(m => parsePart(m.relation, /(Hộ\s*\d+)/i) || m.relation)).size;
+        const parseCccd = txt => { const m = String(txt || "").match(/CCCD:\s*([0-9]+)/i); return m ? m[1] : "—"; };
+        const parseDob = txt => { const m = String(txt || "").match(/(\d{1,2}\/\d{1,2}\/\d{4})/); return m ? m[1] : ""; };
+        const parseCash = txt => { const m = String(txt || "").match(/Tiền mặt:\s*([\d\.]+)\s*đ/i) || String(txt || "").match(/([\d\.]+)\s*đ/); return m ? Number(m[1].replace(/\./g, "")) : 0; };
+        const parseInKind = txt => /quyền\s*SD\s*đất|đất đai/i.test(String(txt || "")) ? "Quyền SD đất 1.000 m² (10/2026–12/2028) + Lao động" : "Lao động";
+        const hhGroups = new Set(mems.map(m => { const mt = String(m.relation || "").match(/(Hộ\s*\d+)/i); return mt ? mt[1] : m.relation; })).size;
+        const totCash = mems.reduce((s, m) => s + parseCash(m.role_in_model), 0);
         $("hl-count").innerHTML = `${rows.length} tổ • ${hhGroups} hộ gia đình (${mems.length} thành viên)${catBadge}`;
         thtMemHost.innerHTML = `
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-              <h3 style="margin:0;color:#1B5E20;">👨‍👩‍👧‍👦 Danh sách Thành viên Mô hình Vườn ươm (${hhGroups} hộ gia đình • ${mems.length} thành viên)</h3>
+              <h3 style="margin:0;color:#1B5E20;">👨‍👩‍👧‍👦 Danh sách Thành viên Mô hình Vườn ươm (${hhGroups} hộ gia đình • ${mems.length} thành viên • Tổng tiền mặt: ${num(totCash)} đ)</h3>
               <button type="button" class="btn sm" onclick="if(typeof setThtSection==='function'){OPS.thtSection='staff';go('propoor_ops');}">📒 Quản lý Nhân sự &amp; Chấm công THT</button>
             </div>
             <div class="tbl-wrap"><table class="pp-mob-cards">
-              <thead><tr><th>#</th><th>Hộ gia đình / Chức danh</th><th>Họ và tên</th><th>Ngày sinh</th><th>Giới tính</th><th>CCCD</th><th class="num">Tiền mặt góp (VNĐ)</th><th>Hiện vật / Lao động</th></tr></thead>
+              <thead><tr><th>#</th><th>Hộ gia đình / Chức danh</th><th>Họ và tên</th><th>Ngày sinh</th><th>Giới tính</th><th>CCCD</th><th class="num">Tiền mặt góp (VNĐ)</th><th class="num">%</th><th>Hiện vật / Lao động</th></tr></thead>
               <tbody>
                 ${mems.map((m, idx) => {
-                  const dob = parsePart(m.role_in_model, /Sinh:\s*([^|]+)/i) || (m.birth_year || "—");
-                  const cccd = parsePart(m.role_in_model, /CCCD:\s*([^|]+)/i) || "—";
-                  const inKind = parsePart(m.role_in_model, /Hiện vật\/Công:\s*(.+)$/i) || "Lao động";
+                  const dob = parseDob(m.role_in_model) || (m.birth_year || "—");
+                  const cccd = parseCccd(m.role_in_model);
+                  const inKind = parseInKind(m.role_in_model);
                   const cash = parseCash(m.role_in_model);
+                  const pct = totCash > 0 ? Math.round(cash * 1000 / totCash) / 10 : 0;
                   return `<tr class="clickable" onclick="if(typeof openThtMemberModal==='function'&&OPS._thtContext){openThtMemberModal(${idx});}else{OPS.thtSection='staff';go('propoor_ops');}">
                     <td>${idx + 1}</td>
                     <td data-lbl="Hộ / Chức danh"><span class="badge">${esc(m.relation)}</span></td>
                     <td data-lbl="Họ và tên"><b>${esc(m.full_name)}</b></td>
                     <td data-lbl="Ngày sinh">${esc(dob)}</td>
                     <td data-lbl="Giới tính">${esc(m.gender || "—")}</td>
-                    <td data-lbl="CCCD">${esc(cccd)}</td>
+                    <td data-lbl="CCCD"><code>${esc(cccd)}</code></td>
                     <td class="num" data-lbl="Tiền mặt góp"><b style="color:#107C41;">${num(cash)} đ</b></td>
+                    <td class="num" data-lbl="Tỷ lệ">${pct}%</td>
                     <td data-lbl="Hiện vật / LĐ">${esc(inKind)}</td>
                   </tr>`;
                 }).join("")}
