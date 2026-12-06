@@ -1109,9 +1109,16 @@ async function renderPropoorBudget() {
   const vi = ppIsVi();
   const blkFilter = PP.activeBlock && PP.activeBlock !== "ALL" ? PP.activeBlock : "";
   const srcFilter = PP.budgetSourceFilter || "";
-  const rawItems = blkFilter
+  const activeThtTeam = (blkFilter === "THT" && typeof OPS !== "undefined" && OPS.selectedTeamId && Array.isArray(OPS.teams))
+    ? OPS.teams.find(x => Number(x.id) === Number(OPS.selectedTeamId))
+    : null;
+  const isEmptyTht = !!(activeThtTeam && !(activeThtTeam.member_households || []).length);
+  let rawItems = blkFilter
     ? (PP.budget.items || []).filter(b => b.target_group_code === blkFilter)
     : (PP.budget.items || []);
+  if (isEmptyTht) rawItems = [];
+  const contribVnd = isEmptyTht ? 0 : (blkFilter === "THT" || !blkFilter ? 309000000 : 0);
+  const cashContribVnd = isEmptyTht ? 0 : (blkFilter === "THT" || !blkFilter ? 9000000 : 0);
   const sources = [...new Set(rawItems.map(b => b.source).filter(Boolean))];
   const items = srcFilter ? rawItems.filter(b => b.source === srcFilter) : rawItems;
   const totPlan = items.reduce((acc, b) => acc + (b.planned_vnd || 0), 0);
@@ -1129,8 +1136,10 @@ async function renderPropoorBudget() {
       </div>
     </div>
     <div class="kpi-grid" style="margin-bottom:14px;">
-      <div class="kpi"><div class="lbl">${vi ? `Tổng dự toán (${cur})` : `Total Planned (${cur})`}</div><div class="val">${ppMoney(totPlan)}</div></div>
+      <div class="kpi"><div class="lbl">${vi ? `Tổng dự toán tài trợ (${cur})` : `Total Planned (${cur})`}</div><div class="val">${ppMoney(totPlan)}</div></div>
       <div class="kpi"><div class="lbl">${vi ? `Đã giải ngân / Phân bổ (${cur})` : `Disbursed (${cur})`}</div><div class="val">${ppMoney(totDisb)}</div></div>
+      <div class="kpi"><div class="lbl">${vi ? `Vốn đóng góp TV (${cur})` : `Member Contrib (${cur})`}</div><div class="val" style="color:#107C41;">${ppMoney(contribVnd)}</div></div>
+      <div class="kpi"><div class="lbl">${vi ? `Tiền mặt TV góp (${cur})` : `Member Cash (${cur})`}</div><div class="val">${ppMoney(cashContribVnd)}</div></div>
       <div class="kpi"><div class="lbl">${vi ? `Còn lại (${cur})` : `Remaining (${cur})`}</div><div class="val">${ppMoney(totPlan - totDisb)}</div></div>
     </div>
     <div class="card"><div class="tbl-wrap"><table>

@@ -577,7 +577,15 @@ async function loadDash() {
   S.dash = dashRes;
   let k = S.dash.kpis, c = S.dash.charts, att = S.dash.attention || [];
   if (activeBlk) {
-    const blkHhs = (S.hh || []).filter(h => (h.target_group_code || "HO") === activeBlk);
+    let blkHhs = (S.hh || []).filter(h => (h.target_group_code || "HO") === activeBlk);
+    let activeTeamObj = null;
+    if (activeBlk === "THT" && typeof OPS !== "undefined" && OPS.selectedTeamId && Array.isArray(OPS.teams) && OPS.teams.length) {
+      activeTeamObj = OPS.teams.find(x => Number(x.id) === Number(OPS.selectedTeamId)) || null;
+      if (activeTeamObj) {
+        const mIds = activeTeamObj.member_households || [];
+        blkHhs = blkHhs.filter(h => mIds.includes(h.id));
+      }
+    }
     const blkSidSet = new Set(blkHhs.map(h => h.smart_id));
     const md = {}, sd = {}, vMap = {};
     let verified = 0, woman = 0, monitored = 0, notMon = 0, delayed = 0, risk = 0, unloc = 0, bud = 0, deliv = 0;
@@ -637,6 +645,11 @@ async function loadDash() {
     card(k.delayed_households ? "warn" : "", num(k.delayed_households), `${t("kpi_delayed")} (${t("kpi_delayed_hint")} ${k.delay_threshold}%)`, "", can("view") ? "goMeFiltered('delayed')" : ""),
     card(k.risk_alerts ? "bad" : "", num(k.risk_alerts), t("kpi_risk_alerts"), "", can("view") ? "goMeFiltered('risk')" : "")
   ];
+  if (activeBlk === "THT" && k.total_households > 0) {
+    const vi = getLang() === "vi";
+    cards.push(card("", "9 triệu đ", vi ? "Tiền mặt TV đóng góp" : "Member Cash Contrib", "", "OPS.thtSection='staff';go('propoor_ops')"));
+    cards.push(card("", "309 triệu đ", vi ? "Tổng vốn góp TV (9M + 300M đất)" : "Total Member Equity", "", "OPS.thtSection='staff';go('propoor_ops')"));
+  }
   if (!activeBlk && dashRes && dashRes.block_counts) {
     const bc = dashRes.block_counts;
     const vi = getLang() === "vi";
@@ -1302,7 +1315,15 @@ function exportFiltered() { downloadXlsx(S.hh.filter(h => matchHH(h, hlFilters()
 
 function renderHouseholds() {
   const activeBlk = (typeof PP !== "undefined" && PP.activeBlock && PP.activeBlock !== "ALL") ? PP.activeBlock : val("f-block");
-  const rows = S.hh.filter(h => (!activeBlk || (h.target_group_code || "HO") === activeBlk) && matchHH(h, hlFilters()));
+  let rows = S.hh.filter(h => (!activeBlk || (h.target_group_code || "HO") === activeBlk) && matchHH(h, hlFilters()));
+  let activeTeamObj = null;
+  if (activeBlk === "THT" && typeof OPS !== "undefined" && OPS.selectedTeamId && Array.isArray(OPS.teams) && OPS.teams.length) {
+    activeTeamObj = OPS.teams.find(x => Number(x.id) === Number(OPS.selectedTeamId)) || null;
+    if (activeTeamObj) {
+      const mIds = activeTeamObj.member_households || [];
+      rows = rows.filter(h => mIds.includes(h.id));
+    }
+  }
   const catLabels = getLang() === "vi"
     ? { livestock: "Chăn nuôi", crop: "Trồng trọt", forestry: "Lâm nghiệp", nonagri: "Kinh doanh phi nông nghiệp", other: "Khác" }
     : { livestock: "Livestock", crop: "Crop Farming", forestry: "Forestry", nonagri: "Non-agri Business", other: "Other" };
@@ -1329,8 +1350,15 @@ function renderHouseholds() {
   const thtMemHost = $("hl-tht-members");
   if (thtMemHost) {
     if (activeBlk === "THT") {
+      const mIds = activeTeamObj ? (activeTeamObj.member_households || []) : (rows[0] ? [rows[0].id] : []);
+      if (!mIds.length) {
+        if (hlTblWrap) hlTblWrap.style.display = "none";
+        $("hl-count").innerHTML = `0 tổ • 0 hộ gia đình (0 thành viên)${catBadge}`;
+        thtMemHost.innerHTML = `<div class="card"><div class="empty">${esc(activeTeamObj ? activeTeamObj.name_vi : "Tổ hợp tác này")} hiện chưa có dữ liệu thành viên / hộ tham gia.</div></div>`;
+        return;
+      }
       thtMemHost.innerHTML = `<div class="card"><div class="muted">${esc(t("common_loading"))}</div></div>`;
-      api("/api/ops/members?household_id=46").then(res => {
+      api(`/api/ops/members?household_id=${mIds[0]}`).then(res => {
         const mems = res.members || [];
         const thtRow = rows[0];
         if (!mems.length) {
@@ -2043,9 +2071,13 @@ function setMeKpiFilter(filterVal) {
 
 function renderMe() {
   const activeBlk = (typeof PP !== "undefined" && PP.activeBlock && PP.activeBlock !== "ALL") ? PP.activeBlock : "";
+  const activeTeamObj = (activeBlk === "THT" && typeof OPS !== "undefined" && OPS.selectedTeamId && Array.isArray(OPS.teams))
+    ? OPS.teams.find(x => Number(x.id) === Number(OPS.selectedTeamId))
+    : null;
   const base = S.hh.filter(h => {
     const tg = h.target_group_code || "HO";
     if (activeBlk ? tg !== activeBlk : tg === "MN") return false;
+    if (activeTeamObj && !(activeTeamObj.member_households || []).includes(h.id)) return false;
     return matchHH(h, { commune: val("me-commune") });
   });
   const count = test => base.filter(test).length;

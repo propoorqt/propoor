@@ -361,7 +361,14 @@
     };
     const prodItems = (prodRes.items || []).filter(x => x.log_kind !== "fixed_asset");
     const assetItems = (prodRes.items || []).filter(x => x.log_kind === "fixed_asset");
-    const thtActs = (actRes.activities || []).filter(a => a.target_group_code === "THT" || a.target_group_code === "ALL");
+    const thtActs = (actRes.activities || []).filter(a => {
+      if (a.target_group_code !== "THT" && a.target_group_code !== "ALL") return false;
+      if (memberHhs.length > 0 || /keo|THT-01/i.test((team.code || "") + " " + (team.name_vi || ""))) {
+        return true;
+      }
+      const key = (team.name_vi || "").toLowerCase();
+      return key && ((a.title_vi || "").toLowerCase().includes(key) || (a.location || "").toLowerCase().includes(key));
+    });
     const tIdx = OPS.teams.findIndex(x => x.id === team.id);
     const coverUrl = thtCoverFor(team, tIdx);
     const pdfDoc = (docRes.documents || []).find(d => (d.file_url || "").toLowerCase().endsWith(".pdf"));
