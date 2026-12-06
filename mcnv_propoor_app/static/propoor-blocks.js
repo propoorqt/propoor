@@ -126,7 +126,7 @@ function renderPortal() {
         <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
       </div>
       <div class="pp-portal-body">
-        <div class="pp-portal-title">Dashboard</div>
+        <div class="pp-portal-title">${vi ? "Bảng điều khiển" : "Dashboard"}</div>
         <div class="pp-portal-desc">${vi ? "Mở 7 chức năng tổng hợp dự án" : "Open 7 project functions"}</div>
       </div>
     </div>`;
@@ -265,7 +265,7 @@ function renderBlockTabs() {
   const vi = ppIsVi();
   const canV = id => (typeof canView === "function" ? canView(id) : true);
   const tabs = [
-    ["dashboard", vi ? "Tổng quan KPI" : "KPI Dashboard"],
+    ["dashboard", vi ? "Tổng quan chỉ số" : "KPI Dashboard"],
     ...(can("view") ? [["households", vi ? "Thành viên" : "Members"]] : []),
     ["map", vi ? "Bản đồ" : "Map"],
     ["propoor_indicators", vi ? "Chỉ số & Báo cáo" : "Indicators"],

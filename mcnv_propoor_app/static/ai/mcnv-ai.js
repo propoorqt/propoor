@@ -29,11 +29,11 @@
 
   const MCNV_QUICK_QUESTIONS_VI = [
     { label: "Phân tích hộ đang xem", q: "Phân tích chi tiết hộ gia đình tôi đang xem" },
-    { label: "Tổng quan KPI dự án", q: "Tổng quan KPI và tiến độ M&E hiện tại thế nào?" },
-    { label: "Hộ cần chú ý / thiếu GPS", q: "Có bao nhiêu hộ cần chú ý, chậm tiến độ hoặc chưa có tọa độ GPS?" },
-    { label: "Cách chấm M&E & minh chứng", q: "Quy trình nhập đợt giám sát M&E và tải ảnh minh chứng?" },
-    { label: "Cách dùng WebGIS bản đồ", q: "Hướng dẫn sử dụng bản đồ WebGIS và định vị hộ?" },
-    { label: "Xuất báo cáo Excel", q: "Cách xuất báo cáo Excel tổng hợp M&E?" }
+    { label: "Tổng quan chỉ số dự án", q: "Tổng quan KPI và tiến độ M&E hiện tại thế nào?" },
+    { label: "Hộ cần chú ý / thiếu tọa độ", q: "Có bao nhiêu hộ cần chú ý, chậm tiến độ hoặc chưa có tọa độ GPS?" },
+    { label: "Cách ghi nhận giám sát & ảnh", q: "Quy trình nhập đợt giám sát M&E và tải ảnh minh chứng?" },
+    { label: "Hướng dẫn dùng bản đồ hộ", q: "Hướng dẫn sử dụng bản đồ WebGIS và định vị hộ?" },
+    { label: "Cách xuất báo cáo Excel", q: "Cách xuất báo cáo Excel tổng hợp M&E?" }
   ];
   const MCNV_QUICK_QUESTIONS_EN = [
     { label: "Analyze open household", q: "Analyze the household profile I am currently viewing" },
@@ -55,9 +55,9 @@
         if (!d) {
           return en
             ? "No household profile is currently open.\nClick any household row in Members, Dashboard, or a WebGIS map marker to open its profile, then ask me again."
-            : "Hiện chưa có hộ nào đang mở chi tiết.\nBạn hãy bấm vào một hộ trên Bảng điều khiển, danh sách Hộ gia đình hoặc điểm trên Bản đồ WebGIS để mở hồ sơ, sau đó hỏi lại tôi nhé.";
+            : "Hiện chưa có thành viên nào đang mở chi tiết.\nBạn hãy bấm vào một thành viên trên Bảng điều khiển, danh sách Thành viên hoặc điểm trên Bản đồ để mở hồ sơ, sau đó hỏi lại tôi nhé.";
         }
-        const gps = d.lat != null && d.lng != null ? `${Number(d.lat).toFixed(5)}, ${Number(d.lng).toFixed(5)}` : (en ? "No GPS coordinates" : "Chưa có tọa độ GPS");
+        const gps = d.lat != null && d.lng != null ? `${Number(d.lat).toFixed(5)}, ${Number(d.lng).toFixed(5)}` : (en ? "No GPS coordinates" : "Chưa có tọa độ");
         const village = en ? (d.village_en || d.village_vi || d.village || "-") : (d.village_vi || d.village_name || d.village || "-");
         const commune = en ? (d.commune_en || d.commune_vi || d.commune || "-") : (d.commune_vi || d.commune_name || d.commune || "-");
         const rounds = Array.isArray(d.rounds) ? d.rounds.length : (d.round_count || 0);
@@ -77,8 +77,8 @@
           `• Mô hình sinh kế: ${d.model_type || "-"}`,
           `• Định mức hỗ trợ: ${fmtNum(d.support_amount_vnd)} VNĐ`,
           `• Trạng thái xác minh: ${d.verified ? "Đã xác minh" : "Chưa xác minh"}`,
-          `• Tọa độ GPS: ${gps}`,
-          `• Số đợt giám sát M&E đã ghi nhận: ${rounds}`
+          `• Tọa độ: ${gps}`,
+          `• Số đợt giám sát đã ghi nhận: ${rounds}`
         ];
         if (d.livelihood && d.livelihood.disbursement_status) {
           lines.push(`• Giải ngân: ${d.livelihood.disbursement_status}`);

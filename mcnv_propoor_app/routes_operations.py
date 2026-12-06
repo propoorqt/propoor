@@ -386,7 +386,7 @@ def update_finance(entry_id: int, payload: FinLogIn, db: Session = Depends(get_d
     require(user, "edit", "create")
     row = db.query(FinancialLogEntry).filter(FinancialLogEntry.id == entry_id).first()
     if not row:
-        raise HTTPException(404, "Not found")
+        raise HTTPException(404, "Không tìm thấy dữ liệu")
     for k, v in payload.model_dump().items():
         setattr(row, k, v)
     db.commit()
@@ -398,7 +398,7 @@ def delete_finance(entry_id: int, db: Session = Depends(get_db), user=Depends(ge
     require(user, "delete", "edit")
     row = db.query(FinancialLogEntry).filter(FinancialLogEntry.id == entry_id).first()
     if not row:
-        raise HTTPException(404, "Not found")
+        raise HTTPException(404, "Không tìm thấy dữ liệu")
     db.delete(row)
     db.commit()
     return {"ok": True}
@@ -456,7 +456,7 @@ def delete_attendance(att_id: int, db: Session = Depends(get_db), user=Depends(g
     require(user, "delete", "edit")
     row = db.query(AttendanceLog).filter(AttendanceLog.id == att_id).first()
     if not row:
-        raise HTTPException(404, "Not found")
+        raise HTTPException(404, "Không tìm thấy dữ liệu")
     db.delete(row)
     db.commit()
     return {"ok": True}
@@ -527,7 +527,7 @@ def update_production(pid: int, payload: ProdLogIn, db: Session = Depends(get_db
     require(user, "edit", "create")
     row = db.query(ProductionLog).filter(ProductionLog.id == pid).first()
     if not row:
-        raise HTTPException(404, "Not found")
+        raise HTTPException(404, "Không tìm thấy dữ liệu")
     for k, v in payload.model_dump().items():
         setattr(row, k, v)
     db.commit()
@@ -540,7 +540,7 @@ def get_household_relations(hh_id: int, db: Session = Depends(get_db), user=Depe
     from models import ProjectActivity
     hh = db.query(Household).filter(Household.id == hh_id).first()
     if not hh:
-        raise HTTPException(404, "Household not found")
+        raise HTTPException(404, "Không tìm thấy thành viên")
     tg = hh.target_group_code or "HO"
     acts = db.query(ProjectActivity).filter(ProjectActivity.target_group_code == tg).order_by(ProjectActivity.start_date.desc(), ProjectActivity.id.desc()).all()
     prod_rows = db.query(ProductionLog).filter(ProductionLog.household_id == hh_id).order_by(ProductionLog.log_date.desc(), ProductionLog.id.desc()).all()
@@ -599,7 +599,7 @@ def delete_production(pid: int, db: Session = Depends(get_db), user=Depends(get_
     require(user, "delete", "edit")
     row = db.query(ProductionLog).filter(ProductionLog.id == pid).first()
     if not row:
-        raise HTTPException(404, "Not found")
+        raise HTTPException(404, "Không tìm thấy dữ liệu")
     db.delete(row)
     db.commit()
     return {"ok": True}
@@ -671,7 +671,7 @@ def delete_document(doc_id: int, db: Session = Depends(get_db), user=Depends(get
     require(user, "delete", "edit")
     row = db.query(ProjectDocument).filter(ProjectDocument.id == doc_id).first()
     if not row:
-        raise HTTPException(404, "Not found")
+        raise HTTPException(404, "Không tìm thấy dữ liệu")
     db.delete(row)
     db.commit()
     return {"ok": True}
@@ -736,7 +736,7 @@ def delete_leader_check(cid: int, db: Session = Depends(get_db), user=Depends(ge
     require(user, "delete", "edit")
     row = db.query(LeaderCheckLog).filter(LeaderCheckLog.id == cid).first()
     if not row:
-        raise HTTPException(404, "Not found")
+        raise HTTPException(404, "Không tìm thấy dữ liệu")
     db.delete(row)
     db.commit()
     return {"ok": True}

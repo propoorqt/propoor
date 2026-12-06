@@ -272,7 +272,7 @@ def update_ho_plan(plan_id: int, payload: HoPlanIn, db: Session = Depends(get_db
     require(user, "edit", "create")
     p = db.query(HouseholdProductionPlan).filter(HouseholdProductionPlan.id == plan_id).first()
     if not p:
-        raise HTTPException(404, "Plan not found")
+        raise HTTPException(404, "Không tìm thấy kế hoạch")
     data = payload.dict()
     b_rows = data.pop("budget_rows", None)
     r_rows = data.pop("risk_rows", None)
@@ -296,7 +296,7 @@ def delete_ho_plan(plan_id: int, db: Session = Depends(get_db), user=Depends(get
     require(user, "delete", "edit")
     p = db.query(HouseholdProductionPlan).filter(HouseholdProductionPlan.id == plan_id).first()
     if not p:
-        raise HTTPException(404, "Plan not found")
+        raise HTTPException(404, "Không tìm thấy kế hoạch")
     db.delete(p)
     db.commit()
     return {"ok": True}

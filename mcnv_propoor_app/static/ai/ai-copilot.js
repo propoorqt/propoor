@@ -30,16 +30,16 @@
           <div class="ai-header-sub"></div>
         </div>
         <div class="ai-header-actions">
-          <button type="button" class="ai-icon-btn" data-ai-settings>Proxy</button>
+          <button type="button" class="ai-icon-btn" data-ai-settings>Cài đặt</button>
           <button type="button" class="ai-icon-btn" data-ai-close title="Đóng">✕</button>
         </div>
       </div>
       <div class="ai-settings">
-        <div class="ai-settings-label">Cấu hình Endpoint Proxy (Tùy chọn — Không lưu API Key trên trình duyệt)</div>
-        <input type="url" data-ai-proxy-input placeholder="https://your-proxy.example/api/chat (để trống = Local Engine)" autocomplete="off" />
+        <div class="ai-settings-label">Cấu hình máy chủ AI mở rộng (Tùy chọn — không lưu khóa bí mật trên trình duyệt)</div>
+        <input type="url" data-ai-proxy-input placeholder="https://... (để trống để dùng Trợ lý nội bộ)" autocomplete="off" />
         <div class="ai-settings-btns">
           <button type="button" class="ai-btn ai-btn-outline" data-ai-clear-proxy>Xóa</button>
-          <button type="button" class="ai-btn ai-btn-primary" data-ai-save-proxy>Lưu Proxy</button>
+          <button type="button" class="ai-btn ai-btn-primary" data-ai-save-proxy>Lưu cấu hình</button>
         </div>
       </div>
       <div class="ai-quick-chips"></div>
@@ -102,8 +102,8 @@
       const proxy = getProxyUrl();
       proxyInput.value = proxy;
       modeBadge.textContent = proxy
-        ? "Chế độ: Proxy Quản trị (Fallback Nội bộ)"
-        : "Chế độ: Local Knowledge Engine (0 giây · Offline Ready)";
+        ? "Chế độ: Trợ lý trực tuyến (Tự động dự phòng nội bộ)"
+        : "Chế độ: Trợ lý nội bộ (Phản hồi tức thì · Dùng được ngoại tuyến)";
     }
 
     function appendMsg(role, text) {
@@ -130,7 +130,7 @@
         return;
       }
 
-      const pending = appendMsg("bot", "Đang truy vấn Endpoint Proxy...");
+      const pending = appendMsg("bot", "Đang tìm câu trả lời...");
       const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
       const timer = controller ? setTimeout(() => controller.abort(), opts.timeoutMs) : null;
 
@@ -148,9 +148,9 @@
           data.answer || data.reply || K.matchKnowledge(q, context, opts.rules, opts.fallbackText);
       } catch (err) {
         pending.textContent =
-          "Không kết nối được Proxy (" +
+          "Không kết nối được máy chủ mở rộng (" +
           err.message +
-          "). Phản hồi từ Local Knowledge Engine:\n\n" +
+          "). Phản hồi từ Trợ lý nội bộ:\n\n" +
           K.matchKnowledge(q, context, opts.rules, opts.fallbackText);
       } finally {
         if (timer) clearTimeout(timer);
