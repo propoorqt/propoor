@@ -1185,6 +1185,42 @@ def list_photo_logs(
     if village_name and village_name != "ALL":
         q = q.filter(FieldPhotoLog.village_name == village_name)
     rows = q.order_by(FieldPhotoLog.village_name.asc(), FieldPhotoLog.id.desc()).all()
+    if not _is_privileged(user):
+        role_code = getattr(getattr(user, "role", None), "code", "") or ""
+        if role_code in ("viewer", "guest"):
+            rows = []
+        else:
+            from routes_operations import _allowed_tht_team_ids
+            from models import CooperativeTeam, HouseholdMember
+            allowed_tht = _allowed_tht_team_ids(db, user) or set()
+            tht_member_names = set()
+            if allowed_tht:
+                teams = db.query(CooperativeTeam).filter(CooperativeTeam.id.in_(list(allowed_tht))).all()
+                hh_ids = set()
+                for tm in teams:
+                    if tm.leader_name:
+                        tht_member_names.add(tm.leader_name.strip().lower())
+                    try:
+                        hh_ids.update(json.loads(tm.member_households_json or "[]"))
+                    except Exception:
+                        pass
+                if hh_ids:
+                    for m in db.query(HouseholdMember).filter(HouseholdMember.household_id.in_(list(hh_ids))).all():
+                        if m.full_name:
+                            tht_member_names.add(m.full_name.strip().lower())
+            uname = (getattr(user, "username", "") or "").strip().lower()
+            fname = (getattr(user, "full_name", "") or "").strip().lower()
+            filtered_rows = []
+            for p in rows:
+                is_owner = (p.created_by == user.id) or (uname and (p.photographer_username or "").strip().lower() == uname)
+                is_same_tht = (
+                    p.target_group_code == "THT"
+                    and bool(allowed_tht)
+                    and ((p.photographer_name or "").strip().lower() in tht_member_names or fname in tht_member_names)
+                )
+                if is_owner or is_same_tht:
+                    filtered_rows.append(p)
+            rows = filtered_rows
     return {
         "photos": [
             {
