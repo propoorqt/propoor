@@ -369,26 +369,29 @@
     const en = isEn();
     const bySrc = fs.by_source || {};
     const hasChartData = ((bySrc.project || 0) + (bySrc.family || 0) + (bySrc.tht || 0)) > 0;
+    const attSum = attRes.summary || {};
     const secMenus = en ? [
       { id: "staff", icon: "👥", title: "1. Staff & Members", sub: `${contractMembers.length} members (${hhGroupCount} HH, 2/family) • Cash: ${moneyVal(totalMemberContrib)}` },
-      { id: "prod", icon: "🌱", title: "2. Production Logbook", sub: `${prodItems.length} production & supply records` },
-      { id: "fin", icon: "💰", title: "3. Financial Logbook", sub: `In: ${moneyVal(fs.total_in)} | Out: ${moneyVal(fs.total_out)}` },
-      { id: "plan", icon: "📅", title: "4. Workplan & Progress", sub: `${thtActs.length} planned activities` },
-      { id: "asset", icon: "🚜", title: "5. Fixed Assets", sub: `${assetItems.length} equipment & facilities` },
-      { id: "doc", icon: "📁", title: "6. Documents", sub: `${(docRes.documents || []).length} training, plans, charters, contracts` },
+      { id: "att", icon: "⏱️", title: "2. Attendance & Participation", sub: `${attSum.total_hours || 0}h (${attSum.total_days || 0} days) • Quick check-in & late deduction` },
+      { id: "prod", icon: "🌱", title: "3. Production Logbook", sub: `${prodItems.length} production & supply records` },
+      { id: "fin", icon: "💰", title: "4. Financial Logbook", sub: `In: ${moneyVal(fs.total_in)} | Out: ${moneyVal(fs.total_out)}` },
+      { id: "plan", icon: "📅", title: "5. Workplan & Progress", sub: `${thtActs.length} planned activities` },
+      { id: "asset", icon: "🚜", title: "6. Fixed Assets", sub: `${assetItems.length} equipment & facilities` },
+      { id: "doc", icon: "📁", title: "7. Documents", sub: `${(docRes.documents || []).length} training, plans, charters, contracts` },
     ] : [
       { id: "staff", icon: "👥", title: "1. Danh sách Nhân sự", sub: `${contractMembers.length} thành viên (${hhGroupCount} hộ, 2 người/hộ) • Tiền mặt: ${moneyVal(totalMemberContrib)}` },
-      { id: "prod", icon: "🌱", title: "2. Nhật ký Sản xuất", sub: `${prodItems.length} bản ghi nhật ký SX & sổ vật tư` },
-      { id: "fin", icon: "💰", title: "3. Nhật ký Tài chính", sub: `Thu: ${moneyVal(fs.total_in)} | Chi: ${moneyVal(fs.total_out)}` },
-      { id: "plan", icon: "📅", title: "4. Kế hoạch Tiến độ", sub: `${thtActs.length} kế hoạch hoạt động` },
-      { id: "asset", icon: "🚜", title: "5. Tài sản Cố định", sub: `${assetItems.length} tài sản, máy móc, nhà xưởng` },
-      { id: "doc", icon: "📁", title: "6. Tài liệu", sub: `${(docRes.documents || []).length} hồ sơ, phương án, quy chế, hợp đồng` },
+      { id: "att", icon: "⏱️", title: "2. Chấm công & Tham gia", sub: `${attSum.total_hours || 0} giờ (${attSum.total_days || 0} công) • Chấm nhanh & trừ muộn` },
+      { id: "prod", icon: "🌱", title: "3. Nhật ký Sản xuất", sub: `${prodItems.length} bản ghi nhật ký SX & sổ vật tư` },
+      { id: "fin", icon: "💰", title: "4. Nhật ký Tài chính", sub: `Thu: ${moneyVal(fs.total_in)} | Chi: ${moneyVal(fs.total_out)}` },
+      { id: "plan", icon: "📅", title: "5. Kế hoạch Tiến độ", sub: `${thtActs.length} kế hoạch hoạt động` },
+      { id: "asset", icon: "🚜", title: "6. Tài sản Cố định", sub: `${assetItems.length} tài sản, máy móc, nhà xưởng` },
+      { id: "doc", icon: "📁", title: "7. Tài liệu", sub: `${(docRes.documents || []).length} hồ sơ, phương án, quy chế, hợp đồng` },
     ];
 
     const secHeaderNav = OPS.thtSection ? `
-      <div class="card" style="padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="btn ghost sm" onclick="setThtSection(null)">← ${en ? "6 Cooperative Sections" : "6 mục Tổ hợp tác"}</button>
-        <div style="display:flex;gap:5px;flex-wrap:wrap;">
+      <div class="card pp-tht-secnav" style="padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn ghost sm" onclick="setThtSection(null)">← ${en ? "7 Cooperative Sections" : "7 mục Tổ hợp tác"}</button>
+        <div class="pp-tht-secnav-pills" style="display:flex;gap:5px;flex-wrap:wrap;">
           ${secMenus.map(m => `<button type="button" class="pp-tab-btn${OPS.thtSection === m.id ? " active" : ""}" style="padding:5px 10px;font-size:12px;" onclick="setThtSection('${m.id}')">${m.icon} ${esc(m.title)}</button>`).join("")}
         </div>
       </div>` : "";
@@ -405,16 +408,80 @@
           </div>`).join("")}
       </div>` : "";
 
+    const secAttHtml = OPS.thtSection === "att" ? `
+          <!-- 2. CHẤM CÔNG & THAM GIA -->
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+              <h3 style="margin:0;color:#1B5E20;">⏱️ ${en ? "Flexible Attendance & Participation" : "2. Chấm công Linh hoạt & Quản lý Tham gia"}</h3>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openBatchAttendanceModal(${team.id})">⚡ ${en ? "Quick Check-in" : "Chấm công nhanh"}</button>
+                <button type="button" class="btn ghost sm" onclick="openAttendanceModal(${team.id})">+ ${en ? "Add Attendance" : "Chấm công lẻ"}</button>` : ""}
+              </div>
+            </div>
+            ${(() => {
+              const asm = attRes.summary || {};
+              const bm = attRes.by_member || [];
+              window._opsAttCache = Object.fromEntries((attRes.items || []).map(x => [x.id, x]));
+              return `
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin:10px 0;">
+                  <div class="kpi" style="padding:8px;"><div class="kpi-val" style="font-size:15px;color:#107C41;">${asm.total_hours || 0} giờ</div><div class="kpi-lbl" style="font-size:11.5px;">Tổng giờ công đóng góp</div></div>
+                  <div class="kpi" style="padding:8px;"><div class="kpi-val" style="font-size:15px;">${asm.total_days || 0} công</div><div class="kpi-lbl" style="font-size:11.5px;">Quy đổi ngày công (8h)</div></div>
+                  <div class="kpi" style="padding:8px;"><div class="kpi-val" style="font-size:15px;">${asm.present_count || 0} / ${asm.late_count || 0} / ${asm.absent_count || 0}</div><div class="kpi-lbl" style="font-size:11.5px;">Có mặt / Muộn / Vắng</div></div>
+                  <div class="kpi" style="padding:8px;"><div class="kpi-val" style="font-size:15px;color:#B45309;">${asm.total_deducted_hours || 0} giờ</div><div class="kpi-lbl" style="font-size:11.5px;">Tổng giờ trừ đi muộn</div></div>
+                </div>
+                ${bm.length ? `<div style="margin-bottom:10px;">
+                  <b style="color:#1B5E20;font-size:13px;display:block;margin-bottom:4px;">📊 Tổng hợp Thời lượng Công &amp; Tham gia theo Thành viên</b>
+                  <div class="tbl-wrap"><table>
+                    <thead><tr><th>Nhân sự</th><th class="num">Số buổi</th><th class="num">Có mặt</th><th class="num">Muộn</th><th class="num">Vắng</th><th class="num">Tham gia</th><th class="num">Giờ thực tế</th><th class="num">Trừ muộn</th><th class="num">Ngày công (8h)</th></tr></thead>
+                    <tbody>
+                      ${bm.map(m => `<tr>
+                        <td><b>${esc(m.member_name)}</b></td>
+                        <td class="num">${m.sessions_count}</td>
+                        <td class="num" style="color:#107C41;">${m.present_count}</td>
+                        <td class="num" style="color:#B45309;">${m.late_count}</td>
+                        <td class="num" style="color:#DC2626;">${m.absent_count}</td>
+                        <td class="num"><b>${m.participation_rate}%</b></td>
+                        <td class="num"><b>${m.total_hours} h</b></td>
+                        <td class="num">${m.total_deducted_hours ? `-${m.total_deducted_hours} h` : "0"}</td>
+                        <td class="num"><b style="color:#107C41;">${m.total_days}</b></td>
+                      </tr>`).join("")}
+                    </tbody>
+                  </table></div>
+                </div>` : ""}`;
+            })()}
+            <div class="tbl-wrap"><table>
+              <thead><tr><th>Ngày</th><th>Buổi</th><th>Nhân sự</th><th>Trạng thái</th><th class="num">Thực tế (Công)</th><th>Công việc</th><th class="num">Tiền công</th><th></th></tr></thead>
+              <tbody>
+                ${(attRes.items || []).map(a => {
+                  const stCls = a.attendance_status === "Vắng mặt" ? "bad" : (a.attendance_status === "Đến muộn" || a.deducted_hours > 0 ? "warn" : "ok");
+                  const stTxt = a.deducted_hours > 0 && a.attendance_status !== "Vắng mặt" ? `${a.attendance_status} (-${a.deducted_hours}h)` : (a.attendance_status || "Có mặt");
+                  return `<tr>
+                    <td>${esc(a.work_date)}</td>
+                    <td><span class="badge ${a.session === "Sáng" ? "ok" : "warn"}">${esc(a.session)}</span></td>
+                    <td><b>${esc(a.member_name)}</b></td>
+                    <td><span class="badge ${stCls}">${esc(stTxt)}</span></td>
+                    <td class="num"><b>${a.actual_hours ?? 4}h</b> <span class="muted">(${a.work_days ?? 0.5})</span></td>
+                    <td>${esc(a.task_note)}</td>
+                    <td class="num">${moneyVal(a.wage_vnd)}</td>
+                    <td style="white-space:nowrap;">
+                      ${can("edit", "create") ? `<button class="btn ghost sm" onclick="openAttendanceModal(${team.id}, window._opsAttCache[${a.id}])">✏️</button>` : ""}
+                      ${can("delete", "edit") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/attendance/${a.id}')">🗑️</button>` : ""}
+                    </td>
+                  </tr>`;
+                }).join("") || `<tr><td colspan="8" class="empty">Chưa có dữ liệu chấm công cho tổ này</td></tr>`}
+              </tbody>
+            </table></div>
+          </div>` : "";
+
     const secStaffHtml = OPS.thtSection === "staff" ? `
           <!-- 1. DANH SÁCH NHÂN SỰ -->
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
-              <h3 style="margin:0;color:#1B5E20;">1. ${en ? "Members, Capital & Attendance" : "Danh sách Nhân sự, Vốn góp & Chấm công"} (${contractMembers.length} ${en ? "members" : "thành viên"} • ${hhGroupCount} ${en ? "HH (2/family)" : "hộ, 2 người/hộ"})</h3>
-              <div style="display:flex;gap:6px;">
+              <h3 style="margin:0;color:#1B5E20;">1. ${en ? "Members & Capital" : "Danh sách Nhân sự & Vốn góp"} (${contractMembers.length} ${en ? "members" : "thành viên"} • ${hhGroupCount} ${en ? "HH (2/family)" : "hộ, 2 người/hộ"})</h3>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn ghost sm" onclick="setThtSection('att')">⏱️ ${en ? "Open Attendance" : "Mở Chấm công & Tham gia"}</button>
                 <button type="button" class="btn ghost sm" onclick="setThtSection('fin')">💰 ${en ? "Open Financial Ledger" : "Xem Nhật ký Tài chính"}</button>
                 ${can("edit", "create") ? `<button type="button" class="btn ghost sm" onclick="openTeamEditModal(${team.id})">+ ${en ? "Select Households" : "Chọn hộ tham gia"}</button>` : ""}
-                ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openBatchAttendanceModal(${team.id})">⚡ ${en ? "Quick Check-in" : "Chấm công nhanh"}</button>
-                <button type="button" class="btn ghost sm" onclick="openAttendanceModal(${team.id})">+ ${en ? "Add Attendance" : "Chấm công lẻ"}</button>` : ""}
               </div>
             </div>
             ${memberHhs.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">${memberHhs.map(h => `<span class="badge">${esc(h.smart_id)} — ${esc(h.head_name)}</span>`).join("")}</div>` : ""}
@@ -442,59 +509,6 @@
                   }).join("")}
                 </tbody>
               </table>` : ""}
-            ${(() => {
-              const asm = attRes.summary || {};
-              const bm = attRes.by_member || [];
-              window._opsAttCache = Object.fromEntries((attRes.items || []).map(x => [x.id, x]));
-              return `
-                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin:10px 0;">
-                  <div class="kpi" style="padding:8px;"><div class="kpi-val" style="font-size:15px;color:#107C41;">${asm.total_hours || 0} giờ</div><div class="kpi-lbl" style="font-size:11.5px;">Tổng giờ công đóng góp</div></div>
-                  <div class="kpi" style="padding:8px;"><div class="kpi-val" style="font-size:15px;">${asm.total_days || 0} công</div><div class="kpi-lbl" style="font-size:11.5px;">Quy đổi ngày công (8h)</div></div>
-                  <div class="kpi" style="padding:8px;"><div class="kpi-val" style="font-size:15px;">${asm.present_count || 0} / ${asm.late_count || 0} / ${asm.absent_count || 0}</div><div class="kpi-lbl" style="font-size:11.5px;">Có mặt / Muộn / Vắng</div></div>
-                  <div class="kpi" style="padding:8px;"><div class="kpi-val" style="font-size:15px;color:#B45309;">${asm.total_deducted_hours || 0} giờ</div><div class="kpi-lbl" style="font-size:11.5px;">Tổng giờ trừ đi muộn</div></div>
-                </div>
-                ${bm.length ? `<div style="margin-bottom:10px;">
-                  <b style="color:#1B5E20;font-size:13px;display:block;margin-bottom:4px;">📊 Tổng hợp Thời lượng Công &amp; Tham gia theo Thành viên</b>
-                  <table>
-                    <thead><tr><th>Nhân sự</th><th class="num">Số buổi</th><th class="num">Có mặt</th><th class="num">Muộn</th><th class="num">Vắng</th><th class="num">Tham gia</th><th class="num">Giờ thực tế</th><th class="num">Trừ muộn</th><th class="num">Ngày công (8h)</th></tr></thead>
-                    <tbody>
-                      ${bm.map(m => `<tr>
-                        <td><b>${esc(m.member_name)}</b></td>
-                        <td class="num">${m.sessions_count}</td>
-                        <td class="num" style="color:#107C41;">${m.present_count}</td>
-                        <td class="num" style="color:#B45309;">${m.late_count}</td>
-                        <td class="num" style="color:#DC2626;">${m.absent_count}</td>
-                        <td class="num"><b>${m.participation_rate}%</b></td>
-                        <td class="num"><b>${m.total_hours} h</b></td>
-                        <td class="num">${m.total_deducted_hours ? `-${m.total_deducted_hours} h` : "0"}</td>
-                        <td class="num"><b style="color:#107C41;">${m.total_days}</b></td>
-                      </tr>`).join("")}
-                    </tbody>
-                  </table>
-                </div>` : ""}`;
-            })()}
-            <table>
-              <thead><tr><th>Ngày</th><th>Buổi</th><th>Nhân sự</th><th>Trạng thái</th><th class="num">Thực tế (Công)</th><th>Công việc</th><th class="num">Tiền công</th><th></th></tr></thead>
-              <tbody>
-                ${(attRes.items || []).map(a => {
-                  const stCls = a.attendance_status === "Vắng mặt" ? "bad" : (a.attendance_status === "Đến muộn" || a.deducted_hours > 0 ? "warn" : "ok");
-                  const stTxt = a.deducted_hours > 0 && a.attendance_status !== "Vắng mặt" ? `${a.attendance_status} (-${a.deducted_hours}h)` : (a.attendance_status || "Có mặt");
-                  return `<tr>
-                    <td>${esc(a.work_date)}</td>
-                    <td><span class="badge ${a.session === "Sáng" ? "ok" : "warn"}">${esc(a.session)}</span></td>
-                    <td><b>${esc(a.member_name)}</b></td>
-                    <td><span class="badge ${stCls}">${esc(stTxt)}</span></td>
-                    <td class="num"><b>${a.actual_hours ?? 4}h</b> <span class="muted">(${a.work_days ?? 0.5})</span></td>
-                    <td>${esc(a.task_note)}</td>
-                    <td class="num">${moneyVal(a.wage_vnd)}</td>
-                    <td style="white-space:nowrap;">
-                      ${can("edit", "create") ? `<button class="btn ghost sm" onclick="openAttendanceModal(${team.id}, window._opsAttCache[${a.id}])">✏️</button>` : ""}
-                      ${can("delete", "edit") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/attendance/${a.id}')">🗑️</button>` : ""}
-                    </td>
-                  </tr>`;
-                }).join("") || `<tr><td colspan="8" class="empty">Chưa có dữ liệu chấm công cho tổ này</td></tr>`}
-              </tbody>
-            </table>
           </div>` : "";
 
     const secProdHtml = OPS.thtSection === "prod" ? `
@@ -617,7 +631,7 @@
 
       <div class="pp-tht-split">
         <!-- BÊN TRÁI: THÔNG TIN TỔ HỢP TÁC -->
-        <div class="card" style="position:sticky;top:12px;">
+        <div class="card pp-tht-left" style="position:sticky;top:12px;">
           <div style="height:150px;border-radius:6px;overflow:hidden;margin-bottom:10px;background:#E2E8F0;">
             <img src="${esc(coverUrl)}" alt="${esc(team.code)}" style="width:100%;height:100%;object-fit:cover;">
           </div>
@@ -638,12 +652,16 @@
           ${can("edit", "create") ? `<button type="button" class="btn sm" style="width:100%;margin-top:8px;justify-content:center;" onclick="openTeamEditModal(${team.id})">✏️ ${en ? "Edit Team & Members" : "Sửa thông tin Tổ & Thành viên"}</button>` : ""}
         </div>
 
-        <!-- BÊN PHẢI: KPI TỔ + 6 MENU HOẶC CHI TIẾT MỤC ĐANG CHỌN -->
-        <div style="display:flex;flex-direction:column;gap:12px;min-width:0;">
+        <!-- BÊN PHẢI: KPI TỔ + 7 MENU HOẶC CHI TIẾT MỤC ĐANG CHỌN -->
+        <div class="pp-tht-right" style="display:flex;flex-direction:column;gap:12px;min-width:0;">
           <div class="kpi-grid" style="margin-bottom:0;">
             <div class="kpi clickable" onclick="setThtSection('staff')">
               <div class="kpi-val">${contractMembers.length || memberHhs.length}</div>
               <div class="kpi-lbl">${en ? "Members" : "Thành viên THT"} (${hhGroupCount} ${en ? "HH • 2/family" : "hộ • 2 người/hộ"})</div>
+            </div>
+            <div class="kpi clickable" onclick="setThtSection('att')">
+              <div class="kpi-val" style="color:#107C41;">${attSum.total_hours || 0}h (${attSum.total_days || 0})</div>
+              <div class="kpi-lbl">${en ? "Hours / Workdays" : "Giờ công / Ngày công"}</div>
             </div>
             <div class="kpi clickable" onclick="setThtSection('staff')">
               <div class="kpi-val">${moneyVal(totalMemberContrib)}</div>
@@ -661,6 +679,7 @@
           ${secHeaderNav}
           ${secMenuGrid}
           ${secStaffHtml}
+          ${secAttHtml}
           ${secProdHtml}
           ${secFinHtml}
           ${secPlanHtml}
