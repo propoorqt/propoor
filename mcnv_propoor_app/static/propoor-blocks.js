@@ -225,18 +225,18 @@ function renderSidebar() {
     <div class="pp-sb-nav">
       <div class="pp-sb-sec">${vi ? "CHÍNH" : "MAIN"}</div>
       ${item("dashboard", "dash", t("nav_dashboard"))}
-      ${item("propoor_leaders", "home", t("nav_propoor_leaders"))}
       ${item("map", "map", t("nav_map"))}
 
       <div class="pp-sb-sec">${vi ? "QUẢN LÝ KHỐI" : "BLOCK MANAGEMENT"}</div>
       ${can("view") ? item("households", "users", vi ? "Thành viên" : "Members") : ""}
+      ${PP.activeBlock === "THT" ? item("propoor_ops", "doc", vi ? "Sổ tay Vận hành & THT" : "Operations & THT") : ""}
+      ${(PP.activeBlock === "HO" || PP.activeBlock === "ALL") ? item("ho_plans", "doc", vi ? "Kế hoạch Chăn nuôi Hộ (42)" : "Household Plans (42)") : ""}
+      ${(PP.activeBlock === "MN" || PP.activeBlock === "ALL") ? item("mn_milk", "doc", t("nav_mn_milk")) : ""}
+      ${can("view") ? item("me", "doc", t("nav_me")) : ""}
       ${can("view") ? item("forms", "doc", t("nav_forms")) : ""}
       ${item("propoor_indicators", "chart", vi ? "Chỉ số & Báo cáo" : "Indicators & Report")}
-      ${(PP.activeBlock === "MN" || PP.activeBlock === "ALL") ? item("mn_milk", "doc", t("nav_mn_milk")) : ""}
-      ${(PP.activeBlock === "HO" || PP.activeBlock === "ALL") ? item("ho_plans", "doc", vi ? "Kế hoạch Chăn nuôi Hộ (42)" : "Household Plans (42)") : ""}
-      ${can("view") ? item("me", "doc", t("nav_me")) : ""}
+      ${item("propoor_leaders", "home", t("nav_propoor_leaders"))}
       ${item("propoor_photos", "cam", vi ? `Thư viện ảnh (${ppPhotoCount()})` : `Photos (${ppPhotoCount()})`)}
-      ${PP.activeBlock === "THT" ? item("propoor_ops", "doc", vi ? "Sổ tay Vận hành & THT" : "Operations & THT") : ""}
       ${can("view") ? item("quality", "check", t("nav_quality")) : ""}
 
       <div class="pp-sb-sec">${vi ? "KẾ HOẠCH & TÀI CHÍNH" : "PLANNING & FINANCE"}</div>
@@ -267,17 +267,14 @@ function renderBlockTabs() {
   const tabs = [
     ["dashboard", vi ? "Tổng quan chỉ số" : "KPI Dashboard"],
     ...(can("view") ? [["households", vi ? "Thành viên" : "Members"]] : []),
-    ["map", vi ? "Bản đồ" : "Map"],
-    ["propoor_indicators", vi ? "Chỉ số & Báo cáo" : "Indicators"],
-    ...(can("view") ? [["me", vi ? "Giám sát" : "M&E"]] : []),
-    ["propoor_plan", vi ? "Kế hoạch" : "Workplan"],
-    ["propoor_budget", vi ? "Ngân sách" : "Budget"],
-    ["reports", vi ? "Xuất Báo cáo" : "Reports"],
-    ["propoor_leaders", vi ? "Trưởng thôn" : "Leaders"],
-    ["propoor_photos", vi ? `Thư viện ảnh (${ppPhotoCount()})` : `Photos (${ppPhotoCount()})`],
     ...(PP.activeBlock === "THT" ? [["propoor_ops", vi ? "Sổ tay THT" : "Operations"]] : []),
     ...(PP.activeBlock === "HO" ? [["ho_plans", vi ? "Kế hoạch Hộ (42)" : "HH Plans (42)"]] : []),
     ...(PP.activeBlock === "MN" ? [["mn_milk", vi ? "Sữa hạt & Dị ứng" : "Nut Milk & Safety"]] : []),
+    ...(can("view") ? [["me", vi ? "Giám sát" : "M&E"]] : []),
+    ["propoor_plan", vi ? "Kế hoạch" : "Workplan"],
+    ["propoor_budget", vi ? "Ngân sách" : "Budget"],
+    ["propoor_indicators", vi ? "Chỉ số & Báo cáo" : "Indicators"],
+    ["propoor_photos", vi ? `Thư viện ảnh (${ppPhotoCount()})` : `Photos (${ppPhotoCount()})`],
   ].filter(([id]) => canV(id));
   el.innerHTML = tabs.map(([id, lbl]) =>
     `<button class="pp-tab-btn pp-tab-${id}${S.view === id ? " active" : ""}" onclick="go('${id}')">${esc(lbl)}</button>`
