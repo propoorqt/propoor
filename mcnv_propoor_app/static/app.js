@@ -634,37 +634,43 @@ async function loadDash() {
   }
   const pct = k.target_households ? Math.min(100, Math.round(k.total_households / k.target_households * 100)) : 0;
   const card = (cls, v, l, extra = "", onclick = "") => `<div class="kpi ${cls}${onclick ? " clickable" : ""}"${onclick ? ` onclick="${onclick}"` : ""}><div class="kpi-val">${v}</div><div class="kpi-lbl">${esc(l)}</div>${extra}</div>`;
-  const cards = [
-    card("", `${num(k.total_households)} / ${num(k.target_households)}`, t("kpi_hh_target"), progBar(pct), can("view") ? "goHouseholds()" : ""),
-    card("", `${num(k.verified_households)} / ${num(k.total_households)}`, t("kpi_verified"), "", can("view") ? "goHouseholds({'hl-ver':'yes'})" : ""),
-    card("", num(k.total_budget_m), t("kpi_budget_m"), "", "go('reports')"),
-    card("", num(k.total_delivered_m), t("kpi_delivered_m"), "", "go('reports')"),
-    card("", `${k.woman_headed_pct}%`, t("kpi_woman_pct"), "", can("view") ? "goHouseholds()" : ""),
-    card("", num(k.monitored_households), t("kpi_monitored_hh"), "", can("view") ? "goMeFiltered('monitored')" : ""),
-    card(k.not_monitored_households ? "warn" : "", num(k.not_monitored_households), t("kpi_not_monitored"), "", can("view") ? "goMeFiltered('not')" : ""),
-    card(k.delayed_households ? "warn" : "", num(k.delayed_households), `${t("kpi_delayed")} (${t("kpi_delayed_hint")} ${k.delay_threshold}%)`, "", can("view") ? "goMeFiltered('delayed')" : ""),
-    card(k.risk_alerts ? "bad" : "", num(k.risk_alerts), t("kpi_risk_alerts"), "", can("view") ? "goMeFiltered('risk')" : "")
-  ];
-  if (activeBlk === "THT" && k.total_households > 0) {
-    const vi = getLang() === "vi";
-    cards.push(card("", "9 triệu đ", vi ? "Tiền mặt TV đóng góp" : "Member Cash Contrib", "", "OPS.thtSection='staff';go('propoor_ops')"));
-    cards.push(card("", "309 triệu đ", vi ? "Tổng vốn góp TV (9M + 300M đất)" : "Total Member Equity", "", "OPS.thtSection='staff';go('propoor_ops')"));
-  }
-  if (!activeBlk && dashRes && dashRes.block_counts) {
-    const bc = dashRes.block_counts;
-    const vi = getLang() === "vi";
-    cards.push(card("", `${num(bc.HO || 0)} ${vi ? "hộ" : "HH"}`, vi ? "Hộ cá thể (không gồm Trường MN)" : "Individual HH (excl. Schools)", "", "selectPropoorBlock('HO')"));
-    cards.push(card("", `${num(bc.THT || 0)} ${vi ? `tổ (${bc.THT_households || 4} hộ)` : "teams"}`, vi ? "Tổ hợp tác (Vườn ươm: 4 hộ)" : "Cooperatives", "", "selectPropoorBlock('THT')"));
-    cards.push(card("", `${num(bc.MN || 0)} ${vi ? "trường" : "schools"}`, vi ? "Trường Mầm non (HP & HL)" : "Kindergartens", "", "selectPropoorBlock('MN')"));
-  }
-  if (can("view")) cards.push(card(k.unlocated_households ? "mute" : "", num(k.unlocated_households), t("kpi_unlocated"), "", "goHouseholds({'hl-gps':'no'})"));
-  if (mnRes && mnRes.kpis && (typeof canView !== "function" || canView("mn_milk"))) {
-    const mk = mnRes.kpis;
-    const vi = getLang() === "vi";
-    cards.push(card("", `${num(mk.total_sessions)} (${num(mk.total_liters, 1)} L)`, vi ? "Mầm non: Buổi uống sữa hạt" : "Kindergarten: Milk Sessions", "", "if(typeof MN!=='undefined')MN.tab='milk';go('mn_milk')"));
-    cards.push(card("", `${num(mk.full_rate, 1)}% / ${num(mk.hygiene_rate, 1)}%`, vi ? "Mầm non: Uống hết / Đạt VS" : "Kindergarten: Full / Hygiene", "", "if(typeof MN!=='undefined')MN.tab='milk';go('mn_milk')"));
-    if (typeof PP !== "undefined" && PP.activeBlock === "MN") {
-      cards.push(card((mk.active_allergies || mk.total_incidents) ? "warn" : "", `${num(mk.active_allergies)} / ${num(mk.total_incidents)}`, vi ? "Mầm non: Trẻ dị ứng / Sự cố" : "Kindergarten: Allergies / Incidents", "", "if(typeof MN!=='undefined')MN.tab='allergy';go('mn_milk')"));
+  const viDash = getLang() === "vi";
+  let cards = [];
+  if (activeBlk === "MN") {
+    cards = [card("", `${num(k.total_households)}`, viDash ? "Trường Mầm non" : "Kindergartens", "", can("view") ? "goHouseholds()" : "")];
+    if (mnRes && mnRes.kpis && (typeof canView !== "function" || canView("mn_milk"))) {
+      const mk = mnRes.kpis;
+      cards.push(card("", `${num(mk.total_sessions)} (${num(mk.total_liters, 1)} L)`, viDash ? "Buổi uống sữa hạt" : "Milk Sessions", "", "if(typeof MN!=='undefined')MN.tab='milk';go('mn_milk')"));
+      cards.push(card("", `${num(mk.full_rate, 1)}% / ${num(mk.hygiene_rate, 1)}%`, viDash ? "Uống hết / Đạt VS" : "Full / Hygiene", "", "if(typeof MN!=='undefined')MN.tab='milk';go('mn_milk')"));
+      cards.push(card((mk.active_allergies || mk.total_incidents) ? "warn" : "", `${num(mk.active_allergies)} / ${num(mk.total_incidents)}`, viDash ? "Trẻ dị ứng / Sự cố" : "Allergies / Incidents", "", "if(typeof MN!=='undefined')MN.tab='allergy';go('mn_milk')"));
+    }
+  } else if (activeBlk === "THT") {
+    cards = [
+      card("", `${num(k.total_households)}`, viDash ? "Tổ / Mô hình THT" : "Cooperative Teams", "", can("view") ? "goHouseholds()" : ""),
+      card("", num(k.total_delivered_m), t("kpi_delivered_m"), "", "go('propoor_budget')"),
+      card("", k.total_households > 0 ? "9 triệu đ" : "0 đ", viDash ? "Tiền mặt TV đóng góp" : "Member Cash Contrib", "", "OPS.thtSection='staff';go('propoor_ops')"),
+      card("", k.total_households > 0 ? "309 triệu đ" : "0 đ", viDash ? "Tổng vốn góp TV (9M + 300M đất)" : "Total Member Equity", "", "OPS.thtSection='staff';go('propoor_ops')"),
+      card("", num(k.monitored_households), t("kpi_monitored_hh"), "", can("view") ? "goMeFiltered('monitored')" : ""),
+    ];
+  } else if (activeBlk) {
+    cards = [
+      card("", `${num(k.total_households)} / ${num(k.target_households)}`, t("kpi_hh_target"), progBar(pct), can("view") ? "goHouseholds()" : ""),
+      card("", num(k.total_delivered_m), t("kpi_delivered_m"), "", "go('reports')"),
+      card("", `${k.woman_headed_pct}%`, t("kpi_woman_pct"), "", can("view") ? "goHouseholds()" : ""),
+      card("", num(k.monitored_households), t("kpi_monitored_hh"), "", can("view") ? "goMeFiltered('monitored')" : ""),
+    ];
+  } else {
+    cards = [
+      card("", `${num(k.total_households)} / ${num(k.target_households)}`, t("kpi_hh_target"), progBar(pct), can("view") ? "goHouseholds()" : ""),
+      card("", num(k.total_delivered_m), t("kpi_delivered_m"), "", "go('reports')"),
+      card("", `${k.woman_headed_pct}%`, t("kpi_woman_pct"), "", can("view") ? "goHouseholds()" : ""),
+      card("", num(k.monitored_households), t("kpi_monitored_hh"), "", can("view") ? "goMeFiltered('monitored')" : ""),
+    ];
+    if (dashRes && dashRes.block_counts) {
+      const bc = dashRes.block_counts;
+      cards.push(card("", `${num(bc.HO || 0)} ${viDash ? "hộ" : "HH"}`, viDash ? "Hộ cá thể (không gồm Trường MN)" : "Individual HH (excl. Schools)", "", "selectPropoorBlock('HO')"));
+      cards.push(card("", `${num(bc.THT || 0)} ${viDash ? `tổ (${bc.THT_households || 4} hộ)` : "teams"}`, viDash ? "Tổ hợp tác (Vườn ươm: 4 hộ)" : "Cooperatives", "", "selectPropoorBlock('THT')"));
+      cards.push(card("", `${num(bc.MN || 0)} ${viDash ? "trường" : "schools"}`, viDash ? "Trường Mầm non (HP & HL)" : "Kindergartens", "", "selectPropoorBlock('MN')"));
     }
   }
   $("kpi-grid").innerHTML = cards.join("");
