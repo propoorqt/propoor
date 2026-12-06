@@ -1318,25 +1318,40 @@ function renderHouseholds() {
       <button class="btn ghost sm" onclick="focusHH(${h.id})">${esc(t("btn_on_map"))}</button></td></tr>`).join("")
     : `<tr><td colspan="12" class="empty">${esc(t("common_none"))}</td></tr>`;
 
+  const hlTblWrap = $("hl-body")?.closest(".tbl-wrap");
+  if (hlTblWrap) hlTblWrap.style.display = (activeBlk === "THT") ? "none" : "";
   const thtMemHost = $("hl-tht-members");
   if (thtMemHost) {
     if (activeBlk === "THT") {
       thtMemHost.innerHTML = `<div class="card"><div class="muted">${esc(t("common_loading"))}</div></div>`;
       api("/api/ops/members?household_id=46").then(res => {
         const mems = res.members || [];
-        if (!mems.length) { thtMemHost.innerHTML = ""; return; }
-        const parseCccd = txt => { const m = String(txt || "").match(/CCCD:\s*([0-9]+)/i); return m ? m[1] : "—"; };
+        const thtRow = rows[0];
+        if (!mems.length) {
+          if (hlTblWrap) hlTblWrap.style.display = "";
+          thtMemHost.innerHTML = "";
+          return;
+        }
+        const parseCccd = txt => { const m = String(txt || "").match(/CCCD:\s*([0-9]+)/i); return m ? m[1] : (String(txt || "").includes("***") ? "***" : "—"); };
         const parseDob = txt => { const m = String(txt || "").match(/(\d{1,2}\/\d{1,2}\/\d{4})/); return m ? m[1] : ""; };
         const parseCash = txt => { const m = String(txt || "").match(/Tiền mặt:\s*([\d\.]+)\s*đ/i) || String(txt || "").match(/([\d\.]+)\s*đ/); return m ? Number(m[1].replace(/\./g, "")) : 0; };
         const parseInKind = txt => /quyền\s*SD\s*đất|đất đai/i.test(String(txt || "")) ? "Quyền SD đất 1.000 m² (10/2026–12/2028) + Lao động" : "Lao động";
         const hhGroups = new Set(mems.map(m => { const mt = String(m.relation || "").match(/(Hộ\s*\d+)/i); return mt ? mt[1] : m.relation; })).size;
         const totCash = mems.reduce((s, m) => s + parseCash(m.role_in_model), 0);
+        const masked = mems.some(m => m.private_masked);
         $("hl-count").innerHTML = `${rows.length} tổ • ${hhGroups} hộ gia đình (${mems.length} thành viên)${catBadge}`;
         thtMemHost.innerHTML = `
+          ${thtRow ? `<div class="card" style="margin-bottom:10px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:#F0FDF4;border:1px solid #BBF7D0;">
+            <div style="font-size:13px;"><b>${esc(thtRow.smart_id)}</b> • ${esc(nm(thtRow, "activity"))} (${esc(nm(thtRow, "village"))}) • MCNV: <b style="color:#107C41;">${num(thtRow.support_amount_vnd)} đ</b></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn sm" onclick="openProfile(${thtRow.id})">📋 Hồ sơ Tổ &amp; M&amp;E</button>
+              <button type="button" class="btn ghost sm" onclick="focusHH(${thtRow.id})">🗺️ Bản đồ</button>
+            </div>
+          </div>` : ""}
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-              <h3 style="margin:0;color:#1B5E20;">👨‍👩‍👧‍👦 Danh sách Thành viên Mô hình Vườn ươm (${hhGroups} hộ gia đình • ${mems.length} thành viên • Tổng tiền mặt: ${num(totCash)} đ)</h3>
-              <button type="button" class="btn sm" onclick="if(typeof setThtSection==='function'){OPS.thtSection='staff';go('propoor_ops');}">📒 Quản lý Nhân sự &amp; Chấm công THT</button>
+              <h3 style="margin:0;color:#1B5E20;">👨‍👩‍👧‍👦 Danh sách Thành viên Mô hình Vườn ươm (${hhGroups} hộ gia đình • ${mems.length} thành viên${masked ? "" : ` • Tổng tiền mặt: ${num(totCash)} đ`})</h3>
+              <button type="button" class="btn ghost sm" onclick="if(typeof setThtSection==='function'){OPS.thtSection='staff';go('propoor_ops');}">📒 Quản lý Nhân sự &amp; Chấm công THT</button>
             </div>
             <div class="tbl-wrap"><table class="pp-mob-cards">
               <thead><tr><th>#</th><th>Hộ gia đình / Chức danh</th><th>Họ và tên</th><th>Ngày sinh</th><th>Giới tính</th><th>CCCD</th><th class="num">Tiền mặt góp (VNĐ)</th><th class="num">%</th><th>Hiện vật / Lao động</th></tr></thead>
