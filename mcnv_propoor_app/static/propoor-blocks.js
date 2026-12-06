@@ -282,6 +282,7 @@ function renderBlockTabs() {
   document.querySelectorAll("#pp-mob-bottom button[data-mob-view]").forEach(btn => {
     btn.classList.toggle("active", btn.getAttribute("data-mob-view") === S.view);
   });
+  if (typeof renderLiveClock === "function") renderLiveClock();
 }
 
 function openMobileSettings() {
@@ -1521,3 +1522,135 @@ function closeDynModal() {
   const m = $("modal-pp-dynamic");
   if (m) m.remove();
 }
+
+// ------------------------------------------------------------------------------
+// LIVE BILINGUAL (VI / EN) CLOCK & CALENDAR WIDGET
+// ------------------------------------------------------------------------------
+let _calState = { y: new Date().getFullYear(), m: new Date().getMonth(), open: false };
+
+function _fmtClockDate(d, vi) {
+  const daysVi = ["Chủ nhật", "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7"];
+  const daysEn = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const monthsEn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const yyyy = d.getFullYear();
+  if (vi) return `${daysVi[d.getDay()]}, ${dd}/${mm}/${yyyy}`;
+  return `${daysEn[d.getDay()]}, ${monthsEn[d.getMonth()]} ${dd}, ${yyyy}`;
+}
+
+function renderLiveClock() {
+  const host = $("pp-live-clock");
+  if (!host) return;
+  const now = new Date();
+  const vi = ppIsVi();
+  const hh = String(now.getHours()).padStart(2, "0");
+  const mi = String(now.getMinutes()).padStart(2, "0");
+  const ss = String(now.getSeconds()).padStart(2, "0");
+  const dateStr = _fmtClockDate(now, vi);
+
+  if (!host.querySelector(".pp-clock-pill")) {
+    host.innerHTML = `
+      <div class="pp-clock-pill" onclick="toggleLiveCal(event)" title="${vi ? "Bấm để mở Lịch tháng" : "Click to open Calendar"}">
+        <span class="pp-clock-time"><span id="pp-clk-hm">${hh}:${mi}</span>:<span id="pp-clk-s" class="pp-clock-sec">${ss}</span></span>
+        <span class="pp-clock-date" id="pp-clk-dt">📅 ${esc(dateStr)}</span>
+      </div>
+      <div class="pp-cal-pop" id="pp-cal-pop" onclick="event.stopPropagation()"></div>`;
+  } else {
+    const hmEl = $("pp-clk-hm");
+    const sEl = $("pp-clk-s");
+    const dtEl = $("pp-clk-dt");
+    if (hmEl) hmEl.textContent = `${hh}:${mi}`;
+    if (sEl) sEl.textContent = ss;
+    if (dtEl) dtEl.textContent = `📅 ${dateStr}`;
+  }
+  const popClk = $("pp-cal-bigclk");
+  if (popClk) popClk.textContent = `${hh}:${mi}:${ss}`;
+  if (_calState.open) renderLiveCalBody();
+}
+
+function renderLiveCalBody() {
+  const pop = $("pp-cal-pop");
+  if (!pop) return;
+  const vi = ppIsVi();
+  const now = new Date();
+  const y = _calState.y, m = _calState.m;
+  const firstDow = (new Date(y, m, 1).getDay() + 6) % 7; // Mon=0 .. Sun=6
+  const daysInMonth = new Date(y, m + 1, 0).getDate();
+  const monthsVi = ["Tháng 1", "Tháng 2", "Tháng 3", "Tháng 4", "Tháng 5", "Tháng 6", "Tháng 7", "Tháng 8", "Tháng 9", "Tháng 10", "Tháng 11", "Tháng 12"];
+  const monthsEn = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const dows = vi ? ["T2", "T3", "T4", "T5", "T6", "T7", "CN"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const hh = String(now.getHours()).padStart(2, "0");
+  const mi = String(now.getMinutes()).padStart(2, "0");
+  const ss = String(now.getSeconds()).padStart(2, "0");
+
+  let cells = "";
+  for (let i = 0; i < firstDow; i++) cells += `<div></div>`;
+  for (let d = 1; d <= daysInMonth; d++) {
+    const isToday = d === now.getDate() && m === now.getMonth() && y === now.getFullYear();
+    const dow = (firstDow + d - 1) % 7;
+    const cls = `pp-cal-day${isToday ? " today" : ""}${dow === 6 ? " wknd" : ""}`;
+    cells += `<div class="${cls}">${d}</div>`;
+  }
+
+  pop.innerHTML = `
+    <div style="text-align:center;padding:4px 0 8px;border-bottom:1px solid #E2E8F0;margin-bottom:8px;">
+      <div id="pp-cal-bigclk" style="font-size:24px;font-weight:900;color:#1B5E20;font-variant-numeric:tabular-nums;letter-spacing:1px;">${hh}:${mi}:${ss}</div>
+      <div style="font-size:12px;color:#475569;font-weight:600;">${esc(_fmtClockDate(now, vi))}</div>
+    </div>
+    <div class="pp-cal-head">
+      <button type="button" class="btn ghost sm" onclick="shiftLiveCal(-1)">◀</button>
+      <b style="font-size:13px;color:#0F172A;">${vi ? `${monthsVi[m]} / ${y}` : `${monthsEn[m]} ${y}`}</b>
+      <button type="button" class="btn ghost sm" onclick="shiftLiveCal(1)">▶</button>
+    </div>
+    <div class="pp-cal-grid">
+      ${dows.map(w => `<div class="pp-cal-dow">${w}</div>`).join("")}
+      ${cells}
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:6px;border-top:1px solid #E2E8F0;">
+      <button type="button" class="btn ghost sm" onclick="resetLiveCal()">${vi ? "Hôm nay" : "Today"}</button>
+      <button type="button" class="btn ghost sm" onclick="if(typeof changeLang==='function')changeLang(getLang()==='vi'?'en':'vi')">${vi ? "Switch to EN" : "Chuyển Tiếng Việt"}</button>
+    </div>`;
+}
+
+function toggleLiveCal(e) {
+  if (e) e.stopPropagation();
+  const pop = $("pp-cal-pop");
+  if (!pop) return;
+  _calState.open = !_calState.open;
+  pop.classList.toggle("on", _calState.open);
+  if (_calState.open) {
+    const now = new Date();
+    _calState.y = now.getFullYear();
+    _calState.m = now.getMonth();
+    renderLiveCalBody();
+  }
+}
+
+function shiftLiveCal(delta) {
+  let m = _calState.m + delta, y = _calState.y;
+  if (m < 0) { m = 11; y--; }
+  else if (m > 11) { m = 0; y++; }
+  _calState.m = m;
+  _calState.y = y;
+  renderLiveCalBody();
+}
+
+function resetLiveCal() {
+  const now = new Date();
+  _calState.y = now.getFullYear();
+  _calState.m = now.getMonth();
+  renderLiveCalBody();
+}
+
+document.addEventListener("click", () => {
+  if (_calState.open) {
+    _calState.open = false;
+    $("pp-cal-pop")?.classList.remove("on");
+  }
+});
+
+if (!window._ppClockTimer) {
+  window._ppClockTimer = setInterval(renderLiveClock, 1000);
+}
+document.addEventListener("DOMContentLoaded", renderLiveClock);

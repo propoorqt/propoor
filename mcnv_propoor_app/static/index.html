@@ -2255,12 +2255,46 @@
     }
     body.map-full .pp-footer { display: none !important; }
 
+    .pp-tabs-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: #F8FAFC; border-bottom: 1px solid #CBD5E1; padding: 6px 18px;
+    }
+    body.in-portal .pp-tabs-row {
+      background: #F0FDF4; border-bottom: 1px solid #BBF7D0; justify-content: flex-end; padding: 5px 18px;
+    }
+    body.map-full .pp-tabs-row { display: none !important; }
     .pp-block-tabs {
-      display: none; align-items: center; gap: 6px; flex-wrap: wrap;
-      background: #F8FAFC; border-bottom: 1px solid #CBD5E1; padding: 8px 18px;
+      display: none; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 0;
     }
     body.in-workspace .pp-block-tabs { display: flex; }
     body.map-full .pp-block-tabs { display: none !important; }
+    .pp-live-clock { position: relative; flex-shrink: 0; margin-left: auto; }
+    .pp-clock-pill {
+      display: inline-flex; align-items: center; gap: 10px;
+      background: #FFFFFF; border: 1px solid #CBD5E1; border-bottom: 2px solid #1B5E20;
+      border-radius: 6px; padding: 5px 12px; cursor: pointer;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06); user-select: none;
+    }
+    .pp-clock-pill:hover { border-color: #1B5E20; background: #F0FDF4; }
+    .pp-clock-time {
+      font-size: 18px; font-weight: 900; color: #1B5E20;
+      font-variant-numeric: tabular-nums; letter-spacing: 0.6px; line-height: 1;
+    }
+    .pp-clock-sec { color: #DC2626; }
+    .pp-clock-date { font-size: 12.5px; font-weight: 700; color: #334155; white-space: nowrap; }
+    .pp-cal-pop {
+      display: none; position: absolute; right: 0; top: calc(100% + 6px);
+      width: 286px; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px;
+      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.22); z-index: 2300; padding: 10px;
+    }
+    .pp-cal-pop.on { display: block; }
+    .pp-cal-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
+    .pp-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; font-size: 12px; }
+    .pp-cal-dow { font-weight: 800; color: #64748B; padding: 3px 0; font-size: 11px; }
+    .pp-cal-day { padding: 5px 0; border-radius: 5px; color: #0F172A; font-weight: 600; }
+    .pp-cal-day.today { background: #1B5E20; color: #FFFFFF; font-weight: 800; }
+    .pp-cal-day.wknd { color: #B91C1C; }
+    .pp-cal-day.today.wknd { color: #FFFFFF; }
     .pp-tab-btn {
       padding: 7px 15px; border-radius: 5px;
       border: 1px solid #CBD5E1; border-bottom: 3px solid #94A3B8;
@@ -2329,11 +2363,19 @@
       }
       .pp-mob-bottom button .ico { font-size: 16px; line-height: 1; }
       .pp-mob-bottom button.active { color: #1B5E20; background: #F0FDF4; }
+      .pp-tabs-row {
+        flex-direction: column !important; align-items: stretch !important;
+        gap: 4px !important; padding: 5px 8px !important;
+      }
+      .pp-live-clock { width: 100%; margin-left: 0 !important; }
+      .pp-clock-pill { width: 100%; justify-content: space-between; padding: 5px 10px !important; }
+      .pp-clock-time { font-size: 16px !important; }
+      .pp-clock-date { font-size: 11.5px !important; }
       .pp-block-tabs {
         display: grid !important;
         grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
         gap: 5px !important;
-        padding: 6px 8px !important;
+        padding: 2px 0 0 !important;
         overflow-x: visible !important;
       }
       .pp-tab-btn {
@@ -2749,7 +2791,10 @@
   <div class="body">
     <aside id="pp-sidebar" class="pp-sidebar"></aside>
     <main style="flex:1;min-width:0;display:flex;flex-direction:column;">
-      <div id="pp-block-tabs" class="pp-block-tabs"></div>
+      <div id="pp-tabs-row" class="pp-tabs-row">
+        <div id="pp-block-tabs" class="pp-block-tabs"></div>
+        <div id="pp-live-clock" class="pp-live-clock"></div>
+      </div>
       <!-- PORTAL (5 BLOCKS) -->
       <section class="view" id="v-portal"></section>
       <section class="view" id="v-tht_portal" style="padding:0;"></section>
@@ -3558,15 +3603,15 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261206-115" />
-  <script src="/static/app.js?v=20261206-115"></script>
-  <script src="/static/calculator-money.js?v=20261206-115"></script>
-  <script src="/static/validation-alerts.js?v=20261206-115"></script>
-  <script src="/static/photo-logs.js?v=20261206-115"></script>
-  <script src="/static/operations-suite.js?v=20261206-115"></script>
-  <script src="/static/propoor-blocks.js?v=20261206-115"></script>
-  <script src="/static/mn-kindergarten.js?v=20261206-115"></script>
-  <script src="/static/ho-plans.js?v=20261206-115"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261206-116" />
+  <script src="/static/app.js?v=20261206-116"></script>
+  <script src="/static/calculator-money.js?v=20261206-116"></script>
+  <script src="/static/validation-alerts.js?v=20261206-116"></script>
+  <script src="/static/photo-logs.js?v=20261206-116"></script>
+  <script src="/static/operations-suite.js?v=20261206-116"></script>
+  <script src="/static/propoor-blocks.js?v=20261206-116"></script>
+  <script src="/static/mn-kindergarten.js?v=20261206-116"></script>
+  <script src="/static/ho-plans.js?v=20261206-116"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>
