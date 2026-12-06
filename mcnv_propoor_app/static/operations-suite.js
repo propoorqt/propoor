@@ -391,19 +391,19 @@
     const secHeaderNav = OPS.thtSection ? `
       <div class="card pp-tht-secnav" style="padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
         <button type="button" class="btn ghost sm" onclick="setThtSection(null)">← ${en ? "7 Cooperative Sections" : "7 mục Tổ hợp tác"}</button>
-        <div class="pp-tht-secnav-pills" style="display:flex;gap:5px;flex-wrap:wrap;">
-          ${secMenus.map(m => `<button type="button" class="pp-tab-btn${OPS.thtSection === m.id ? " active" : ""}" style="padding:5px 10px;font-size:12px;" onclick="setThtSection('${m.id}')">${m.icon} ${esc(m.title)}</button>`).join("")}
+        <div class="pp-tht-secnav-pills">
+          ${secMenus.map(m => `<button type="button" class="pp-tab-btn${OPS.thtSection === m.id ? " active" : ""}" onclick="setThtSection('${m.id}')">${m.icon} ${esc(m.title)}</button>`).join("")}
         </div>
       </div>` : "";
 
     const secMenuGrid = !OPS.thtSection ? `
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;">
+      <div class="pp-tht-menugrid">
         ${secMenus.map(m => `
-          <div class="card" role="button" tabindex="0" onclick="setThtSection('${m.id}')" style="cursor:pointer;display:flex;align-items:flex-start;gap:12px;padding:16px;border:1.5px solid #D5E2DA;transition:transform .14s,box-shadow .14s;" onmouseover="this.style.borderColor='#1B5E20';this.style.boxShadow='0 6px 16px rgba(27,94,32,0.12)';" onmouseout="this.style.borderColor='#D5E2DA';this.style.boxShadow='';">
-            <div style="font-size:28px;line-height:1;flex-shrink:0;">${m.icon}</div>
+          <div class="card pp-tht-menucard" role="button" tabindex="0" onclick="setThtSection('${m.id}')">
+            <div class="pp-tht-menuico">${m.icon}</div>
             <div style="min-width:0;">
-              <div style="font-size:15px;font-weight:800;color:#1B5E20;margin-bottom:4px;">${esc(m.title)}</div>
-              <div style="font-size:12.5px;color:#475569;line-height:1.4;">${esc(m.sub)}</div>
+              <div class="pp-tht-menutitle">${esc(m.title)}</div>
+              <div class="pp-tht-menusub">${esc(m.sub)}</div>
             </div>
           </div>`).join("")}
       </div>` : "";
