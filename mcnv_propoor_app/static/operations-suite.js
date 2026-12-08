@@ -654,7 +654,12 @@
                   <td><b>${esc(d.title)}</b></td>
                   <td>${esc(d.uploaded_by)}</td>
                   <td>${esc(d.created_at)}</td>
-                  <td><a class="btn ghost sm" href="${esc(d.file_url)}" target="_blank">📄 Mở / Tải</a></td>
+                  <td style="white-space:nowrap;">
+                    ${(d.file_url || "").toLowerCase().endsWith(".pdf") && typeof openPdfViewerModal === "function"
+                      ? `<button type="button" class="btn ghost sm" onclick="openPdfViewerModal('${esc(encodeURI(d.file_url))}','${esc((d.title || d.file_name || "Tài liệu PDF").replace(/'/g, "\\'"))}')">📖 Đọc PDF</button> `
+                      : ""}
+                    <a class="btn ghost sm" href="${esc(encodeURI(d.file_url || ""))}" target="_blank" rel="noopener">⬇️ Tải</a>
+                  </td>
                   <td>${can("delete", "edit") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/documents/${d.id}')">🗑️</button>` : ""}</td>
                 </tr>`).join("") || `<tr><td colspan="6" class="empty">Chưa có tài liệu nào</td></tr>`}
               </tbody>
@@ -670,7 +675,7 @@
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <button type="button" class="btn ghost sm" onclick="go('dashboard')">📊 ${en ? "Model Intro & KPI" : "Giới thiệu & KPI"}</button>
-          ${pdfDoc ? `<a class="btn ghost sm" href="${esc(pdfDoc.file_url)}" target="_blank" rel="noopener">📄 ${en ? "Contract PDF" : "Hợp đồng PDF"}</a>` : ""}
+          ${pdfDoc ? `<button type="button" class="btn ghost sm" onclick="if(typeof openPdfViewerModal==='function'){openPdfViewerModal('${esc(encodeURI(pdfDoc.file_url))}','${esc((pdfDoc.title || "Hợp đồng PDF").replace(/'/g, "\\'"))}');}else{window.open('${esc(encodeURI(pdfDoc.file_url))}','_blank');}">📄 ${en ? "Contract PDF" : "Hợp đồng PDF"}</button>` : ""}
           <button type="button" class="btn ghost sm" onclick="openMoneyCalculator(null)">🧮 ${en ? "Calculator" : "Máy tính"}</button>
         </div>
       </div>

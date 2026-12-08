@@ -1204,6 +1204,18 @@ def serve_field_log_photo(fname: str):
     return FileResponse(path, headers={"Cache-Control": "public, max-age=86400"})
 
 
+def _pdf_inline_headers(safe: str) -> dict:
+    from urllib.parse import quote
+    ascii_name = safe.encode("ascii", "ignore").decode("ascii").strip() or "document.pdf"
+    if not ascii_name.lower().endswith(".pdf"):
+        ascii_name += ".pdf"
+    utf8_name = quote(safe)
+    return {
+        "Content-Disposition": f'inline; filename="{ascii_name}"; filename*=UTF-8\'\'{utf8_name}',
+        "Cache-Control": "public, max-age=86400",
+    }
+
+
 @app.get("/media/docs/{fname}")
 def serve_project_doc(fname: str):
     safe = os.path.basename(fname)
@@ -1211,14 +1223,7 @@ def serve_project_doc(fname: str):
     if not os.path.isfile(path):
         raise HTTPException(404, "Document not found")
     if safe.lower().endswith(".pdf"):
-        return FileResponse(
-            path,
-            media_type="application/pdf",
-            headers={
-                "Content-Disposition": f'inline; filename="{safe}"',
-                "Cache-Control": "public, max-age=86400",
-            },
-        )
+        return FileResponse(path, media_type="application/pdf", headers=_pdf_inline_headers(safe))
     return FileResponse(path, headers={"Cache-Control": "public, max-age=86400"})
 
 
@@ -1229,11 +1234,7 @@ def serve_ho_plan_doc(fname: str):
     if not os.path.isfile(path):
         raise HTTPException(404, "Document not found")
     if safe.lower().endswith(".pdf"):
-        return FileResponse(
-            path,
-            media_type="application/pdf",
-            headers={"Content-Disposition": f'inline; filename="{safe}"', "Cache-Control": "public, max-age=86400"},
-        )
+        return FileResponse(path, media_type="application/pdf", headers=_pdf_inline_headers(safe))
     return FileResponse(path, headers={"Cache-Control": "public, max-age=86400"})
 
 

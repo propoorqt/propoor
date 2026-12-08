@@ -130,7 +130,7 @@
                 <td class="num">${money(p.counterpart_vnd)}</td>
                 <td class="num"><b>${money(p.total_invest_vnd)}</b></td>
                 <td style="white-space:nowrap;" onclick="event.stopPropagation()">
-                  ${p.pdf_url ? `<a class="btn ghost sm" href="${esc(p.pdf_url)}" target="_blank" rel="noopener">📄 PDF</a>` : ""}
+                  ${p.pdf_url ? `<button type="button" class="btn ghost sm" onclick="if(typeof openPdfViewerModal==='function'){openPdfViewerModal('${esc(encodeURI(p.pdf_url))}','${esc((p.woman_name || p.model_title || "Kế hoạch PDF").replace(/'/g, "\\'"))}');}else{window.open('${esc(encodeURI(p.pdf_url))}','_blank');}">📄 PDF</button>` : ""}
                   ${p.doc_url ? `<a class="btn ghost sm" href="${esc(p.doc_url)}" target="_blank" rel="noopener">📝 Word</a>` : ""}
                 </td>
               </tr>
@@ -232,7 +232,7 @@
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               ${p.household_id ? `<button type="button" class="btn sm" onclick="closeDynModal();openProfile(${p.household_id})">👤 ${isVi ? "Hồ sơ Thành viên & M&E" : "Member Profile & M&E"}</button>` : ""}
               ${p.household_id && can("edit", "create") ? `<button type="button" class="btn ghost sm" onclick="closeDynModal();if(typeof openRoundForm==='function'){openProfile(${p.household_id});setTimeout(()=>openRoundForm(${p.household_id}),350);}">📝 ${isVi ? "Ghi nhận Giám sát (M&E)" : "Add M&E Round"}</button>` : ""}
-              ${p.pdf_url ? `<a class="btn ghost sm" href="${esc(p.pdf_url)}" target="_blank" rel="noopener">📄 ${isVi ? "Xem Bản Scan PDF" : "View Scan PDF"}</a>` : ""}
+              ${p.pdf_url ? `<button type="button" class="btn ghost sm" onclick="if(typeof openPdfViewerModal==='function'){openPdfViewerModal('${esc(encodeURI(p.pdf_url))}','${esc((p.woman_name || p.model_title || "Kế hoạch PDF").replace(/'/g, "\\'"))}');}else{window.open('${esc(encodeURI(p.pdf_url))}','_blank');}">📄 ${isVi ? "Xem Bản Scan PDF" : "View Scan PDF"}</button>` : ""}
               ${p.doc_url ? `<a class="btn ghost sm" href="${esc(p.doc_url)}" target="_blank" rel="noopener">📝 ${isVi ? "Tải File Word" : "Download Word"}</a>` : ""}
               <button type="button" class="btn ghost sm" onclick="printSingleHoPlan(${p.id})">🖨️ ${isVi ? "In PDF" : "Print PDF"}</button>
             </div>

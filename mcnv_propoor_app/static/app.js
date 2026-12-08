@@ -689,8 +689,20 @@ async function loadDash() {
         const selId = (typeof OPS !== "undefined" && OPS.selectedTeamId) ? Number(OPS.selectedTeamId) : 0;
         const tm = (tr.teams || []).find(x => Number(x.id) === selId) || (tr.teams || [])[0];
         if (!tm) { thtIntroEl.innerHTML = ""; return; }
-        const pdfDoc = (dr.documents || []).find(x => (x.file_url || "").toLowerCase().endsWith(".pdf"));
+        const docs = dr.documents || [];
         const notes = (tm.notes || "").replace(/\s*\(nhân công[^)]*\)/gi, "").trim();
+        const scaleTxt = tm.code === "THT-01" ? "08 thành viên (04 hộ gia đình, 2 người/hộ)" : tm.code === "THT-02" ? "27 thành viên" : "Đang cập nhật";
+        const docsHtml = docs.length ? `
+          <div style="margin-top:8px;padding-top:8px;border-top:1px solid #E2E8F0;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <b style="font-size:12.5px;color:#1B5E20;">📚 Văn bản đính kèm (${docs.length}):</b>
+            ${docs.map(d => {
+              const isPdf = (d.file_url || "").toLowerCase().endsWith(".pdf");
+              const u = encodeURI(d.file_url || "");
+              return isPdf
+                ? `<button type="button" class="btn ghost sm" onclick="openPdfViewerModal('${esc(u)}','${esc(d.title || d.file_name || "Tài liệu PDF").replace(/'/g, "\\'")}')">📄 ${esc(d.title || d.doc_category)}</button>`
+                : `<a class="btn ghost sm" href="${esc(u)}" target="_blank" rel="noopener">📝 ${esc(d.title || d.doc_category)}</a>`;
+            }).join("")}
+          </div>` : "";
         thtIntroEl.innerHTML = `
           <div class="card" style="margin-bottom:12px;border-left:4px solid #1B5E20;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
@@ -699,13 +711,13 @@ async function loadDash() {
                 <div class="muted" style="font-size:12px;">${esc(tm.code)} • ${esc(tm.team_type)} • ${esc(tm.village_name)} (${esc(tm.commune_code)})</div>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                ${pdfDoc ? `<a class="btn ghost sm" href="${esc(pdfDoc.file_url)}" target="_blank" rel="noopener">📄 Xem Hợp đồng hợp tác (PDF)</a>` : ""}
                 <button type="button" class="btn sm" onclick="go('propoor_ops')">📒 Mở Sổ tay 7 mục THT</button>
               </div>
             </div>
             <div style="font-size:13px;line-height:1.55;color:#334155;">
-              <div><b>Tổ trưởng:</b> ${esc(tm.leader_name || "Đang cập nhật")} • <b>Tọa độ:</b> ${tm.lat && tm.lng ? `${tm.lat}, ${tm.lng}` : "Chưa có"} • <b>Quy mô:</b> 08 thành viên (04 hộ gia đình, 2 người/hộ)</div>
+              <div><b>Tổ trưởng:</b> ${esc(tm.leader_name || "Đang cập nhật")} • <b>Tọa độ:</b> ${tm.lat && tm.lng ? `${tm.lat}, ${tm.lng}` : "Chưa có"} • <b>Quy mô:</b> ${scaleTxt}</div>
               ${notes ? `<div style="margin-top:6px;padding-top:6px;border-top:1px solid #E2E8F0;">${esc(notes)}</div>` : ""}
+              ${docsHtml}
             </div>
           </div>`;
       });
@@ -1425,6 +1437,27 @@ function renderHouseholds() {
 }
 
 // ---------------------------------------------------------------- profile panel
+window.openPdfViewerModal = function (url, title) {
+  const safeUrl = encodeURI(decodeURI(String(url || "")));
+  const old = document.getElementById("modal-pdf-viewer");
+  if (old) old.remove();
+  const html = `
+    <div class="modal-backdrop on" id="modal-pdf-viewer" style="z-index:10050;" onclick="if(event.target===this)this.remove()">
+      <div class="modal-box" style="max-width:1020px;width:95vw;max-height:94vh;display:flex;flex-direction:column;">
+        <div class="modal-head" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <h3 style="margin:0;font-size:15.5px;color:#1B5E20;">📄 ${esc(title || "Tài liệu PDF")}</h3>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <a class="btn ghost sm" href="${esc(safeUrl)}" target="_blank" rel="noopener">↗️ Mở tab mới</a>
+            <a class="btn ghost sm" href="${esc(safeUrl)}" download>⬇️ Tải về</a>
+            <button type="button" class="x-btn" onclick="document.getElementById('modal-pdf-viewer')?.remove()">✕</button>
+          </div>
+        </div>
+        <iframe src="${esc(safeUrl)}#view=FitH" style="width:100%;height:76vh;border:1px solid #CBD5E1;border-radius:8px;background:#F8FAFC;margin-top:8px;"></iframe>
+      </div>
+    </div>`;
+  document.body.insertAdjacentHTML("beforeend", html);
+};
+
 async function openProfile(id) {
   S.profileId = id;
   $("prof-panel").classList.add("on");
@@ -1498,7 +1531,7 @@ async function openProfile(id) {
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
               <button type="button" class="btn sm" onclick="var pl=(window._profileLinkedPlans||{})[${pl.id}];if(pl&&typeof HO_P!=='undefined'){if(!HO_P.items.some(x=>x.id===pl.id))HO_P.items.push(pl);}if(typeof openHoPlanDetail==='function'){openHoPlanDetail(${pl.id});}else{go('ho_plans');}">🔍 ${getLang() === "vi" ? "Chi tiết Kế hoạch & Dự toán" : "Full Plan & Budget"}</button>
               ${editable && typeof openHoPlanForm === "function" ? `<button type="button" class="btn ghost sm" onclick="var pl=(window._profileLinkedPlans||{})[${pl.id}];if(pl&&typeof HO_P!=='undefined'){if(!HO_P.items.some(x=>x.id===pl.id))HO_P.items.push(pl);}openHoPlanForm(${pl.id})">✏️ ${getLang() === "vi" ? "Sửa Dự toán & Rủi ro" : "Edit Plan"}</button>` : ""}
-              ${pl.pdf_url ? `<a class="btn ghost sm" href="${esc(pl.pdf_url)}" target="_blank" rel="noopener">📄 PDF</a>` : ""}
+              ${pl.pdf_url ? `<button type="button" class="btn ghost sm" onclick="if(typeof openPdfViewerModal==='function'){openPdfViewerModal('${esc(encodeURI(pl.pdf_url))}','${esc(pl.model_title || pl.woman_name || "Kế hoạch PDF").replace(/'/g, "\\'")}');}else{window.open('${esc(encodeURI(pl.pdf_url))}','_blank');}">📄 PDF</button>` : ""}
               ${pl.doc_url ? `<a class="btn ghost sm" href="${esc(pl.doc_url)}" target="_blank" rel="noopener">📝 Word</a>` : ""}
             </div>
           </div>
