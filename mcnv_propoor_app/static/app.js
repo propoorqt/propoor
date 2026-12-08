@@ -1363,7 +1363,8 @@ function renderHouseholds() {
         return;
       }
       thtMemHost.innerHTML = `<div class="card"><div class="muted">${esc(t("common_loading"))}</div></div>`;
-      api(`/api/ops/members?household_id=${mIds[0]}`).then(res => {
+      const memUrl = activeTeamObj ? `/api/ops/members?team_id=${activeTeamObj.id}` : `/api/ops/members?household_id=${mIds[0]}`;
+      api(memUrl).then(res => {
         const mems = res.members || [];
         const thtRow = rows[0];
         if (!mems.length) {
@@ -1389,7 +1390,7 @@ function renderHouseholds() {
           </div>` : ""}
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-              <h3 style="margin:0;color:#1B5E20;">👨‍👩‍👧‍👦 Danh sách Thành viên Mô hình Vườn ươm (${hhGroups} hộ gia đình • ${mems.length} thành viên${masked ? "" : ` • Tổng tiền mặt: ${num(totCash)} đ`})</h3>
+              <h3 style="margin:0;color:#1B5E20;">👨‍👩‍👧‍👦 Danh sách Thành viên ${esc(activeTeamObj ? activeTeamObj.name_vi : "Tổ hợp tác")} (${hhGroups} hộ gia đình • ${mems.length} thành viên${masked ? "" : ` • Tổng tiền mặt: ${num(totCash)} đ`})</h3>
               <button type="button" class="btn ghost sm" onclick="if(typeof setThtSection==='function'){OPS.thtSection='staff';go('propoor_ops');}">📒 Quản lý Nhân sự &amp; Chấm công THT</button>
             </div>
             <div class="tbl-wrap"><table class="pp-mob-cards">
@@ -1492,6 +1493,7 @@ async function openProfile(id) {
             <div class="rhead"><b>${esc(pl.category)}</b> <span class="badge">${esc(pl.cycle_label)}</span></div>
             <div style="font-size:12.5px;margin:4px 0;"><b>${esc(pl.model_title)}</b></div>
             <div style="font-size:12px;color:#334155;">MCNV: <b style="color:#107C41;">${num(pl.mcnv_support_vnd)} đ</b> • Đối ứng: <b>${num(pl.counterpart_vnd)} đ</b> • Tổng: <b>${num(pl.total_invest_vnd)} đ</b></div>
+            ${pl.current_income ? `<div style="font-size:12px;color:#334155;margin-top:2px;">💵 Thu nhập hiện tại: <b>${esc(pl.current_income)}</b></div>` : ""}
             ${pl.expected_income_text ? `<div style="font-size:12px;color:#1B5E20;margin-top:2px;">📈 ${esc(pl.expected_income_text)}</div>` : ""}
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
               <button type="button" class="btn sm" onclick="var pl=(window._profileLinkedPlans||{})[${pl.id}];if(pl&&typeof HO_P!=='undefined'){if(!HO_P.items.some(x=>x.id===pl.id))HO_P.items.push(pl);}if(typeof openHoPlanDetail==='function'){openHoPlanDetail(${pl.id});}else{go('ho_plans');}">🔍 ${getLang() === "vi" ? "Chi tiết Kế hoạch & Dự toán" : "Full Plan & Budget"}</button>
@@ -2010,11 +2012,12 @@ async function submitHhForm(e) {
   const lat = val("f-lat"), lng = val("f-lng");
   const hasCoord = lat !== "" && lng !== "";
   if ((lat === "") !== (lng === "")) { toast(t("fm_lat") + " / " + t("fm_lng"), true); return; }
+  const rawMoney = v => typeof window.ppRawMoney === "function" ? window.ppRawMoney(v) : (Number(String(v || "").replace(/[^\d]/g, "")) || 0);
   const common = {
     head_name: val("f-head").trim(), beneficiary_woman_name: val("f-woman").trim(), is_woman_headed: chk("f-womanhead"),
-    ethnicity: val("f-eth"), poverty_status: val("f-pov"), member_count: +val("f-members"), phone: val("f-phone").trim(),
+    ethnicity: val("f-eth"), poverty_status: val("f-pov"), member_count: parseInt(val("f-members"), 10) || 1, phone: val("f-phone").trim(),
     activity_name_vi: val("f-act").trim(), activity_name_en: val("f-act-en").trim() || val("f-act").trim(),
-    support_amount_vnd: +val("f-amount"), verified: chk("f-verified"),
+    support_amount_vnd: rawMoney(val("f-amount")), verified: chk("f-verified"),
     counterpart_description: val("f-counterpart-desc").trim(), disbursement_status: val("f-disb"),
     key_person_name: val("f-key-name").trim(), key_person_phone: val("f-key-phone").trim(),
     current_stage: val("f-stage"), household_status: val("f-hhstatus"),

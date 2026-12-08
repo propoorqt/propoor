@@ -328,15 +328,16 @@ def export_ho_plans_excel(
     thin = Side(border_style="thin", color="D0D7DE")
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
 
-    ws.merge_cells("A1:L1")
+    wb.properties.creator = "Lộc Vũ Trung"
+    ws.merge_cells("A1:M1")
     ws["A1"] = "TỔNG HỢP KẾ HOẠCH SẢN XUẤT HỘ CÁ THỂ — DỰ ÁN PRO-POOR MCNV"
     ws["A1"].font = Font(name="Arial", size=13, bold=True, color="1B5E20")
     ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
 
     headers = [
-        "STT", "Phụ nữ hưởng lợi", "Chủ hộ", "Thôn", "Xã", "Loại hình chăn nuôi",
+        "STT", "Phụ nữ hưởng lợi", "Chủ hộ", "Thôn", "Xã", "Loại hình sinh kế",
         "Chu kỳ", "MCNV hỗ trợ (VNĐ)", "Đối ứng hộ (VNĐ)", "Tổng đầu tư (VNĐ)",
-        "Tăng thu nhập kỳ vọng", "Trạng thái",
+        "Tăng thu nhập kỳ vọng", "Trạng thái", "Thu nhập hiện tại",
     ]
     for ci, h in enumerate(headers, 1):
         cell = ws.cell(row=3, column=ci, value=h)
@@ -349,7 +350,7 @@ def export_ho_plans_excel(
         vals = [
             ri - 3, p.woman_name, p.head_name, p.village_name, p.commune_name,
             p.category, p.cycle_label, p.mcnv_support_vnd or 0, p.counterpart_vnd or 0,
-            f"=H{ri}+I{ri}", p.expected_income_text, p.status,
+            f"=H{ri}+I{ri}", p.expected_income_text, p.status, p.current_income or "",
         ]
         for ci, v in enumerate(vals, 1):
             c = ws.cell(row=ri, column=ci, value=v)
@@ -369,7 +370,7 @@ def export_ho_plans_excel(
         c.number_format = "#,##0"
         c.border = border
 
-    for col_idx, w in enumerate([6, 22, 20, 14, 14, 24, 20, 18, 18, 18, 32, 16], 1):
+    for col_idx, w in enumerate([6, 22, 20, 14, 14, 24, 20, 18, 18, 18, 32, 16, 26], 1):
         ws.column_dimensions[openpyxl.utils.get_column_letter(col_idx)].width = w
 
     # Summary sheet using COUNTIF / SUMIF formulas

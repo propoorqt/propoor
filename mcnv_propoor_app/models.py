@@ -493,6 +493,26 @@ class MnIncident(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
+class MnGardenLog(Base):
+    """Clean vegetable garden activity & harvest log for Kindergartens (MN)."""
+    __tablename__ = "mn_garden_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    school_id = Column(Integer, ForeignKey("households.id"), nullable=False, index=True)
+    site_name = Column(String(160), default="")
+    log_date = Column(String(20), nullable=False, index=True)
+    crop_type = Column(String(120), default="")  # Rau cải, mồng tơi, rau dền, bầu bí...
+    area_m2 = Column(Float, default=0.0)
+    activity_type = Column(String(60), default="Chăm sóc")  # Gieo trồng / Chăm sóc / Thu hoạch / Vệ sinh vườn
+    harvest_kg = Column(Float, default=0.0)
+    used_for_kitchen_kg = Column(Float, default=0.0)
+    hygiene_ok = Column(String(20), default="Đạt")  # Đạt / Cần cải thiện
+    teacher_in_charge = Column(String(120), default="")
+    notes = Column(Text, default="")
+    created_by = Column(Integer, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
 class FieldPhotoLog(Base):
     """Field photo log with automatic GPS, location, photographer watermark (max 500px)."""
     __tablename__ = "field_photo_logs"

@@ -13,9 +13,19 @@ from sqlalchemy.orm import Session
 
 from auth import allowed_blocks_of, audit, get_current_user, require
 from database import get_db
-from models import Commune, Household, MnChildAllergy, MnIncident, MnMilkLog, Village
+from models import Commune, Household, MnChildAllergy, MnGardenLog, MnIncident, MnMilkLog, Village
 
 router = APIRouter(prefix="/api/mn", tags=["kindergarten"])
+
+HL_SITES = [
+    "A Xóc – Cha Lỳ",
+    "Cù Bai",
+    "Tà Păng",
+    "Tà Leng",
+    "Sê Pu",
+    "Cuôi",
+    "Tri",
+]
 
 MN_FORMULAS = [
     {"code": "CT01", "vi": "Đậu nành + Óc chó + Ngô tươi", "en": "Soybean + Walnut + Sweet Corn"},
@@ -133,9 +143,24 @@ class IncidentIn(BaseModel):
     reported_by: str = ""
 
 
+class GardenLogIn(BaseModel):
+    school_id: int
+    site_name: str = ""
+    log_date: str
+    crop_type: str = ""
+    area_m2: float = 0.0
+    activity_type: str = "Chăm sóc"
+    harvest_kg: float = 0.0
+    used_for_kitchen_kg: float = 0.0
+    hygiene_ok: str = "Đạt"
+    teacher_in_charge: str = ""
+    notes: str = ""
+
+
 @router.get("/summary")
 def mn_summary(
     school_id: Optional[int] = Query(None),
+    site_name: Optional[str] = Query(None),
     month: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
@@ -145,15 +170,24 @@ def mn_summary(
     q_logs = db.query(MnMilkLog)
     q_all = db.query(MnChildAllergy).filter(MnChildAllergy.is_active == True)  # noqa: E712
     q_inc = db.query(MnIncident)
+    q_grd = db.query(MnGardenLog)
     if school_id:
         q_logs = q_logs.filter(MnMilkLog.school_id == school_id)
         q_all = q_all.filter(MnChildAllergy.school_id == school_id)
         q_inc = q_inc.filter(MnIncident.school_id == school_id)
+        q_grd = q_grd.filter(MnGardenLog.school_id == school_id)
+    if site_name:
+        q_logs = q_logs.filter(MnMilkLog.site_name == site_name)
+        q_all = q_all.filter(MnChildAllergy.site_name == site_name)
+        q_inc = q_inc.filter(MnIncident.site_name == site_name)
+        q_grd = q_grd.filter(MnGardenLog.site_name == site_name)
     if month:
         q_logs = q_logs.filter(MnMilkLog.log_date.startswith(month))
         q_inc = q_inc.filter(MnIncident.incident_date.startswith(month))
+        q_grd = q_grd.filter(MnGardenLog.log_date.startswith(month))
 
     logs = q_logs.all()
+    gardens = q_grd.all()
     total_sessions = len(logs)
     hygiene_pass = sum(1 for r in logs if r.hygiene_ok == "Đạt")
     total_liters = round(sum(r.output_liters or 0 for r in logs), 2)
@@ -161,12 +195,15 @@ def mn_summary(
     total_full = sum(r.drank_full or 0 for r in logs)
     full_rate = round((total_full * 100.0 / total_present), 1) if total_present > 0 else 0.0
     hygiene_rate = round((hygiene_pass * 100.0 / total_sessions), 1) if total_sessions > 0 else 0.0
+    garden_harvest_kg = round(sum(r.harvest_kg or 0 for r in gardens), 2)
+    garden_kitchen_kg = round(sum(r.used_for_kitchen_kg or 0 for r in gardens), 2)
 
     return {
         "schools": [
             {"id": s.id, "smart_id": s.smart_id, "name": s.head_name, "commune": s.village.commune.code if s.village and s.village.commune else ""}
             for s in schools.values()
         ],
+        "hl_sites": HL_SITES,
         "formulas": MN_FORMULAS,
         "kpis": {
             "total_sessions": total_sessions,
@@ -178,6 +215,9 @@ def mn_summary(
             "full_rate": full_rate,
             "active_allergies": q_all.count(),
             "total_incidents": q_inc.count(),
+            "garden_logs": len(gardens),
+            "garden_harvest_kg": garden_harvest_kg,
+            "garden_kitchen_kg": garden_kitchen_kg,
         },
     }
 
@@ -185,6 +225,7 @@ def mn_summary(
 @router.get("/milk-logs")
 def list_milk_logs(
     school_id: Optional[int] = Query(None),
+    site_name: Optional[str] = Query(None),
     month: Optional[str] = Query(None),
     formula_code: Optional[str] = Query(None),
     db: Session = Depends(get_db),
@@ -195,6 +236,8 @@ def list_milk_logs(
     q = db.query(MnMilkLog)
     if school_id:
         q = q.filter(MnMilkLog.school_id == school_id)
+    if site_name:
+        q = q.filter(MnMilkLog.site_name == site_name)
     if month:
         q = q.filter(MnMilkLog.log_date.startswith(month))
     if formula_code:
@@ -416,6 +459,87 @@ def delete_incident(item_id: int, db: Session = Depends(get_db), user=Depends(ge
         raise HTTPException(404, "Not found")
     db.delete(row)
     audit(db, user, "delete", "mn_incidents", item_id, f"Deleted incident {item_id}")
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/garden")
+def list_garden_logs(
+    school_id: Optional[int] = Query(None),
+    site_name: Optional[str] = Query(None),
+    month: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    _check_mn_access(user)
+    schools = _school_map(db)
+    q = db.query(MnGardenLog)
+    if school_id:
+        q = q.filter(MnGardenLog.school_id == school_id)
+    if site_name:
+        q = q.filter(MnGardenLog.site_name == site_name)
+    if month:
+        q = q.filter(MnGardenLog.log_date.startswith(month))
+    rows = q.order_by(MnGardenLog.log_date.desc(), MnGardenLog.id.desc()).all()
+    return {
+        "items": [
+            {
+                "id": r.id,
+                "school_id": r.school_id,
+                "school_name": schools[r.school_id].head_name if r.school_id in schools else "",
+                "site_name": r.site_name,
+                "log_date": r.log_date,
+                "crop_type": r.crop_type,
+                "area_m2": r.area_m2,
+                "activity_type": r.activity_type,
+                "harvest_kg": r.harvest_kg,
+                "used_for_kitchen_kg": r.used_for_kitchen_kg,
+                "hygiene_ok": r.hygiene_ok,
+                "teacher_in_charge": r.teacher_in_charge,
+                "notes": r.notes,
+            }
+            for r in rows
+        ]
+    }
+
+
+@router.post("/garden")
+def create_garden_log(payload: GardenLogIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    _check_mn_access(user)
+    require(user, "create", "edit")
+    row = MnGardenLog(**payload.model_dump(), created_by=user.id)
+    if not row.teacher_in_charge:
+        row.teacher_in_charge = user.full_name
+    db.add(row)
+    db.flush()
+    audit(db, user, "create", "mn_garden_logs", row.id, f"{row.log_date} {row.crop_type}")
+    db.commit()
+    return {"id": row.id}
+
+
+@router.put("/garden/{item_id}")
+def update_garden_log(item_id: int, payload: GardenLogIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    _check_mn_access(user)
+    require(user, "edit")
+    row = db.query(MnGardenLog).filter(MnGardenLog.id == item_id).first()
+    if not row:
+        raise HTTPException(404, "Not found")
+    for k, v in payload.model_dump().items():
+        setattr(row, k, v)
+    audit(db, user, "update", "mn_garden_logs", item_id, f"{row.log_date} {row.crop_type}")
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/garden/{item_id}")
+def delete_garden_log(item_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    _check_mn_access(user)
+    require(user, "delete")
+    row = db.query(MnGardenLog).filter(MnGardenLog.id == item_id).first()
+    if not row:
+        raise HTTPException(404, "Not found")
+    db.delete(row)
+    audit(db, user, "delete", "mn_garden_logs", item_id, f"Deleted garden log {item_id}")
     db.commit()
     return {"ok": True}
 

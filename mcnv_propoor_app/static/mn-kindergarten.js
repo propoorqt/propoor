@@ -2,15 +2,38 @@
    100% bilingual VI/EN matching getLang(). */
 'use strict';
 
+const MN_HL_SITES = [
+  "A Xóc – Cha Lỳ",
+  "Cù Bai",
+  "Tà Păng",
+  "Tà Leng",
+  "Sê Pu",
+  "Cuôi",
+  "Tri",
+];
+
 const MN = {
   tab: "milk",
   summary: null,
   logs: [],
+  gardens: [],
   allergies: [],
   incidents: [],
   filterSchool: "",
+  filterSite: "",
   filterMonth: "",
 };
+
+function mnSiteSelectHtml(id, currentVal) {
+  const vi = mnVi();
+  const base = ["Điểm trường chính", ...MN_HL_SITES];
+  const opts = [...base];
+  if (currentVal && !opts.includes(currentVal)) opts.push(currentVal);
+  return `<select id="${id}">
+    <option value="">${vi ? "-- Chọn điểm trường --" : "-- Select site --"}</option>
+    ${opts.map(s => `<option value="${esc(s)}" ${currentVal === s ? "selected" : ""}>${esc(s)}</option>`).join("")}
+  </select>`;
+}
 
 function mnVi() { return getLang() === "vi"; }
 
@@ -75,19 +98,23 @@ async function renderMnMilk() {
   const vi = mnVi();
   const qs = [];
   if (MN.filterSchool) qs.push("school_id=" + encodeURIComponent(MN.filterSchool));
+  if (MN.filterSite) qs.push("site_name=" + encodeURIComponent(MN.filterSite));
   if (MN.filterMonth) qs.push("month=" + encodeURIComponent(MN.filterMonth));
   const qStr = qs.length ? "?" + qs.join("&") : "";
+  const schoolOnlyQs = MN.filterSchool ? "?school_id=" + encodeURIComponent(MN.filterSchool) : "";
   try {
-    const [sumRes, logRes, allRes, incRes] = await Promise.all([
+    const [sumRes, logRes, grdRes, allRes, incRes] = await Promise.all([
       api("/api/mn/summary" + qStr),
       api("/api/mn/milk-logs" + qStr),
-      api("/api/mn/allergies" + (MN.filterSchool ? "?school_id=" + encodeURIComponent(MN.filterSchool) : "")),
-      api("/api/mn/incidents" + (MN.filterSchool ? "?school_id=" + encodeURIComponent(MN.filterSchool) : "")),
+      api("/api/mn/garden" + qStr).catch(() => ({ items: [] })),
+      api("/api/mn/allergies" + schoolOnlyQs),
+      api("/api/mn/incidents" + schoolOnlyQs),
     ]);
     MN.summary = sumRes;
     MN.logs = logRes.items || [];
-    MN.allergies = allRes.items || [];
-    MN.incidents = incRes.items || [];
+    MN.gardens = grdRes.items || [];
+    MN.allergies = (allRes.items || []).filter(x => !MN.filterSite || x.site_name === MN.filterSite);
+    MN.incidents = (incRes.items || []).filter(x => !MN.filterSite || x.site_name === MN.filterSite);
   } catch (err) {
     host.innerHTML = `<div class="empty">${esc(err.message)}</div>`;
     return;
@@ -100,17 +127,20 @@ async function renderMnMilk() {
   if (typeof renderSidebar === "function") renderSidebar();
   const schoolOpts = `<option value="">${vi ? "Tất cả Trường" : "All Schools"}</option>` +
     schools.map(s => `<option value="${s.id}" ${String(MN.filterSchool) === String(s.id) ? "selected" : ""}>${esc(s.name)}</option>`).join("");
+  const siteOpts = `<option value="">${vi ? "Tất cả Điểm trường" : "All Sites"}</option>` +
+    ["Điểm trường chính", ...MN_HL_SITES].map(st => `<option value="${esc(st)}" ${MN.filterSite === st ? "selected" : ""}>${esc(st)}</option>`).join("");
 
   host.innerHTML = `
     <div class="page-head" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
         <button type="button" class="btn ghost sm" onclick="go('mn_portal')" title="${vi ? "Chọn trường khác" : "Switch school"}">← ${vi ? "2 Trường" : "Schools"}</button>
-        <h2 style="margin:0;font-size:18px;">${vi ? "Sữa hạt & An toàn Mầm non" : "Kindergarten Nut Milk & Safety"}</h2>
+        <h2 style="margin:0;font-size:18px;">${vi ? "Chương trình sữa hạt học đường" : "School Nut Milk & Garden Program"}</h2>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-        <select id="mn-f-school" aria-label="${vi ? "Trường" : "School"}" onchange="MN.filterSchool=this.value;renderMnMilk()" style="width:auto;min-width:165px;padding:5px 8px;font-size:13px;">${schoolOpts}</select>
+        <select id="mn-f-school" aria-label="${vi ? "Trường" : "School"}" onchange="MN.filterSchool=this.value;renderMnMilk()" style="width:auto;min-width:155px;padding:5px 8px;font-size:13px;">${schoolOpts}</select>
+        <select id="mn-f-site" aria-label="${vi ? "Điểm trường" : "Site"}" onchange="MN.filterSite=this.value;renderMnMilk()" style="width:auto;min-width:140px;padding:5px 8px;font-size:13px;">${siteOpts}</select>
         <input type="month" id="mn-f-month" aria-label="${vi ? "Tháng" : "Month"}" value="${esc(MN.filterMonth)}" onchange="MN.filterMonth=this.value;renderMnMilk()" style="width:auto;padding:5px 8px;font-size:13px;">
-        ${MN.filterMonth || MN.filterSchool ? `<button type="button" class="btn ghost sm" onclick="MN.filterSchool='';MN.filterMonth='';renderMnMilk()" title="${vi ? "Xem tất cả" : "Reset"}">↺</button>` : ""}
+        ${MN.filterMonth || MN.filterSchool || MN.filterSite ? `<button type="button" class="btn ghost sm" onclick="MN.filterSchool='';MN.filterSite='';MN.filterMonth='';renderMnMilk()" title="${vi ? "Xem tất cả" : "Reset"}">↺</button>` : ""}
         <a class="btn ghost sm" href="/api/mn/export-excel" onclick="downloadMnExcel(event)">📥 Excel</a>
       </div>
     </div>
@@ -124,6 +154,10 @@ async function renderMnMilk() {
         <div class="kpi-val">${num(k.hygiene_rate, 0)}% / ${num(k.full_rate, 0)}%</div>
         <div class="kpi-lbl">${vi ? "Đạt VS / Uống hết" : "Hygiene / Full 150ml"}</div>
       </div>
+      <div class="kpi clickable" onclick="MN.tab='garden';renderMnTabContent()">
+        <div class="kpi-val">${num(k.garden_logs || 0)} <span style="font-size:13px;font-weight:600;color:#15803D;">(${num(k.garden_harvest_kg || 0, 1)} kg)</span></div>
+        <div class="kpi-lbl">${vi ? "Vườn rau sạch / Thu hoạch" : "Clean Garden / Harvest"}</div>
+      </div>
       <div class="kpi ${k.active_allergies ? "warn" : ""} clickable" onclick="MN.tab='allergy';renderMnTabContent()">
         <div class="kpi-val">${num(k.active_allergies)}</div>
         <div class="kpi-lbl">${vi ? "Trẻ dị ứng" : "Food Allergies"}</div>
@@ -136,6 +170,7 @@ async function renderMnMilk() {
 
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center;" id="mn-subtabs">
       <button class="btn sm ${MN.tab === "milk" ? "" : "ghost"}" onclick="MN.tab='milk';renderMnTabContent()">🥛 ${vi ? "Nhật ký Sữa" : "Milk Log"} (${MN.logs.length})</button>
+      <button class="btn sm ${MN.tab === "garden" ? "" : "ghost"}" onclick="MN.tab='garden';renderMnTabContent()">🥬 ${vi ? "Vườn rau sạch" : "Clean Garden"} (${MN.gardens.length})</button>
       <button class="btn sm ${MN.tab === "allergy" ? "" : "ghost"}" onclick="MN.tab='allergy';renderMnTabContent()">⚠️ ${vi ? "Trẻ dị ứng" : "Allergies"} (${MN.allergies.length})</button>
       <button class="btn sm ${MN.tab === "incident" ? "" : "ghost"}" onclick="MN.tab='incident';renderMnTabContent()">📋 ${vi ? "Sự cố" : "Incidents"} (${MN.incidents.length})</button>
     </div>
@@ -150,7 +185,7 @@ function renderMnTabContent() {
   const body = $("mn-tab-body");
   if (!body) return;
   document.querySelectorAll("#mn-subtabs button").forEach((b, idx) => {
-    const keys = ["milk", "allergy", "incident"];
+    const keys = ["milk", "garden", "allergy", "incident"];
     b.className = "btn sm " + (MN.tab === keys[idx] ? "" : "ghost");
   });
 
@@ -222,6 +257,46 @@ function renderMnTabContent() {
                 ${can("delete") ? `<button class="btn danger sm" onclick="deleteMnItem('allergies', ${r.id})">🗑️</button>` : ""}
               </td>` : ""}
             </tr>`).join("") || `<tr><td colspan="9" class="empty">${esc(t("common_none"))}</td></tr>`}
+          </tbody>
+        </table></div>
+      </div>
+    `;
+  } else if (MN.tab === "garden") {
+    body.innerHTML = `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px">
+          <h3 style="margin:0;font-size:14.5px;color:#1B5E20;">🥬 ${vi ? "Nhật ký Vườn rau sạch bán trú" : "School Clean Vegetable Garden Log"}</h3>
+          ${can("create", "edit") ? `<button class="btn sm" onclick="openMnGardenForm()">+ ${vi ? "Ghi nhật ký vườn rau" : "Add Garden Log"}</button>` : ""}
+        </div>
+        <div class="tbl-wrap"><table>
+          <thead><tr>
+            <th>${vi ? "Ngày" : "Date"}</th>
+            <th>${vi ? "Trường / Điểm trường" : "School / Site"}</th>
+            <th>${vi ? "Loại rau" : "Vegetable"}</th>
+            <th>${vi ? "Hoạt động" : "Activity"}</th>
+            <th class="num">${vi ? "Diện tích (m²)" : "Area (m²)"}</th>
+            <th class="num">${vi ? "Thu hoạch (kg)" : "Harvest (kg)"}</th>
+            <th class="num">${vi ? "Cấp bếp (kg)" : "Kitchen (kg)"}</th>
+            <th>${vi ? "Vệ sinh" : "Hygiene"}</th>
+            <th>${vi ? "GV phụ trách / Ghi chú" : "Teacher / Notes"}</th>
+            ${can("edit") ? "<th></th>" : ""}
+          </tr></thead>
+          <tbody>
+            ${MN.gardens.map(r => `<tr>
+              <td><b>${esc(r.log_date)}</b></td>
+              <td>${esc(r.school_name)}${r.site_name ? `<div class="muted" style="font-size:12px">${esc(r.site_name)}</div>` : ""}</td>
+              <td><b>${esc(r.crop_type)}</b></td>
+              <td><span class="badge">${esc(r.activity_type)}</span></td>
+              <td class="num">${num(r.area_m2, 1)}</td>
+              <td class="num"><b style="color:#15803D">${num(r.harvest_kg, 1)}</b></td>
+              <td class="num">${num(r.used_for_kitchen_kg, 1)}</td>
+              <td><span class="badge ${r.hygiene_ok === "Đạt" ? "ok" : "warn"}">${esc(r.hygiene_ok)}</span></td>
+              <td>${esc(r.teacher_in_charge)}<div class="muted" style="font-size:12px">${esc(r.notes)}</div></td>
+              ${can("edit") ? `<td style="white-space:nowrap">
+                <button class="btn ghost sm" onclick="openMnGardenForm(${r.id})">✏️</button>
+                ${can("delete") ? `<button class="btn danger sm" onclick="deleteMnItem('garden', ${r.id})">🗑️</button>` : ""}
+              </td>` : ""}
+            </tr>`).join("") || `<tr><td colspan="10" class="empty">${esc(t("common_none"))}</td></tr>`}
           </tbody>
         </table></div>
       </div>
@@ -298,7 +373,7 @@ function openMnMilkForm(editId) {
                 ${schools.map(s => `<option value="${s.id}" ${Number(r.school_id || schools[0]?.id) === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
               </select>
             </div>
-            <div><label class="fl">${vi ? "Tên điểm trường" : "School Site"}</label><input id="mn-m-site" value="${esc(r.site_name || "")}" placeholder="${vi ? "VD: Điểm trường chính" : "Main site"}"></div>
+            <div><label class="fl">${vi ? "Tên điểm trường" : "School Site"}</label>${mnSiteSelectHtml("mn-m-site", r.site_name || MN.filterSite || "")}</div>
             <div><label class="fl">${vi ? "Ngày uống sữa" : "Date"}</label><input type="date" id="mn-m-date" value="${esc(r.log_date || today())}" required></div>
             <div><label class="fl">${vi ? "Công thức sữa hạt" : "Nut Milk Formula"}</label>
               <select id="mn-m-formula" onchange="checkMnAllergyWarning()" required>
@@ -394,7 +469,7 @@ function openMnAllergyForm(editId) {
                 ${schools.map(s => `<option value="${s.id}" ${Number(r.school_id || schools[0]?.id) === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
               </select>
             </div>
-            <div><label class="fl">${vi ? "Điểm trường" : "School Site"}</label><input id="mn-a-site" value="${esc(r.site_name || "")}"></div>
+            <div><label class="fl">${vi ? "Điểm trường" : "School Site"}</label>${mnSiteSelectHtml("mn-a-site", r.site_name || MN.filterSite || "")}</div>
             <div><label class="fl">${vi ? "Họ và tên trẻ" : "Child Full Name"}</label><input id="mn-a-name" value="${esc(r.child_name || "")}" required></div>
             <div><label class="fl">${vi ? "Lớp / Tuổi" : "Class / Age"}</label><input id="mn-a-cls" value="${esc(r.class_age || "")}" placeholder="VD: Lớp Chồi (4 tuổi)"></div>
             <div><label class="fl">${vi ? "Năm học" : "School Year"}</label><input id="mn-a-yr" value="${esc(r.school_year || "2026 - 2027")}"></div>
@@ -458,7 +533,7 @@ function openMnIncidentForm(editId) {
                 ${schools.map(s => `<option value="${s.id}" ${Number(r.school_id || schools[0]?.id) === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
               </select>
             </div>
-            <div><label class="fl">${vi ? "Điểm trường" : "School Site"}</label><input id="mn-i-site" value="${esc(r.site_name || "")}"></div>
+            <div><label class="fl">${vi ? "Điểm trường" : "School Site"}</label>${mnSiteSelectHtml("mn-i-site", r.site_name || MN.filterSite || "")}</div>
             <div><label class="fl">${vi ? "Ngày phát sinh" : "Incident Date"}</label><input type="date" id="mn-i-date" value="${esc(r.incident_date || today())}" required></div>
             <div><label class="fl">${vi ? "Giờ phát hiện" : "Time Detected"}</label><input type="time" id="mn-i-time" value="${esc(r.detected_time || "09:00")}"></div>
             <div><label class="fl">${vi ? "Nhóm sự cố" : "Incident Category"}</label>
@@ -504,6 +579,76 @@ async function submitMnIncidentForm(e, editId) {
   try {
     if (editId) await api(`/api/mn/incidents/${editId}`, { method: "PUT", body });
     else await api("/api/mn/incidents", { method: "POST", body });
+    closeDynModal();
+    toast(t("saved_ok"));
+    await renderMnMilk();
+  } catch (err) { toast(err.message, true); }
+}
+
+function openMnGardenForm(editId) {
+  const vi = mnVi();
+  const r = editId ? MN.gardens.find(x => x.id === editId) : {};
+  const schools = (MN.summary && MN.summary.schools) || [];
+  const acts = ["Gieo trồng", "Chăm sóc", "Thu hoạch", "Vệ sinh vườn"];
+  const html = `
+    <div class="modal-backdrop on" id="modal-pp-dynamic">
+      <div class="modal-box" style="max-width:680px">
+        <div class="modal-head"><h3>${editId ? (vi ? "Cập nhật Nhật ký Vườn rau sạch" : "Edit Garden Log") : (vi ? "Ghi nhận Nhật ký Vườn rau sạch" : "Record Clean Vegetable Garden")}</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
+        <form onsubmit="submitMnGardenForm(event, ${editId || "null"})">
+          <div class="form-grid">
+            <div><label class="fl">${vi ? "Trường Mầm non" : "Kindergarten"}</label>
+              <select id="mn-g-school" required>
+                ${schools.map(s => `<option value="${s.id}" ${Number(r.school_id || MN.filterSchool || schools[0]?.id) === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
+              </select>
+            </div>
+            <div><label class="fl">${vi ? "Điểm trường" : "School Site"}</label>${mnSiteSelectHtml("mn-g-site", r.site_name || MN.filterSite || "")}</div>
+            <div><label class="fl">${vi ? "Ngày thực hiện" : "Date"}</label><input type="date" id="mn-g-date" value="${esc(r.log_date || today())}" required></div>
+            <div><label class="fl">${vi ? "Loại rau trồng *" : "Vegetable Type *"}</label><input id="mn-g-crop" value="${esc(r.crop_type || "")}" placeholder="VD: Rau cải, mồng tơi, rau dền..." required></div>
+            <div><label class="fl">${vi ? "Hoạt động" : "Activity"}</label>
+              <select id="mn-g-act">
+                ${acts.map(a => `<option value="${a}" ${(r.activity_type || "Chăm sóc") === a ? "selected" : ""}>${esc(a)}</option>`).join("")}
+              </select>
+            </div>
+            <div><label class="fl">${vi ? "Diện tích vườn (m²)" : "Area (m²)"}</label><input type="number" step="0.1" min="0" id="mn-g-area" value="${r.area_m2 ?? 0}"></div>
+            <div><label class="fl">${vi ? "Sản lượng thu hoạch (kg)" : "Harvested (kg)"}</label><input type="number" step="0.1" min="0" id="mn-g-harv" value="${r.harvest_kg ?? 0}"></div>
+            <div><label class="fl">${vi ? "Cấp cho bếp ăn (kg)" : "Used for Kitchen (kg)"}</label><input type="number" step="0.1" min="0" id="mn-g-kit" value="${r.used_for_kitchen_kg ?? 0}"></div>
+            <div><label class="fl">${vi ? "Vệ sinh an toàn" : "Hygiene"}</label>
+              <select id="mn-g-hyg">
+                <option value="Đạt" ${(r.hygiene_ok || "Đạt") === "Đạt" ? "selected" : ""}>${vi ? "Đạt" : "Pass"}</option>
+                <option value="Cần cải thiện" ${r.hygiene_ok === "Cần cải thiện" ? "selected" : ""}>${vi ? "Cần cải thiện" : "Needs improvement"}</option>
+              </select>
+            </div>
+            <div><label class="fl">${vi ? "Giáo viên phụ trách" : "Teacher in Charge"}</label><input id="mn-g-tch" value="${esc(r.teacher_in_charge || me.full_name || "")}"></div>
+            <div class="full"><label class="fl">${vi ? "Ghi chú" : "Notes"}</label><textarea id="mn-g-notes" rows="2">${esc(r.notes || "")}</textarea></div>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn ghost" onclick="closeDynModal()">${esc(t("common_cancel"))}</button>
+            <button type="submit" class="btn">${esc(t("common_save"))}</button>
+          </div>
+        </form>
+      </div>
+    </div>`;
+  document.body.insertAdjacentHTML("beforeend", html);
+}
+
+async function submitMnGardenForm(e, editId) {
+  e.preventDefault();
+  const body = {
+    school_id: Number(val("mn-g-school")),
+    site_name: val("mn-g-site").trim(),
+    log_date: val("mn-g-date"),
+    crop_type: val("mn-g-crop").trim(),
+    activity_type: val("mn-g-act"),
+    area_m2: Number(val("mn-g-area") || 0),
+    harvest_kg: Number(val("mn-g-harv") || 0),
+    used_for_kitchen_kg: Number(val("mn-g-kit") || 0),
+    hygiene_ok: val("mn-g-hyg"),
+    teacher_in_charge: val("mn-g-tch").trim(),
+    notes: val("mn-g-notes").trim(),
+  };
+  try {
+    if (editId) await api(`/api/mn/garden/${editId}`, { method: "PUT", body });
+    else await api("/api/mn/garden", { method: "POST", body });
     closeDynModal();
     toast(t("saved_ok"));
     await renderMnMilk();

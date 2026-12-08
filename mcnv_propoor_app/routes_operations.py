@@ -63,7 +63,7 @@ def _allowed_tht_team_ids(db: Session, user):
 
 DEFAULT_THT_TEAMS = [
     ("THT-01", "Tổ vườn ươm keo giống", "Tổ vườn ươm keo giống", "HP", "HP04", "Tổ dân cư Hồ, Thôn Hồ Mới", 16.6982, 106.5912, "Hợp đồng hợp tác THT Vườn ươm keo giống Hồ (25/09/2026 – 31/12/2028) • Quy mô: 1.000 m², 08 thành viên thuộc 04 hộ gia đình • Ngành 02104: Ươm giống cây lâm nghiệp • Ban điều hành: Hồ Văn Chương (Tổ trưởng), Hồ Văn Chiến (Tổ phó), Hồ Thị Chàn (Thư ký - Thủ quỹ) • Tổng vốn góp: 309.000.000 đ (300M quyền sử dụng đất + 9M tiền mặt) + Dự kiến tài trợ: 150.000.000 đ."),
-    ("THT-02", "Tổ sản xuất dầu lạc", "Tổ sản xuất dầu lạc", "HP", "HP05", "Thôn Hướng Sơn", 16.7125, 106.5784, "Ép dầu lạc nguyên chất từ vùng nguyên liệu hộ nông dân"),
+    ("THT-02", "Tổ hợp tác sản xuất nông nghiệp Ka Tiêng", "Trồng trọt (Lạc, Ngô, Đậu)", "HL", "HL01", "Ka Tiêng, Thôn Tà Rùng, xã Hướng Lập", 16.8615, 106.5642, "Thành lập 07/12/2026 (07/12/2026 – 31/12/2028) • Tổ trưởng: Hồ Thị Viên (SĐT: 0363650879) • 27 thành viên • Mô hình trồng lạc, ngô, đậu"),
     ("THT-03", "Tổ sản xuất măng", "Tổ sản xuất măng", "HL", "HL01", "Thôn Ka Tiêng - Tà Rùng", 16.8421, 106.5610, "Khai thác, sơ chế & tiêu thụ măng rừng bền vững"),
     ("THT-04", "Tổ sản xuất phân bón từ cà phê phụ phẩm nông nghiệp", "Tổ sản xuất phân bón từ cà phê phụ phẩm nông nghiệp", "HP", "HP08", "Thôn Chênh Vênh", 16.6845, 106.6120, "Ủ phân hữu cơ vi sinh từ vỏ cà phê và phụ phẩm nông nghiệp"),
     ("THT-05", "Tổ du lịch cộng đồng", "Tổ du lịch cộng đồng", "HP", "HP08", "Thôn Chênh Vênh", 16.6860, 106.6145, "Du lịch sinh thái cộng đồng bản địa Vân Kiều (homestay, ẩm thực, dẫn tuyến)"),
@@ -310,7 +310,12 @@ class MemberIn(BaseModel):
 
 
 @router.get("/members")
-def list_members(household_id: Optional[int] = None, db: Session = Depends(get_db), user=Depends(get_current_user)):
+def list_members(
+    household_id: Optional[int] = None,
+    team_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
     require(user, "view", "view_summary")
     allowed = _allowed_tht_team_ids(db, user)
     hh_allowed = None
@@ -325,6 +330,18 @@ def list_members(household_id: Optional[int] = None, db: Session = Depends(get_d
     q = db.query(HouseholdMember)
     if household_id:
         q = q.filter(HouseholdMember.household_id == household_id)
+    elif team_id:
+        t = db.query(CooperativeTeam).filter(CooperativeTeam.id == team_id).first()
+        team_hhs = []
+        if t:
+            try:
+                team_hhs = json.loads(t.member_households_json or "[]")
+            except Exception:
+                team_hhs = []
+        if team_hhs:
+            q = q.filter(HouseholdMember.household_id.in_(team_hhs))
+        else:
+            return {"members": []}
     rows = q.order_by(HouseholdMember.id.asc()).all()
     out = []
     for m in rows:

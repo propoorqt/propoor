@@ -106,6 +106,7 @@
             <th>${isVi ? "Phụ nữ hưởng lợi / Chủ hộ" : "Beneficiary / Head"}</th>
             <th>${isVi ? "Thôn / Xã" : "Village / Commune"}</th>
             <th>${isVi ? "Loại hình" : "Model Type"}</th>
+            <th>${isVi ? "Thu nhập hiện tại" : "Current Income"}</th>
             <th class="num">${isVi ? "MCNV hỗ trợ" : "MCNV Support"}</th>
             <th class="num">${isVi ? "Đối ứng Hộ" : "Counterpart"}</th>
             <th class="num">${isVi ? "Tổng đầu tư" : "Total Invest"}</th>
@@ -124,6 +125,7 @@
                 </td>
                 <td><b>${esc(p.village_name || "—")}</b><div class="muted" style="font-size:11.5px;">${esc(p.commune_name)}</div></td>
                 <td><span class="badge">${esc(p.category)}</span></td>
+                <td><span style="font-size:12px;">${esc(p.current_income || "—")}</span></td>
                 <td class="num"><b style="color:#107C41;">${money(p.mcnv_support_vnd)}</b></td>
                 <td class="num">${money(p.counterpart_vnd)}</td>
                 <td class="num"><b>${money(p.total_invest_vnd)}</b></td>
@@ -132,7 +134,7 @@
                   ${p.doc_url ? `<a class="btn ghost sm" href="${esc(p.doc_url)}" target="_blank" rel="noopener">📝 Word</a>` : ""}
                 </td>
               </tr>
-            `).join("") || `<tr><td colspan="9" class="empty">${isVi ? "Chưa có kế hoạch nào" : "No plans found"}</td></tr>`}
+            `).join("") || `<tr><td colspan="10" class="empty">${isVi ? "Chưa có kế hoạch nào" : "No plans found"}</td></tr>`}
           </tbody>
         </table></div>
       </div>
@@ -256,7 +258,7 @@
       <h2>KẾ HOẠCH PHÁT TRIỂN SẢN XUẤT HỘ GIA ĐÌNH — DỰ ÁN PRO-POOR</h2>
       <p><b>Phụ nữ hưởng lợi:</b> ${esc(p.woman_name)} (${esc(p.birth_year_woman)}) | <b>Chủ hộ:</b> ${esc(p.head_name)} | <b>Thôn:</b> ${esc(p.village_name)}, ${esc(p.commune_name)} | <b>SĐT:</b> ${esc(p.phone)}</p>
       <p><b>Loại hình:</b> ${esc(p.category)} | <b>Chu kỳ:</b> ${esc(p.cycle_label)} | <b>MCNV hỗ trợ:</b> ${money(p.mcnv_support_vnd)} | <b>Đối ứng hộ:</b> ${money(p.counterpart_vnd)} | <b>Tổng đầu tư:</b> ${money(p.total_invest_vnd)}</p>
-      <p><b>Mô hình:</b> ${esc(p.model_title)}</p>
+      <p><b>Mô hình:</b> ${esc(p.model_title)} | <b>Thu nhập hiện tại:</b> ${esc(p.current_income || "—")}</p>
       <p><b>Mục tiêu:</b> ${esc(p.objective)}</p>
       <p><b>Tăng thu nhập kỳ vọng:</b> ${esc(p.expected_income_text)}</p>
       ${(p.budget_rows || []).length ? `<h3>Dự toán chi phí</h3><table><thead><tr><th>#</th><th>Hạng mục</th><th>ĐVT</th><th>SL</th><th>Nguồn</th><th>Thành tiền</th></tr></thead><tbody>${p.budget_rows.map(b => `<tr><td>${esc(b.stt)}</td><td>${esc(b.item)}</td><td>${esc(b.unit)}</td><td>${esc(b.qty)}</td><td>${esc(b.source)}</td><td>${esc(b.total)}</td></tr>`).join("")}</tbody></table>` : ""}
@@ -446,12 +448,14 @@
 
   window.openHoPlanForm = function (editId, preset) {
     const isVi = vi();
-    const p = editId ? (HO_P.items.find(x => x.id === editId) || {}) : (preset || {});
+    const p = editId ? (HO_P.items.find(x => x.id === editId) || (window._profileLinkedPlans || {})[editId] || {}) : (preset || {});
     const allHh = (typeof S !== "undefined" && Array.isArray(S.hh)) ? S.hh : [];
     const hoHh = allHh.filter(x => (x.target_group_code || "HO") === "HO");
     const hhOpts = (hoHh.length ? hoHh : allHh).map(h =>
       `<option value="${h.id}" ${Number(p.household_id) === Number(h.id) ? "selected" : ""}>${esc(h.smart_id)} — ${esc(h.beneficiary_woman_name || h.head_name)} (${esc(h.model_type)})</option>`
     ).join("");
+    const baseCats = ["Chăn nuôi Bò", "Chăn nuôi Lợn", "Chăn nuôi Gia cầm (Ngan & Gà)", "Nuôi Cá", "Trồng trọt (Vườn rau)", "Trồng cà phê", "Mô hình kết hợp", "Mô hình khác"];
+    if (p.category && !baseCats.includes(p.category)) baseCats.unshift(p.category);
     const html = `
       <div class="modal-backdrop on" id="modal-pp-dynamic">
         <div class="modal-box" style="max-width:960px;max-height:92vh;overflow-y:auto;">
@@ -469,7 +473,7 @@
               </div>
               <div><label class="fl">${isVi ? "Loại hình chăn nuôi / Mô hình *" : "Model Type *"}</label>
                 <select id="hp-cat" required onchange="if(!${editId ? "true" : "false"})applyHoPlanTemplate(true)">
-                  ${["Chăn nuôi Bò", "Chăn nuôi Lợn", "Chăn nuôi Gia cầm (Ngan & Gà)", "Nuôi Cá", "Mô hình khác"].map(c => `<option value="${c}" ${p.category === c ? "selected" : ""}>${c}</option>`).join("")}
+                  ${baseCats.map(c => `<option value="${esc(c)}" ${p.category === c ? "selected" : ""}>${esc(c)}</option>`).join("")}
                 </select>
               </div>
               <div><label class="fl">${isVi ? "Chu kỳ" : "Cycle"}</label><input id="hp-cycle" value="${esc(p.cycle_label || "Chu kỳ 1 (2026-2029)")}"></div>
@@ -494,7 +498,8 @@
               <div class="full"><label class="fl">${isVi ? "Tên / Ý tưởng mô hình" : "Model Title"}</label><input id="hp-title" value="${esc(p.model_title || "")}" placeholder="VD: Nuôi bò cỏ sinh sản để cải thiện thu nhập"></div>
               <div class="full"><label class="fl">${isVi ? "Lý do lựa chọn mô hình" : "Rationale"}</label><input id="hp-reason" value="${esc(p.reason || "")}"></div>
               <div class="full"><label class="fl">${isVi ? "Mục tiêu & Kết quả kỳ vọng" : "Objective & Expected Income"}</label><textarea id="hp-obj" rows="2">${esc(p.objective || "")}</textarea></div>
-              <div class="full"><label class="fl">${isVi ? "Tăng thu nhập kỳ vọng" : "Expected Income Increase"}</label><input id="hp-inc" value="${esc(p.expected_income_text || "")}" placeholder="VD: Tăng thêm 35% (~4.500.000 đ/năm)"></div>
+              <div><label class="fl">${isVi ? "Thu nhập hiện tại" : "Current Income"}</label><input id="hp-cur-inc" value="${esc(p.current_income || "")}" placeholder="VD: 12.000.000 đ/năm"></div>
+              <div><label class="fl">${isVi ? "Tăng thu nhập kỳ vọng" : "Expected Income Increase"}</label><input id="hp-inc" value="${esc(p.expected_income_text || "")}" placeholder="VD: Tăng thêm 35% (~4.500.000 đ/năm)"></div>
             </div>
 
             <div class="card" style="margin-top:12px;background:#F8FAFC;">
@@ -567,8 +572,9 @@
       village_name: val("hp-vil").trim(),
       commune_name: val("hp-com"),
       phone: val("hp-phone").trim(),
-      members_count: Number(val("hp-members") || 4),
-      labor_count: Number(val("hp-labor") || 2),
+      members_count: parseInt(val("hp-members"), 10) || 4,
+      labor_count: parseInt(val("hp-labor"), 10) || 2,
+      current_income: val("hp-cur-inc").trim(),
       mcnv_support_vnd: mcnv,
       counterpart_vnd: cnt,
       total_invest_vnd: mcnv + cnt,

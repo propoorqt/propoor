@@ -269,7 +269,7 @@ function renderBlockTabs() {
     ...(can("view") ? [["households", vi ? "Thành viên" : "Members"]] : []),
     ...(PP.activeBlock === "THT" ? [["propoor_ops", vi ? "Sổ tay THT" : "Operations"]] : []),
     ...(PP.activeBlock === "HO" ? [["ho_plans", vi ? "Kế hoạch Hộ (42)" : "HH Plans (42)"]] : []),
-    ...(PP.activeBlock === "MN" ? [["mn_milk", vi ? "Sữa hạt & Dị ứng" : "Nut Milk & Safety"]] : []),
+    ...(PP.activeBlock === "MN" ? [["mn_milk", vi ? "Chương trình sữa hạt học đường" : "School Nut Milk & Garden"]] : []),
     ...(can("view") ? [["me", vi ? "Thăm hộ & Tiến độ" : "Field Visits"]] : []),
     ["propoor_plan", vi ? "Kế hoạch" : "Workplan"],
     ["propoor_budget", vi ? "Ngân sách" : "Budget"],

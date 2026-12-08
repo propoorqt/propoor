@@ -289,7 +289,7 @@ Object.assign(I18N.vi, {
   nav_propoor_photos: "Nhật ký & Thư viện ảnh",
   nav_propoor_ops: "Sổ tay Vận hành & THT",
   nav_tht_portal: "Các Tổ hợp tác",
-  nav_mn_milk: "Sữa hạt & Dị ứng (Mầm non)",
+  nav_mn_milk: "Chương trình sữa hạt học đường",
   nav_propoor_indicators: "Chỉ số & Báo cáo 04 Chuyên đề",
   blk_all: "Toàn dự án (04 Chuyên đề)",
   blk_settings: "Cài đặt",
