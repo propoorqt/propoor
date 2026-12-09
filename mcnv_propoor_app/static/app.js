@@ -3021,19 +3021,38 @@ function initSmartInstallBanner() {
   }
 }
 
+window.isAndroidApk = function () {
+  return /;\s*wv\)|ProPoorAndroidAPK/i.test(navigator.userAgent || "");
+};
+
 window.toggleMobileAllMenu = function () {
   document.body.classList.remove("sb-open");
   document.body.classList.toggle("mob-menu-open");
 };
 
-window.checkSoftwareUpdate = async function () {
+window.setApkUpdateFreq = function (val) {
+  localStorage.setItem("pp_apk_update_freq", val || "startup");
+  toast(getLang() === "vi" ? "Đã lưu lịch kiểm tra cập nhật" : "Update schedule saved");
+};
+
+window.checkSoftwareUpdate = async function (silent) {
   if (typeof closeRibbonDropdown === "function") closeRibbonDropdown();
   const vi = getLang() === "vi";
-  let info = { versionCode: 132, versionName: "1.3.2", apkUrl: "/downloads/propoor-latest.apk", changelog: "", available: true };
+  const inApk = isAndroidApk();
+  const curApkMatch = (navigator.userAgent || "").match(/ProPoorAndroidAPK\/([\d.]+)/i);
+  const curApkVer = curApkMatch ? curApkMatch[1] : "";
+  let info = { versionCode: 136, versionName: "1.3.6", apkUrl: "/downloads/propoor-latest.apk", changelog: "", available: true };
   try {
     const r = await fetch("/api/app/version.json?t=" + Date.now());
     if (r.ok) info = await r.json();
-  } catch (_) {}
+    localStorage.setItem("pp_apk_last_check", String(Date.now()));
+  } catch (_) {
+    if (silent) return;
+  }
+  const hasNewerApk = inApk && info.available && curApkVer && info.versionName && info.versionName !== curApkVer;
+  if (silent && !hasNewerApk) return;
+
+  const freq = localStorage.getItem("pp_apk_update_freq") || "startup";
   const old = document.getElementById("modal-pp-dynamic");
   if (old) old.remove();
   const html = `
@@ -3044,17 +3063,45 @@ window.checkSoftwareUpdate = async function () {
           <button type="button" class="x-btn" onclick="document.getElementById('modal-pp-dynamic')?.remove()">✕</button>
         </div>
         <div style="font-size:13.5px;line-height:1.6;color:#334155;">
-          <div><b>${esc(vi ? "Phiên bản Web hiện tại:" : "Current Web Version:")}</b> <span class="badge ok">v136</span></div>
-          <div><b>${esc(vi ? "Bản Android APK mới nhất:" : "Latest Android APK:")}</b> <span class="badge">v${esc(info.versionName || "1.3.2")} (Build ${info.versionCode || 132})</span></div>
+          ${inApk
+            ? `<div><b>${esc(vi ? "Phiên bản App Android hiện tại:" : "Current Android App:")}</b> <span class="badge ok">${esc(curApkVer ? "v" + curApkVer : "APK")}</span></div>`
+            : `<div><b>${esc(vi ? "Phiên bản Web hiện tại:" : "Current Web Version:")}</b> <span class="badge ok">v142</span></div>`}
+          <div><b>${esc(vi ? "Phiên bản mới nhất trên máy chủ:" : "Latest Server Version:")}</b> <span class="badge">v${esc(info.versionName || "1.3.6")} (Build ${info.versionCode || 136})</span></div>
           ${info.changelog ? `<div style="margin-top:6px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:8px 10px;font-size:12.5px;">${esc(info.changelog)}</div>` : ""}
+          <div style="margin-top:10px;">
+            <label class="fl">${esc(vi ? "Tần suất tự động kiểm tra cập nhật:" : "Auto-check schedule:")}</label>
+            <select id="pp-upd-freq" onchange="setApkUpdateFreq(this.value)" style="width:100%;padding:7px 9px;border:1px solid #CBD5E1;border-radius:8px;">
+              <option value="startup" ${freq === "startup" ? "selected" : ""}>${esc(vi ? "Tự động kiểm tra mỗi khi khởi động" : "Auto-check on every startup")}</option>
+              <option value="daily" ${freq === "daily" ? "selected" : ""}>${esc(vi ? "Kiểm tra hằng ngày (24 giờ)" : "Check daily (24h)")}</option>
+              <option value="weekly" ${freq === "weekly" ? "selected" : ""}>${esc(vi ? "Kiểm tra hằng tuần (7 ngày)" : "Check weekly (7 days)")}</option>
+              <option value="manual" ${freq === "manual" ? "selected" : ""}>${esc(vi ? "Chỉ kiểm tra thủ công" : "Manual only")}</option>
+            </select>
+          </div>
         </div>
         <div class="form-actions" style="margin-top:14px;flex-wrap:wrap;gap:8px;">
-          ${info.available && info.apkUrl ? `<a class="btn ghost" href="${esc(info.apkUrl)}" target="_blank" rel="noopener">📲 ${esc(vi ? "Tải & Cài APK mới" : "Download APK")}</a>` : ""}
-          <button type="button" class="btn" onclick="forceRefreshWebApp()">🔄 ${esc(vi ? "Cập nhật giao diện ngay" : "Update Web Now")}</button>
+          ${inApk
+            ? (info.available && info.apkUrl
+                ? `<a class="btn" href="${esc(info.apkUrl)}">⬇️ ${esc(vi ? (hasNewerApk ? "Cập nhật APK mới ngay" : "Tải lại bản APK mới nhất") : "Download Latest APK")}</a>`
+                : `<span class="badge ok">${esc(vi ? "Đang dùng bản mới nhất" : "Up to date")}</span>`)
+            : `<button type="button" class="btn" onclick="forceRefreshWebApp()">🔄 ${esc(vi ? "Cập nhật bản mới ngay" : "Update Web Now")}</button>`}
         </div>
       </div>
     </div>`;
   document.body.insertAdjacentHTML("beforeend", html);
+};
+
+window.autoCheckSoftwareUpdate = function () {
+  if (isAndroidApk()) {
+    const btnRef = document.getElementById("btn-refresh-app");
+    if (btnRef) btnRef.style.display = "none";
+  }
+  const freq = localStorage.getItem("pp_apk_update_freq") || "startup";
+  if (freq === "manual") return;
+  const last = Number(localStorage.getItem("pp_apk_last_check") || 0);
+  const now = Date.now();
+  if (freq === "daily" && (now - last) < 86400000) return;
+  if (freq === "weekly" && (now - last) < 7 * 86400000) return;
+  checkSoftwareUpdate(true);
 };
 
 window.forceRefreshWebApp = async function () {
@@ -3073,5 +3120,8 @@ window.forceRefreshWebApp = async function () {
 
 // after every script on the page has loaded
 document.addEventListener("DOMContentLoaded", () => {
-  boot().then(() => setTimeout(initSmartInstallBanner, 1200));
+  boot().then(() => {
+    setTimeout(initSmartInstallBanner, 1200);
+    setTimeout(autoCheckSoftwareUpdate, 1800);
+  });
 });

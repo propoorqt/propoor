@@ -507,7 +507,11 @@
       const ua = navigator.userAgent || "";
       const isWebView = /;\s*wv\)|ProPoorAndroidAPK/i.test(ua);
       const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
-      if (isWebView || isStandalone) {
+      if (isWebView) {
+        lnk.style.display = "none";
+        return;
+      }
+      if (isStandalone) {
         lnk.textContent = vi ? "🔄 Cập nhật bản mới" : "🔄 Check for Update";
         lnk.onclick = function () { forceRefreshLoginApp(); return false; };
         return;
