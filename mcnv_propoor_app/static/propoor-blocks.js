@@ -223,12 +223,14 @@ function renderSidebar() {
       ${subLabel ? `<div style="margin-top:4px;padding:4px 8px;border-radius:4px;background:#DCFCE7;border:1px solid #86EFAC;color:#14532D;font-size:12px;font-weight:800;line-height:1.3;">📌 ${esc(subLabel)}</div>` : ""}
     </div>
     <div class="pp-sb-nav">
-      <div class="pp-sb-sec">${vi ? "CHÍNH" : "MAIN"}</div>
-      ${item("dashboard", "dash", t("nav_dashboard"))}
-      ${item("map", "map", t("nav_map"))}
+      <div class="pp-sb-mob-dup">
+        <div class="pp-sb-sec">${vi ? "CHÍNH" : "MAIN"}</div>
+        ${item("dashboard", "dash", t("nav_dashboard"))}
+        ${item("map", "map", t("nav_map"))}
+      </div>
 
       <div class="pp-sb-sec">${vi ? "QUẢN LÝ KHỐI" : "BLOCK MANAGEMENT"}</div>
-      ${can("view") ? item("households", "users", vi ? "Thành viên" : "Members") : ""}
+      <div class="pp-sb-mob-dup">${can("view") ? item("households", "users", vi ? "Thành viên" : "Members") : ""}</div>
       ${PP.activeBlock === "THT" ? item("propoor_ops", "doc", vi ? "Sổ tay Vận hành & THT" : "Operations & THT") : ""}
       ${(PP.activeBlock === "HO" || PP.activeBlock === "ALL") ? item("ho_plans", "doc", vi ? "Kế hoạch Hộ cá thể (45)" : "Household Plans (45)") : ""}
       ${(PP.activeBlock === "MN" || PP.activeBlock === "ALL") ? item("mn_milk", "doc", t("nav_mn_milk")) : ""}
