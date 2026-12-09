@@ -205,7 +205,16 @@
           </div>
           <div class="form-group">
             <label id="lbl-pass" for="password">Mật khẩu</label>
-            <input type="password" id="password" autocomplete="current-password" required>
+            <div style="position:relative;display:flex;align-items:center;">
+              <input type="password" id="password" autocomplete="current-password" required style="padding-right:40px;">
+              <button type="button" onclick="togglePwVis('password',this)" aria-label="Hiện/ẩn mật khẩu" style="position:absolute;right:8px;border:none;background:none;cursor:pointer;font-size:17px;padding:4px;line-height:1;">👁️</button>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+            <label style="display:inline-flex;align-items:center;gap:7px;font-size:13px;color:#334155;cursor:pointer;font-weight:600;margin:0;">
+              <input type="checkbox" id="remember-me" style="width:16px;height:16px;accent-color:#1B5E20;">
+              <span id="lbl-remember">Ghi nhớ tài khoản &amp; mật khẩu</span>
+            </label>
           </div>
           <button type="submit" class="btn-submit" id="btn-login">Đăng nhập</button>
         </form>
@@ -253,7 +262,12 @@
               <select id="reg-site" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;"></select>
             </div>
           </div>
-          <div class="form-group"><label id="lbl-reg-pass">Mật khẩu (ít nhất 8 ký tự) *</label><input type="password" id="reg-pass" minlength="8" required></div>
+          <div class="form-group"><label id="lbl-reg-pass">Mật khẩu (ít nhất 8 ký tự) *</label>
+            <div style="position:relative;display:flex;align-items:center;">
+              <input type="password" id="reg-pass" minlength="8" required style="padding-right:40px;">
+              <button type="button" onclick="togglePwVis('reg-pass',this)" aria-label="Hiện/ẩn mật khẩu" style="position:absolute;right:8px;border:none;background:none;cursor:pointer;font-size:17px;padding:4px;line-height:1;">👁️</button>
+            </div>
+          </div>
           <button type="submit" id="btn-reg-1" class="btn-submit">Gửi mã OTP về Gmail</button>
         </form>
         <form id="form-reg-2" onsubmit="handleRegVerify(event)" style="display:none;">
@@ -272,7 +286,12 @@
         </form>
         <form id="form-fp-2" onsubmit="handleResetSubmit(event)" style="display:none;">
           <div class="form-group"><label id="lbl-fp-otp">Mã OTP 6 số trong Gmail *</label><input type="text" id="fp-otp" maxlength="6" required placeholder="123456"></div>
-          <div class="form-group"><label id="lbl-fp-newpass">Mật khẩu mới (ít nhất 8 ký tự) *</label><input type="password" id="fp-newpass" minlength="8" required></div>
+          <div class="form-group"><label id="lbl-fp-newpass">Mật khẩu mới (ít nhất 8 ký tự) *</label>
+            <div style="position:relative;display:flex;align-items:center;">
+              <input type="password" id="fp-newpass" minlength="8" required style="padding-right:40px;">
+              <button type="button" onclick="togglePwVis('fp-newpass',this)" aria-label="Hiện/ẩn mật khẩu" style="position:absolute;right:8px;border:none;background:none;cursor:pointer;font-size:17px;padding:4px;line-height:1;">👁️</button>
+            </div>
+          </div>
           <button type="submit" id="btn-fp-2" class="btn-submit">Đặt lại mật khẩu</button>
         </form>
         <div style="margin-top:12px;text-align:center;font-size:13px;">
@@ -430,6 +449,7 @@
       ["admin", "pm", "field", "commune", "viewer"].forEach(k => { document.getElementById("demo-" + k).textContent = t("demo_" + k); });
       const vi = lang === "vi";
       const setTxt = (id, vTxt, eTxt) => { const el = document.getElementById(id); if (el) el.textContent = vi ? vTxt : eTxt; };
+      setTxt("lbl-remember", "Ghi nhớ tài khoản & mật khẩu", "Remember username & password");
       setTxt("lnk-reg", "📝 Đăng ký mới", "📝 Register");
       setTxt("lnk-forgot", "🔑 Quên mật khẩu", "🔑 Forgot password");
       updateDownloadAppLinkLabel();
@@ -456,7 +476,27 @@
 
     function switchLang(lang) {
       setLang(lang);
-      renderLabels();
+      function togglePwVis(inputId, btn) {
+      const inp = document.getElementById(inputId);
+      if (!inp) return;
+      const show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      if (btn) btn.textContent = show ? "🙈" : "👁️";
+    }
+
+    (function restoreRememberedCred() {
+      try {
+        const raw = localStorage.getItem("mcnv_remember_cred");
+        if (!raw) return;
+        const obj = JSON.parse(raw);
+        if (obj && obj.u) document.getElementById("username").value = obj.u;
+        if (obj && obj.p) document.getElementById("password").value = decodeURIComponent(escape(atob(obj.p)));
+        const chk = document.getElementById("remember-me");
+        if (chk) chk.checked = true;
+      } catch (_) {}
+    })();
+
+    renderLabels();
     }
 
     function fillDemo(u) {
@@ -485,6 +525,15 @@
         }
         localStorage.setItem("mcnv_token", data.token);
         localStorage.setItem("mcnv_user", JSON.stringify(data.user));
+        const rem = document.getElementById("remember-me")?.checked;
+        if (rem) {
+          localStorage.setItem("mcnv_remember_cred", JSON.stringify({
+            u: username,
+            p: btoa(unescape(encodeURIComponent(password))),
+          }));
+        } else {
+          localStorage.removeItem("mcnv_remember_cred");
+        }
         window.location.href = "/";
       } catch (err) {
         errBox.textContent = t("login_network");
@@ -569,6 +618,26 @@
       }
       showAuthMsg(vi ? "Bấm biểu tượng Cài đặt (🖥️+) trên thanh địa chỉ trình duyệt để cài Webapp." : "Click the Install icon (🖥️+) in your browser address bar.", false);
     }
+
+    function togglePwVis(inputId, btn) {
+      const inp = document.getElementById(inputId);
+      if (!inp) return;
+      const show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      if (btn) btn.textContent = show ? "🙈" : "👁️";
+    }
+
+    (function restoreRememberedCred() {
+      try {
+        const raw = localStorage.getItem("mcnv_remember_cred");
+        if (!raw) return;
+        const obj = JSON.parse(raw);
+        if (obj && obj.u) document.getElementById("username").value = obj.u;
+        if (obj && obj.p) document.getElementById("password").value = decodeURIComponent(escape(atob(obj.p)));
+        const chk = document.getElementById("remember-me");
+        if (chk) chk.checked = true;
+      } catch (_) {}
+    })();
 
     renderLabels();
     // demo accounts are offered only when the server runs in demonstration mode
