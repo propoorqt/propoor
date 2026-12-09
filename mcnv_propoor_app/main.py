@@ -31,7 +31,7 @@ from auth import (
 from database import engine, Base, get_db, SessionLocal, ensure_schema, pending_changes
 from integrity import apply_snapshot, claim, conflict, operation_id, remember, replayed, snapshot
 from models import (
-    Role, User, Commune, Village, Household,
+    Role, User, Commune, Village, Household, EmailOtp,
     LivelihoodModel, MonitoringRound, GisFeature, MediaAttachment, AuditLog, SupportPackage, RecordRevision
 )
 from seed_data import seed_database, fix_legacy_model_groups, import_field_households
@@ -453,6 +453,263 @@ def change_password(req: PasswordChange, authorization: str = Header(...),
     RESTRICTED_TOKENS.discard(token)
     revoke_sessions(user.id, keep=token)  # sign out other devices
     return {"status": "changed"}
+
+
+# --- Email OTP: Registration & Password Recovery via propoorqt@gmail.com ---
+def _send_email_smtp(to_email: str, subject: str, html_body: str, text_body: str = ""):
+    import smtplib
+    from email.message import EmailMessage
+    smtp_user = os.getenv("SMTP_USER", "").strip()
+    smtp_pass = os.getenv("SMTP_PASS", "").strip()
+    smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com").strip()
+    smtp_port = int(os.getenv("SMTP_PORT", "587"))
+    smtp_from = os.getenv("SMTP_FROM", smtp_user).strip()
+    if not smtp_user or not smtp_pass:
+        raise HTTPException(503, "Hệ thống chưa cấu hình máy chủ gửi email (SMTP).")
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = smtp_from
+    msg["To"] = to_email
+    msg.set_content(text_body or re.sub(r"<[^>]+>", "", html_body))
+    msg.add_alternative(html_body, subtype="html")
+    with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as s:
+        s.starttls()
+        s.login(smtp_user, smtp_pass)
+        s.send_message(msg)
+
+
+def _otp_hash(code: str, email: str) -> str:
+    import hashlib
+    return hashlib.sha256(f"{email.lower().strip()}:{code.strip()}".encode("utf-8")).hexdigest()
+
+
+class RegisterRequestIn(BaseModel):
+    username: str
+    full_name: str
+    email: str
+    phone: str = ""
+    password: str
+    requested_commune: str = "ALL"
+    requested_block: str = "ALL"
+
+
+class RegisterVerifyIn(BaseModel):
+    email: str
+    code: str
+
+
+class ForgotPasswordIn(BaseModel):
+    identifier: str
+
+
+class ResetPasswordIn(BaseModel):
+    identifier: str
+    code: str
+    new_password: str
+
+
+@app.post("/api/auth/register/request")
+def register_request(req: RegisterRequestIn, request: Request, db: Session = Depends(get_db)):
+    uname = req.username.strip().lower()
+    email = req.email.strip().lower()
+    if not re.match(r"^[a-z0-9_.-]{3,32}$", uname):
+        raise HTTPException(400, "Tên đăng nhập 3-32 ký tự (chữ thường, số, _, ., -)")
+    if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+        raise HTTPException(400, "Địa chỉ email không hợp lệ")
+    prob = password_problem(req.password, uname)
+    if prob:
+        raise HTTPException(400, prob)
+    if db.query(User).filter(User.username == uname).first():
+        raise HTTPException(400, "Tên đăng nhập đã tồn tại")
+    if db.query(User).filter(User.email == email).first():
+        raise HTTPException(400, "Email này đã được đăng ký tài khoản")
+
+    t_key = f"reg:{request.client.host if request.client else 'unknown'}"
+    wait = LOGIN_THROTTLE.blocked_seconds(t_key)
+    if wait:
+        raise HTTPException(429, f"Thử lại sau {wait} giây")
+
+    code = f"{secrets.randbelow(900000) + 100000}"
+    payload = {
+        "username": uname,
+        "full_name": req.full_name.strip(),
+        "email": email,
+        "phone": req.phone.strip(),
+        "password_hash": hash_password(req.password),
+        "requested_commune": req.requested_commune if req.requested_commune in ("HP", "HL", "ALL") else "ALL",
+        "requested_block": req.requested_block if req.requested_block in ("HO", "THT", "NT", "MN", "ALL") else "ALL",
+    }
+    db.add(EmailOtp(
+        purpose="register",
+        username=uname,
+        email=email,
+        code_hash=_otp_hash(code, email),
+        payload_json=json.dumps(payload, ensure_ascii=False),
+        expires_at=datetime.utcnow() + timedelta(minutes=10),
+    ))
+    db.commit()
+
+    _send_email_smtp(
+        email,
+        "[PRO-POOR MCNV] Mã xác thực đăng ký tài khoản",
+        f"""<div style="font-family:Arial,sans-serif;max-width:520px;line-height:1.6;">
+        <h3 style="color:#1B5E20;">Xác thực đăng ký tài khoản PRO-POOR MCNV</h3>
+        <p>Xin chào <b>{req.full_name.strip()}</b>,</p>
+        <p>Mã OTP xác thực đăng ký tài khoản <code>{uname}</code> của bạn là:</p>
+        <div style="font-size:26px;font-weight:bold;letter-spacing:4px;color:#1B5E20;background:#F0FDF4;padding:12px 18px;border-radius:8px;display:inline-block;">{code}</div>
+        <p>Mã có hiệu lực trong <b>10 phút</b>. Sau khi xác thực, tài khoản sẽ được gửi tới Quản trị viên phê duyệt trước khi đăng nhập.</p>
+        </div>""",
+    )
+    return {"status": "otp_sent", "message": "Đã gửi mã OTP 6 số về Gmail của bạn."}
+
+
+@app.post("/api/auth/register/verify")
+def register_verify(req: RegisterVerifyIn, db: Session = Depends(get_db)):
+    email = req.email.strip().lower()
+    h = _otp_hash(req.code, email)
+    otp = (
+        db.query(EmailOtp)
+        .filter(EmailOtp.purpose == "register", EmailOtp.email == email, EmailOtp.used_at.is_(None))
+        .order_by(EmailOtp.id.desc())
+        .first()
+    )
+    if not otp or otp.expires_at < datetime.utcnow() or not secrets.compare_digest(otp.code_hash, h):
+        raise HTTPException(400, "Mã OTP không đúng hoặc đã hết hạn")
+
+    data = json.loads(otp.payload_json or "{}")
+    if db.query(User).filter(User.username == data.get("username")).first():
+        raise HTTPException(400, "Tên đăng nhập đã được đăng ký")
+
+    role = db.query(Role).filter(Role.code == "field_officer").first() or db.query(Role).first()
+    u = User(
+        username=data["username"],
+        password_hash=data["password_hash"],
+        full_name=data["full_name"],
+        email=email,
+        phone=data.get("phone", ""),
+        role_id=role.id,
+        assigned_commune=data.get("requested_commune", "ALL"),
+        allowed_blocks=data.get("requested_block", "ALL"),
+        is_active=False,  # Pending admin approval
+        must_change_password=False,
+    )
+    db.add(u)
+    otp.used_at = datetime.utcnow()
+    db.commit()
+
+    admin_email = os.getenv("SMTP_USER", "propoorqt@gmail.com").strip()
+    if admin_email:
+        try:
+            _send_email_smtp(
+                admin_email,
+                f"[PRO-POOR] Tài khoản mới chờ duyệt: {u.username}",
+                f"""<div style="font-family:Arial,sans-serif;line-height:1.6;">
+                <h3 style="color:#1B5E20;">Yêu cầu duyệt tài khoản mới trên propoorqt.vn</h3>
+                <ul>
+                  <li><b>Họ tên:</b> {u.full_name}</li>
+                  <li><b>Tên đăng nhập:</b> {u.username}</li>
+                  <li><b>Email:</b> {u.email}</li>
+                  <li><b>SĐT:</b> {u.phone or '—'}</li>
+                  <li><b>Phạm vi đề nghị:</b> Xã {u.assigned_commune} | Khối {u.allowed_blocks}</li>
+                </ul>
+                <p>Vui lòng đăng nhập <b>https://propoorqt.vn/</b> → mục <b>Người dùng</b> để bấm <b>Duyệt kích hoạt</b>.</p>
+                </div>""",
+            )
+        except Exception:
+            pass
+    return {"status": "pending_approval", "message": "Đã xác thực email! Yêu cầu tạo tài khoản đã được gửi tới Quản trị viên phê duyệt."}
+
+
+@app.post("/api/auth/forgot-password")
+def forgot_password(req: ForgotPasswordIn, request: Request, db: Session = Depends(get_db)):
+    ident = req.identifier.strip().lower()
+    if not ident:
+        raise HTTPException(400, "Vui lòng nhập Tên đăng nhập hoặc Gmail")
+    user = db.query(User).filter((User.username == ident) | (User.email == ident)).first()
+    if user and user.email and user.is_active:
+        code = f"{secrets.randbelow(900000) + 100000}"
+        db.add(EmailOtp(
+            purpose="reset",
+            username=user.username,
+            email=user.email.lower(),
+            code_hash=_otp_hash(code, user.email),
+            expires_at=datetime.utcnow() + timedelta(minutes=10),
+        ))
+        db.commit()
+        _send_email_smtp(
+            user.email,
+            "[PRO-POOR MCNV] Mã OTP khôi phục mật khẩu",
+            f"""<div style="font-family:Arial,sans-serif;max-width:520px;line-height:1.6;">
+            <h3 style="color:#1B5E20;">Khôi phục mật khẩu PRO-POOR MCNV</h3>
+            <p>Xin chào <b>{user.full_name}</b> (tài khoản <code>{user.username}</code>),</p>
+            <p>Mã OTP khôi phục mật khẩu của bạn là:</p>
+            <div style="font-size:26px;font-weight:bold;letter-spacing:4px;color:#1B5E20;background:#F0FDF4;padding:12px 18px;border-radius:8px;display:inline-block;">{code}</div>
+            <p>Mã có hiệu lực trong <b>10 phút</b>. Nếu không phải bạn yêu cầu, vui lòng bỏ qua email này.</p>
+            </div>""",
+        )
+    return {"status": "ok", "message": "Nếu tài khoản hợp lệ và có Gmail, mã OTP khôi phục đã được gửi."}
+
+
+@app.post("/api/auth/reset-password")
+def reset_password(req: ResetPasswordIn, db: Session = Depends(get_db)):
+    ident = req.identifier.strip().lower()
+    user = db.query(User).filter((User.username == ident) | (User.email == ident)).first()
+    if not user or not user.email:
+        raise HTTPException(400, "Thông tin tài khoản hoặc mã OTP không hợp lệ")
+    prob = password_problem(req.new_password, user.username)
+    if prob:
+        raise HTTPException(400, prob)
+    h = _otp_hash(req.code, user.email)
+    otp = (
+        db.query(EmailOtp)
+        .filter(EmailOtp.purpose == "reset", EmailOtp.email == user.email.lower(), EmailOtp.used_at.is_(None))
+        .order_by(EmailOtp.id.desc())
+        .first()
+    )
+    if not otp or otp.expires_at < datetime.utcnow() or not secrets.compare_digest(otp.code_hash, h):
+        raise HTTPException(400, "Mã OTP không đúng hoặc đã hết hạn")
+
+    user.password_hash = hash_password(req.new_password)
+    user.must_change_password = False
+    otp.used_at = datetime.utcnow()
+    audit(db, user, "UPDATE", "users", user.id, "Reset password via email OTP")
+    db.commit()
+    revoke_sessions(user.id)
+    return {"status": "reset_ok", "message": "Khôi phục mật khẩu thành công! Bạn có thể đăng nhập ngay."}
+
+
+@app.get("/api/app/version.json")
+def android_app_version():
+    apk_dir = os.path.join(media_store.UPLOAD_DIR, "apk")
+    meta_path = os.path.join(apk_dir, "version.json")
+    if os.path.isfile(meta_path):
+        try:
+            with open(meta_path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return {
+        "versionCode": 131,
+        "versionName": "1.3.1",
+        "apkUrl": "https://propoorqt.vn/downloads/propoor-latest.apk",
+        "changelog": "Bản phát hành PRO-POOR MCNV trên propoorqt.vn",
+        "available": os.path.isfile(os.path.join(apk_dir, "propoor-latest.apk")),
+    }
+
+
+@app.get("/downloads/{fname}")
+def download_apk_file(fname: str):
+    safe = os.path.basename(fname)
+    if not safe.lower().endswith(".apk"):
+        raise HTTPException(404, "File not found")
+    path = os.path.join(media_store.UPLOAD_DIR, "apk", safe)
+    if not os.path.isfile(path):
+        raise HTTPException(404, "APK not found")
+    return FileResponse(
+        path,
+        media_type="application/vnd.android.package-archive",
+        headers={"Content-Disposition": f'attachment; filename="{safe}"', "Cache-Control": "no-cache"},
+    )
 
 
 # --- Household serialisation ---

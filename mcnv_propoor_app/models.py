@@ -733,3 +733,18 @@ class HouseholdProductionPlan(Base):
     status = Column(String(40), default="Đã phê duyệt")
     created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class EmailOtp(Base):
+    """6-digit email OTP for account registration and password recovery."""
+    __tablename__ = "email_otps"
+
+    id = Column(Integer, primary_key=True, index=True)
+    purpose = Column(String(20), nullable=False, index=True)  # register | reset
+    username = Column(String(80), default="", index=True)
+    email = Column(String(120), nullable=False, index=True)
+    code_hash = Column(String(128), nullable=False)
+    payload_json = Column(Text, default="{}")
+    expires_at = Column(DateTime, nullable=False)
+    used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)

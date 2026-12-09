@@ -191,17 +191,78 @@
     </div>
     <div class="card-body">
       <div class="error-msg" id="err-box"></div>
-      <form onsubmit="handleLogin(event)">
-        <div class="form-group">
-          <label id="lbl-user" for="username">Tên đăng nhập</label>
-          <input type="text" id="username" autocomplete="username" required>
+      <div id="ok-box" style="display:none;background:#F0FDF4;border:1px solid #86EFAC;color:#166534;padding:10px 12px;border-radius:8px;font-size:13px;margin-bottom:14px;"></div>
+
+      <div id="panel-login">
+        <form onsubmit="handleLogin(event)">
+          <div class="form-group">
+            <label id="lbl-user" for="username">Tên đăng nhập</label>
+            <input type="text" id="username" autocomplete="username" required>
+          </div>
+          <div class="form-group">
+            <label id="lbl-pass" for="password">Mật khẩu</label>
+            <input type="password" id="password" autocomplete="current-password" required>
+          </div>
+          <button type="submit" class="btn-submit" id="btn-login">Đăng nhập</button>
+        </form>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:13px;gap:8px;flex-wrap:wrap;">
+          <a href="#" onclick="showAuthPanel('register');return false;" style="color:#1B5E20;font-weight:600;text-decoration:none;">📝 Đăng ký tài khoản mới</a>
+          <a href="#" onclick="showAuthPanel('forgot');return false;" style="color:#475569;font-weight:600;text-decoration:none;">🔑 Quên mật khẩu?</a>
         </div>
-        <div class="form-group">
-          <label id="lbl-pass" for="password">Mật khẩu</label>
-          <input type="password" id="password" autocomplete="current-password" required>
+      </div>
+
+      <div id="panel-register" style="display:none;">
+        <form id="form-reg-1" onsubmit="handleRegRequest(event)">
+          <div class="form-group"><label>Họ và tên *</label><input type="text" id="reg-name" required placeholder="VD: Nguyễn Văn A"></div>
+          <div class="form-group"><label>Tên đăng nhập *</label><input type="text" id="reg-user" required placeholder="vd: nguyenvana (chữ thường, không dấu)"></div>
+          <div class="form-group"><label>Gmail xác thực *</label><input type="email" id="reg-email" required placeholder="tenban@gmail.com"></div>
+          <div class="form-group"><label>Số điện thoại</label><input type="text" id="reg-phone" placeholder="09..."></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
+            <div>
+              <label style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">Địa bàn xã</label>
+              <select id="reg-com" style="width:100%;padding:9px;border:1px solid #CBD5E1;border-radius:8px;">
+                <option value="ALL">Cả 2 xã</option>
+                <option value="HP">Hướng Phùng</option>
+                <option value="HL">Hướng Lập</option>
+              </select>
+            </div>
+            <div>
+              <label style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">Khối phụ trách</label>
+              <select id="reg-blk" style="width:100%;padding:9px;border:1px solid #CBD5E1;border-radius:8px;">
+                <option value="ALL">Toàn dự án</option>
+                <option value="HO">Hộ cá thể</option>
+                <option value="THT">Tổ hợp tác</option>
+                <option value="NT">Nông trại</option>
+                <option value="MN">Trường Mầm non</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group"><label>Mật khẩu (ít nhất 8 ký tự) *</label><input type="password" id="reg-pass" minlength="8" required></div>
+          <button type="submit" class="btn-submit">Gửi mã OTP về Gmail</button>
+        </form>
+        <form id="form-reg-2" onsubmit="handleRegVerify(event)" style="display:none;">
+          <div class="form-group"><label>Nhập mã OTP 6 số đã gửi tới Gmail *</label><input type="text" id="reg-otp" maxlength="6" required placeholder="123456"></div>
+          <button type="submit" class="btn-submit">Xác thực &amp; Gửi duyệt Admin</button>
+        </form>
+        <div style="margin-top:12px;text-align:center;font-size:13px;">
+          <a href="#" onclick="showAuthPanel('login');return false;" style="color:#1B5E20;font-weight:600;text-decoration:none;">← Quay lại Đăng nhập</a>
         </div>
-        <button type="submit" class="btn-submit" id="btn-login">Đăng nhập</button>
-      </form>
+      </div>
+
+      <div id="panel-forgot" style="display:none;">
+        <form id="form-fp-1" onsubmit="handleForgotReq(event)">
+          <div class="form-group"><label>Tên đăng nhập hoặc Gmail đã đăng ký *</label><input type="text" id="fp-ident" required placeholder="VD: mn_axoc hoặc email@gmail.com"></div>
+          <button type="submit" class="btn-submit">Gửi mã OTP khôi phục</button>
+        </form>
+        <form id="form-fp-2" onsubmit="handleResetSubmit(event)" style="display:none;">
+          <div class="form-group"><label>Mã OTP 6 số trong Gmail *</label><input type="text" id="fp-otp" maxlength="6" required placeholder="123456"></div>
+          <div class="form-group"><label>Mật khẩu mới (ít nhất 8 ký tự) *</label><input type="password" id="fp-newpass" minlength="8" required></div>
+          <button type="submit" class="btn-submit">Đặt lại mật khẩu</button>
+        </form>
+        <div style="margin-top:12px;text-align:center;font-size:13px;">
+          <a href="#" onclick="showAuthPanel('login');return false;" style="color:#1B5E20;font-weight:600;text-decoration:none;">← Quay lại Đăng nhập</a>
+        </div>
+      </div>
 
       <div class="demo-box" id="demo-box" hidden>
         <p id="lbl-demo">Tài khoản dùng thử nhanh (Mật khẩu: mcnv2026):</p>
@@ -217,6 +278,111 @@
   </div>
 
   <script>
+    function showAuthMsg(msg, isErr) {
+      const errBox = document.getElementById("err-box");
+      const okBox = document.getElementById("ok-box");
+      errBox.style.display = "none";
+      okBox.style.display = "none";
+      if (!msg) return;
+      const box = isErr ? errBox : okBox;
+      box.textContent = msg;
+      box.style.display = "block";
+    }
+
+    function showAuthPanel(name) {
+      showAuthMsg("", false);
+      ["login", "register", "forgot"].forEach(k => {
+        document.getElementById("panel-" + k).style.display = (k === name) ? "block" : "none";
+      });
+      if (name === "register") {
+        document.getElementById("form-reg-1").style.display = "block";
+        document.getElementById("form-reg-2").style.display = "none";
+      } else if (name === "forgot") {
+        document.getElementById("form-fp-1").style.display = "block";
+        document.getElementById("form-fp-2").style.display = "none";
+      }
+    }
+
+    async function handleRegRequest(e) {
+      e.preventDefault();
+      showAuthMsg("", false);
+      try {
+        const res = await fetch("/api/auth/register/request", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            full_name: document.getElementById("reg-name").value,
+            username: document.getElementById("reg-user").value,
+            email: document.getElementById("reg-email").value,
+            phone: document.getElementById("reg-phone").value,
+            requested_commune: document.getElementById("reg-com").value,
+            requested_block: document.getElementById("reg-blk").value,
+            password: document.getElementById("reg-pass").value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) { showAuthMsg(data.detail || "Không thể gửi OTP", true); return; }
+        document.getElementById("form-reg-1").style.display = "none";
+        document.getElementById("form-reg-2").style.display = "block";
+        showAuthMsg(data.message || "Đã gửi mã OTP 6 số về Gmail.", false);
+      } catch (err) { showAuthMsg(t("login_network"), true); }
+    }
+
+    async function handleRegVerify(e) {
+      e.preventDefault();
+      showAuthMsg("", false);
+      try {
+        const res = await fetch("/api/auth/register/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: document.getElementById("reg-email").value,
+            code: document.getElementById("reg-otp").value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) { showAuthMsg(data.detail || "Mã OTP không hợp lệ", true); return; }
+        showAuthPanel("login");
+        showAuthMsg(data.message || "Đã gửi yêu cầu tạo tài khoản tới Quản trị viên!", false);
+      } catch (err) { showAuthMsg(t("login_network"), true); }
+    }
+
+    async function handleForgotReq(e) {
+      e.preventDefault();
+      showAuthMsg("", false);
+      try {
+        const res = await fetch("/api/auth/forgot-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ identifier: document.getElementById("fp-ident").value }),
+        });
+        const data = await res.json();
+        if (!res.ok) { showAuthMsg(data.detail || "Lỗi gửi yêu cầu", true); return; }
+        document.getElementById("form-fp-1").style.display = "none";
+        document.getElementById("form-fp-2").style.display = "block";
+        showAuthMsg(data.message || "Đã gửi mã OTP về Gmail.", false);
+      } catch (err) { showAuthMsg(t("login_network"), true); }
+    }
+
+    async function handleResetSubmit(e) {
+      e.preventDefault();
+      showAuthMsg("", false);
+      try {
+        const res = await fetch("/api/auth/reset-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            identifier: document.getElementById("fp-ident").value,
+            code: document.getElementById("fp-otp").value,
+            new_password: document.getElementById("fp-newpass").value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) { showAuthMsg(data.detail || "Không thể đặt lại mật khẩu", true); return; }
+        showAuthPanel("login");
+        showAuthMsg(data.message || "Đã đặt lại mật khẩu thành công!", false);
+      } catch (err) { showAuthMsg(t("login_network"), true); }
+    }
     function renderLabels() {
       const lang = getLang();
       document.getElementById("btn-vi").classList.toggle("active", lang === "vi");
