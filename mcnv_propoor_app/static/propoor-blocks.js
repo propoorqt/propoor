@@ -230,7 +230,7 @@ function renderSidebar() {
       <div class="pp-sb-sec">${vi ? "QUẢN LÝ KHỐI" : "BLOCK MANAGEMENT"}</div>
       ${can("view") ? item("households", "users", vi ? "Thành viên" : "Members") : ""}
       ${PP.activeBlock === "THT" ? item("propoor_ops", "doc", vi ? "Sổ tay Vận hành & THT" : "Operations & THT") : ""}
-      ${(PP.activeBlock === "HO" || PP.activeBlock === "ALL") ? item("ho_plans", "doc", vi ? "Kế hoạch Chăn nuôi Hộ (42)" : "Household Plans (42)") : ""}
+      ${(PP.activeBlock === "HO" || PP.activeBlock === "ALL") ? item("ho_plans", "doc", vi ? "Kế hoạch Hộ cá thể (45)" : "Household Plans (45)") : ""}
       ${(PP.activeBlock === "MN" || PP.activeBlock === "ALL") ? item("mn_milk", "doc", t("nav_mn_milk")) : ""}
       ${can("view") ? item("me", "doc", t("nav_me")) : ""}
       ${can("view") ? item("forms", "doc", t("nav_forms")) : ""}
@@ -248,11 +248,9 @@ function renderSidebar() {
     </div>
     <div class="pp-sb-foot">
       <div class="pp-sb-mob-actions">
-        <button type="button" class="btn ghost sm" style="width:100%;justify-content:flex-start;" onclick="document.body.classList.remove('sb-open');if(typeof checkSoftwareUpdate==='function')checkSoftwareUpdate();">🔄 ${vi ? "Kiểm tra & Cập nhật phần mềm" : "Check for Updates"}</button>
-        <button type="button" class="btn ghost sm" style="width:100%;justify-content:flex-start;" onclick="if(typeof toggleBottomTicker==='function')toggleBottomTicker();">📰 ${vi ? `Dòng tin Thời tiết/Giá: ${(typeof isTickerEnabled==='function'&&!isTickerEnabled())?'Tắt':'Bật'}` : "Market Ticker"}</button>
-        <button type="button" class="btn ghost sm" style="width:100%;justify-content:flex-start;" onclick="document.body.classList.remove('sb-open');if(typeof toggleRibbonDropdown==='function')toggleRibbonDropdown('settings');">⚙️ ${vi ? "Cài đặt & Tài khoản" : "Settings & Account"}</button>
-        <button type="button" class="btn sm" style="width:100%;background:${(typeof me !== "undefined" && me && me.role_code === "guest") ? "#1B5E20" : "#DC2626"};border-color:transparent;" onclick="if(typeof me!=='undefined'&&me&&me.role_code==='guest'){location.href='/login';}else{logout();}">
-          ${(typeof me !== "undefined" && me && me.role_code === "guest") ? esc(t("login_btn")) : esc(t("logout"))}
+        <button type="button" class="btn ghost sm" style="width:100%;justify-content:flex-start;" onclick="document.body.classList.remove('sb-open');if(typeof openMobileSettingsModal==='function')openMobileSettingsModal();">⚙️ ${vi ? "Cài đặt & Cập nhật" : "Settings & Updates"}</button>
+        <button type="button" class="btn sm" style="width:100%;background:#DC2626;border-color:transparent;" onclick="logout();">
+          ${esc(t("logout"))}
         </button>
       </div>
       <button class="pp-sb-switch" onclick="openPortal()">← ${vi ? "Về Trang chủ" : "Back to Home"}</button>

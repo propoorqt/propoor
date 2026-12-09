@@ -3047,6 +3047,30 @@ window.isAndroidApk = function () {
   return /;\s*wv\)|ProPoorAndroidAPK/i.test(navigator.userAgent || "");
 };
 
+window.openMobileSettingsModal = function () {
+  const vi = getLang() === "vi";
+  const old = document.getElementById("modal-pp-dynamic");
+  if (old) old.remove();
+  const admin = NAV.find(g => g.g === "nav_g_admin").items.filter(i => can(...i.need) && canView(i.id));
+  const html = `
+    <div class="modal-backdrop on" id="modal-pp-dynamic" onclick="if(event.target===this)this.remove()">
+      <div class="modal-box" style="max-width:420px;">
+        <div class="modal-head">
+          <h3>⚙️ ${esc(vi ? "Cài đặt & Cập nhật" : "Settings & Updates")}</h3>
+          <button type="button" class="x-btn" onclick="document.getElementById('modal-pp-dynamic')?.remove()">✕</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <button type="button" class="btn ghost" style="justify-content:flex-start;" onclick="document.getElementById('modal-pp-dynamic')?.remove();openPasswordForm();">🔑 ${esc(t("acc_change_pw"))}</button>
+          <button type="button" class="btn ghost" style="justify-content:flex-start;" onclick="document.getElementById('modal-pp-dynamic')?.remove();checkSoftwareUpdate();">🔄 ${esc(vi ? "Kiểm tra & Cập nhật phần mềm" : "Check for Software Updates")}</button>
+          ${can("manage_users") ? `<button type="button" class="btn ghost" style="justify-content:flex-start;" onclick="document.getElementById('modal-pp-dynamic')?.remove();openTrashVaultModal();">🛡️ ${esc(vi ? "Kho Khôi phục Dữ liệu đã xóa" : "Deleted Data Recovery Vault")}</button>` : ""}
+          ${admin.map(i => `<button type="button" class="btn ghost" style="justify-content:flex-start;" onclick="document.getElementById('modal-pp-dynamic')?.remove();go('${i.id}');">${i.ico} ${esc(t(i.k))}</button>`).join("")}
+          ${can("backup") ? `<button type="button" class="btn ghost" style="justify-content:flex-start;" onclick="document.getElementById('modal-pp-dynamic')?.remove();downloadBackup();">💾 ${esc(t("acc_backup"))}</button>` : ""}
+        </div>
+      </div>
+    </div>`;
+  document.body.insertAdjacentHTML("beforeend", html);
+};
+
 window.toggleMobileAllMenu = function () {
   document.body.classList.remove("sb-open");
   document.body.classList.toggle("mob-menu-open");
