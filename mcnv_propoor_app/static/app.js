@@ -668,7 +668,7 @@ async function loadDash() {
     if (dashRes && dashRes.block_counts) {
       const bc = dashRes.block_counts;
       cards.push(card("", `${num(bc.HO || 0)} ${viDash ? "hộ" : "HH"}`, viDash ? "Hộ cá thể (không gồm Trường MN)" : "Individual HH (excl. Schools)", "", "selectPropoorBlock('HO')"));
-      cards.push(card("", `${num(bc.THT || 0)} ${viDash ? `tổ (${bc.THT_households || 4} hộ)` : "teams"}`, viDash ? "Tổ hợp tác (Vườn ươm: 4 hộ)" : "Cooperatives", "", "selectPropoorBlock('THT')"));
+      cards.push(card("", `${num(bc.THT || 0)} ${viDash ? `tổ (${bc.THT_households || 31} hộ)` : "teams"}`, viDash ? `Tổ hợp tác (${bc.THT_households || 31} hộ)` : "Cooperatives", "", "selectPropoorBlock('THT')"));
       cards.push(card("", `${num(bc.MN || 0)} ${viDash ? "trường" : "schools"}`, viDash ? "Trường Mầm non (HP & HL)" : "Kindergartens", "", "selectPropoorBlock('MN')"));
     }
   }
@@ -691,7 +691,7 @@ async function loadDash() {
         if (!tm) { thtIntroEl.innerHTML = ""; return; }
         const docs = dr.documents || [];
         const notes = (tm.notes || "").replace(/\s*\(nhân công[^)]*\)/gi, "").trim();
-        const scaleTxt = tm.code === "THT-01" ? "08 thành viên (04 hộ gia đình, 2 người/hộ)" : tm.code === "THT-02" ? "27 thành viên" : "Đang cập nhật";
+        const scaleTxt = tm.code === "THT-01" ? "08 thành viên (04 hộ gia đình, 2 người/hộ)" : tm.code === "THT-02" ? "27 thành viên (27 hộ gia đình, 1 người/hộ)" : "Đang cập nhật";
         const docsHtml = docs.length ? `
           <div style="margin-top:8px;padding-top:8px;border-top:1px solid #E2E8F0;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
             <b style="font-size:12.5px;color:#1B5E20;">📚 Văn bản đính kèm (${docs.length}):</b>
@@ -1388,7 +1388,7 @@ function renderHouseholds() {
         const parseDob = txt => { const m = String(txt || "").match(/(\d{1,2}\/\d{1,2}\/\d{4})/); return m ? m[1] : ""; };
         const parseCash = txt => { const m = String(txt || "").match(/Tiền mặt:\s*([\d\.]+)\s*đ/i) || String(txt || "").match(/([\d\.]+)\s*đ/); return m ? Number(m[1].replace(/\./g, "")) : 0; };
         const parseInKind = txt => /quyền\s*SD\s*đất|đất đai/i.test(String(txt || "")) ? "Quyền SD đất 1.000 m² (10/2026–12/2028) + Lao động" : "Lao động";
-        const hhGroups = new Set(mems.map(m => { const mt = String(m.relation || "").match(/(Hộ\s*\d+)/i); return mt ? mt[1] : m.relation; })).size;
+        const hhGroups = new Set(mems.map((m, i) => { const mt = String(m.relation || "").match(/(Hộ\s*\d+)/i); return mt ? mt[1] : `mem_${m.id || i}`; })).size;
         const totCash = mems.reduce((s, m) => s + parseCash(m.role_in_model), 0);
         const masked = mems.some(m => m.private_masked);
         $("hl-count").innerHTML = `${rows.length} tổ • ${hhGroups} hộ gia đình (${mems.length} thành viên)${catBadge}`;

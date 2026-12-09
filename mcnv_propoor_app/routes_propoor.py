@@ -101,10 +101,29 @@ def consolidated_report(db: Session = Depends(get_db), user=Depends(get_current_
         ent_cnt = len(ghh)
         unit_lbl = "hộ"
         if g.code == "THT":
+            import json, re
+            from models import HouseholdMember
+            tht_hh_total = 0
+            for tm in tht_teams:
+                try:
+                    m_ids = json.loads(tm.member_households_json or "[]")
+                except Exception:
+                    m_ids = []
+                if not m_ids:
+                    continue
+                mems = db.query(HouseholdMember).filter(HouseholdMember.household_id.in_(m_ids)).all()
+                if mems:
+                    grp_keys = set()
+                    for idx_m, m in enumerate(mems):
+                        mt = re.search(r"(Hộ\s*\d+)", m.relation or "", re.IGNORECASE)
+                        grp_keys.add(mt.group(1).lower() if mt else f"m_{m.id or idx_m}")
+                    tht_hh_total += len(grp_keys)
+                else:
+                    tht_hh_total += len(m_ids)
             ent_cnt = max(len(ghh), len(tht_teams))
             hp_cnt = max(hp_cnt, sum(1 for tm in tht_teams if tm.commune_code == "HP"))
             hl_cnt = max(hl_cnt, sum(1 for tm in tht_teams if tm.commune_code == "HL"))
-            unit_lbl = "tổ (4 hộ vườn ươm)"
+            unit_lbl = f"tổ ({tht_hh_total} hộ)"
         elif g.code == "MN":
             unit_lbl = "trường"
         elif g.code == "NT":

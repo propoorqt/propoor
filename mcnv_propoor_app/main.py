@@ -589,15 +589,34 @@ def dashboard_summary(
     db: Session = Depends(get_db)
 ):
     require(user, "view", "view_summary")
-    from models import CooperativeTeam
+    import json, re
+    from models import CooperativeTeam, HouseholdMember
     all_rows = scoped_households(user, db)
+    tht_teams = db.query(CooperativeTeam).all()
+    tht_hh_total = 0
+    for tm in tht_teams:
+        try:
+            m_ids = json.loads(tm.member_households_json or "[]")
+        except Exception:
+            m_ids = []
+        if not m_ids:
+            continue
+        mems = db.query(HouseholdMember).filter(HouseholdMember.household_id.in_(m_ids)).all()
+        if mems:
+            grp_keys = set()
+            for idx_m, m in enumerate(mems):
+                mt = re.search(r"(Hộ\s*\d+)", m.relation or "", re.IGNORECASE)
+                grp_keys.add(mt.group(1).lower() if mt else f"m_{m.id or idx_m}")
+            tht_hh_total += len(grp_keys)
+        else:
+            tht_hh_total += len(m_ids)
     block_counts = {
         "HO": sum(1 for r in all_rows if (r.target_group_code or "HO") == "HO"),
         "THT": max(
             sum(1 for r in all_rows if (r.target_group_code or "HO") == "THT"),
-            db.query(CooperativeTeam).count(),
+            len(tht_teams),
         ),
-        "THT_households": 4,
+        "THT_households": tht_hh_total,
         "NT": sum(1 for r in all_rows if (r.target_group_code or "HO") == "NT"),
         "MN": sum(1 for r in all_rows if (r.target_group_code or "HO") == "MN"),
     }

@@ -353,10 +353,15 @@
       return m ? m[1] : "";
     };
     const fs = finRes.summary || { total_in: 0, total_out: 0, balance: 0, by_source: {} };
-    const hhGroupCount = contractMembers.length ? Math.max(memberHhs.length, Math.ceil(contractMembers.length / 2)) : memberHhs.length;
+    const hhMatches = contractMembers.map((m, i) => {
+      const mt = String(m.relation || "").match(/(Hộ\s*\d+)/i);
+      return mt ? mt[1] : `mem_${m.id || i}`;
+    });
+    const hhGroupCount = contractMembers.length ? new Set(hhMatches).size : memberHhs.length;
+    const isMultiPerHh = contractMembers.some(m => /(Hộ\s*\d+)/i.test(String(m.relation || "")));
     const totalMemberContrib = contractMembers.reduce((s, m) => s + parseContrib(m.role_in_model), 0);
     OPS._thtContext = {
-      team, contractMembers, memberHhs, hhGroupCount, finItems: finRes.items || [], attItems: attRes.items || [],
+      team, contractMembers, memberHhs, hhGroupCount, isMultiPerHh, finItems: finRes.items || [], attItems: attRes.items || [],
       totalMemberContrib, fs,
     };
     const prodItems = (prodRes.items || []).filter(x => x.log_kind !== "fixed_asset");
@@ -497,7 +502,7 @@
           <!-- 1. DANH SÁCH NHÂN SỰ -->
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
-              <h3 style="margin:0;color:#1B5E20;">1. ${en ? "Members & Capital" : "Danh sách Nhân sự & Vốn góp"} (${contractMembers.length} ${en ? "members" : "thành viên"} • ${hhGroupCount} ${en ? "HH (2/family)" : "hộ, 2 người/hộ"})</h3>
+              <h3 style="margin:0;color:#1B5E20;">1. ${en ? "Members & Capital" : "Danh sách Nhân sự & Vốn góp"} (${contractMembers.length} ${en ? "members" : "thành viên"} • ${hhGroupCount} ${en ? (isMultiPerHh ? "HH (2/family)" : "HH (1/family)") : (isMultiPerHh ? "hộ, 2 người/hộ" : "hộ, 1 người/hộ")})</h3>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 <button type="button" class="btn ghost sm" onclick="setThtSection('att')">⏱️ ${en ? "Open Attendance" : "Mở Chấm công & Tham gia"}</button>
                 <button type="button" class="btn ghost sm" onclick="setThtSection('fin')">💰 ${en ? "Open Financial Ledger" : "Xem Nhật ký Tài chính"}</button>
