@@ -45,7 +45,7 @@
     if (!p) return;
     const vi = isVi();
     const gps = (p.lat != null && p.lng != null) ? `${Number(p.lat).toFixed(5)}, ${Number(p.lng).toFixed(5)}` : "N/A";
-    const srcLbl = p.capture_source === "upload" ? (vi ? "Tải lên (đã gắn watermark)" : "Uploaded (watermarked)") : (vi ? "Chụp trực tiếp" : "Camera");
+    const srcLbl = p.capture_source === "upload" ? (vi ? "Tải lên (đã đóng dấu)" : "Uploaded (watermarked)") : (vi ? "Chụp trực tiếp" : "Camera");
     const html = `
       <div class="modal-backdrop on" id="modal-pp-dynamic" onclick="if(event.target===this)closeDynModal()">
         <div class="modal-box" style="max-width:600px">
@@ -209,7 +209,7 @@
         <div class="modal-box" style="max-width:560px;max-height:92vh;overflow-y:auto;">
           <div class="modal-head">
             <div>
-              <h3 style="margin:0;">${isUpload ? (vi ? "📤 Tải ảnh lên (Auto Watermark)" : "📤 Upload Photo") : (vi ? "📷 Chụp ảnh nhanh Hiện trường" : "📷 Quick Field Photo")}</h3>
+              <h3 style="margin:0;">${isUpload ? (vi ? "📤 Tải ảnh lên (Tự đóng dấu)" : "📤 Upload Photo") : (vi ? "📷 Chụp ảnh nhanh Hiện trường" : "📷 Quick Field Photo")}</h3>
               <div class="muted" style="font-size:11.5px;margin-top:2px;">👤 ${esc(u.full_name || u.username || "")} • <span id="dph-gps-status">📍 ${vi ? "Đang lấy GPS..." : "Getting GPS..."}</span></div>
             </div>
             <button class="x-btn" onclick="closePhotoModal()">✕</button>
@@ -316,7 +316,7 @@
         throw new Error(err.detail || t("err_generic"));
       }
       window.closePhotoModal();
-      toast(isVi() ? "Đã lưu ảnh (Max 500px) & đóng dấu Watermark!" : "Photo saved & watermarked!");
+      toast(isVi() ? "Đã lưu ảnh (tối đa 500px) và tự đóng dấu thông tin!" : "Photo saved & watermarked!");
       if (window.S && S.view === "portal") await renderPortalGallery();
       else await renderPropoorPhotos();
     } catch (err) { toast(err.message, true); }
@@ -403,7 +403,7 @@
         ${writer ? `
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="button" class="btn" onclick="openPhotoCaptureModal('camera')">📷 ${vi ? "Chụp ảnh trực tiếp" : "Take Photo"}</button>
-            <button type="button" class="btn ghost" onclick="openPhotoCaptureModal('upload')">📤 ${vi ? "Tải ảnh lên (Auto Watermark)" : "Upload Photo"}</button>
+            <button type="button" class="btn ghost" onclick="openPhotoCaptureModal('upload')">📤 ${vi ? "Tải ảnh lên (Tự đóng dấu)" : "Upload Photo"}</button>
           </div>` : ""}
       </div>
       <div class="card" style="margin-bottom:12px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
@@ -425,7 +425,7 @@
         </div>
       </div>
       <div class="card" style="margin-bottom:12px;padding:8px 14px;background:#F0FDF4;border-color:#C6D6CC;font-size:12.5px;color:#14532D;">
-        ℹ️ ${vi ? "Mọi ảnh chụp hoặc tải lên đều tự động chuẩn hóa kích thước tối đa <b>500px</b> và đóng dấu Watermark gồm: <b>Tọa độ GPS, Địa danh/Thôn, Tên người dùng, Thời gian & Nguồn (Chụp ảnh / Tải lên)</b>." : "All photos are resized to max <b>500px</b> and auto-watermarked with GPS, location, user & source."}
+        ℹ️ ${vi ? "Mọi ảnh chụp hoặc tải lên đều tự động chuẩn hóa kích thước tối đa <b>500px</b> và tự đóng dấu thông tin gồm: <b>Tọa độ GPS, Địa danh/Thôn, Tên người dùng, Thời gian & Nguồn (Chụp ảnh / Tải lên)</b>." : "All photos are resized to max <b>500px</b> and auto-watermarked with GPS, location, user & source."}
       </div>
       ${groups.length ? groups.map(([vName, items]) => `
         <div class="card" style="margin-bottom:14px;">

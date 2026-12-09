@@ -352,10 +352,14 @@ function applyI18n() {
     const ub = $("user-badge");
     const avHtml = me.avatar_url ? `<img src="${esc(me.avatar_url)}" alt="" style="width:20px;height:20px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:5px;border:1px solid #BBF7D0;">` : "";
     ub.innerHTML = `${avHtml}<span>${esc(me.full_name || me.username || "")}</span>`;
-    ub.title = (nm(me, "role_name") || "") + " — Bấm để sửa thông tin & ảnh";
+    ub.title = (nm(me, "role_name") || "") + (lang === "vi" ? " — Bấm để sửa thông tin & ảnh" : " — Click to edit profile & photo");
     ub.style.cursor = "pointer";
     ub.onclick = () => { if (typeof openMyProfileModal === "function") openMyProfileModal(); };
   }
+  if ($("btn-refresh-app")) $("btn-refresh-app").title = lang === "vi" ? "Kiểm tra & Cập nhật bản mới" : "Check for updates";
+  const mobBtns = document.querySelectorAll("#pp-mob-bottom button span:last-child");
+  const mobLbls = lang === "vi" ? ["Trang chủ", "Tổng quan", "Thành viên", "Bản đồ", "Tất cả"] : ["Home", "Overview", "Members", "Map", "All"];
+  mobBtns.forEach((sp, i) => { if (mobLbls[i]) sp.textContent = mobLbls[i]; });
   const authBtn = $("btn-auth-action");
   if (authBtn) {
     if (me.is_guest) {

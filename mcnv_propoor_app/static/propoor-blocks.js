@@ -898,7 +898,9 @@ function openActivityEvalForm(activityId, editId) {
   const actList = activeBlk
     ? (PP.activities || []).filter(a => a.target_group_code === activeBlk || a.target_group_code === "ALL")
     : (PP.activities || []);
-  const phases = ["Theo hoạt động kế hoạch", "Đầu kỳ (Baseline)", "Giữa kỳ (Midline)", "Cuối kỳ (Endline)"];
+  const phases = vi
+    ? ["Theo hoạt động kế hoạch", "Đầu kỳ", "Giữa kỳ", "Cuối kỳ"]
+    : ["By Workplan Activity", "Baseline", "Midline", "Endline"];
   const html = `
     <div class="modal-backdrop on" id="modal-pp-dynamic">
       <div class="modal-box pp-eval-modal" style="width:min(1140px, 96vw);max-width:1140px;max-height:92vh;overflow-y:auto">
