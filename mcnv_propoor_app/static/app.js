@@ -2283,6 +2283,7 @@ async function renderUsers() {
     return `<tr style="${!u.is_active ? "background:#FFFBEB;" : ""}">
       <td><b>${esc(u.username)}</b></td>
       <td>${esc(u.full_name)}</td>
+      <td>${u.email ? `<a href="mailto:${esc(u.email)}" style="color:#1B5E20;text-decoration:none;">${esc(u.email)}</a>` : `<span class="muted">—</span>`}</td>
       <td>${esc(nm(u, "role_name"))}${customBadge}</td>
       <td>${esc(u.assigned_commune === "ALL" ? t("usr_scope_all") : u.assigned_commune)} <span class="muted">(${esc(blkText)})</span></td>
       <td class="ctr">${statusBadge}</td>
@@ -2297,14 +2298,14 @@ async function renderUsers() {
   if (uTbl) {
     uTbl.classList.add("users-tbl");
     if (window.innerWidth > 768) {
-      const lastTh = uTbl.tHead?.rows[0]?.cells[5];
+      const lastTh = uTbl.tHead?.rows[0]?.cells[6];
       const w = lastTh ? lastTh.offsetWidth : 150;
       uTbl.querySelectorAll("tr").forEach(tr => {
-        if (tr.cells[4]) tr.cells[4].style.right = w + "px";
+        if (tr.cells[5]) tr.cells[5].style.right = w + "px";
       });
     } else {
       uTbl.querySelectorAll("tr").forEach(tr => {
-        if (tr.cells[4]) tr.cells[4].style.right = "";
+        if (tr.cells[5]) tr.cells[5].style.right = "";
       });
     }
   }

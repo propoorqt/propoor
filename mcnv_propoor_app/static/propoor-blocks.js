@@ -255,7 +255,6 @@ function renderSidebar() {
           ${esc(t("logout"))}
         </button>
       </div>
-      <button class="pp-sb-switch" onclick="openPortal()">← ${vi ? "Về Trang chủ" : "Back to Home"}</button>
     </div>
   `;
 }
@@ -263,6 +262,14 @@ function renderSidebar() {
 function renderBlockTabs() {
   const el = $("pp-block-tabs");
   if (!el) return;
+  if (S.view === "users" || S.view === "audit" || S.view === "safety") {
+    el.innerHTML = "";
+    document.querySelectorAll("#pp-mob-bottom button[data-mob-view]").forEach(btn => {
+      btn.classList.toggle("active", btn.getAttribute("data-mob-view") === S.view);
+    });
+    if (typeof renderLiveClock === "function") renderLiveClock();
+    return;
+  }
   const vi = ppIsVi();
   const canV = id => (typeof canView === "function" ? canView(id) : true);
   const tabs = [

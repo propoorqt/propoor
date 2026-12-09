@@ -129,6 +129,17 @@ def ensure_schema():
                 logging.getLogger("mcnv").warning("Duplicate monitoring rounds exist; unique index not created")
             else:
                 conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ux_round ON monitoring_rounds (household_id, round_number)"))
+        # Backfill real emails for core admin/test accounts when missing or placeholder
+        if "users" in tables:
+            for uname, real_email in (
+                ("locvutrung", "locvutrung@gmail.com"),
+                ("trung", "locvutrung@gmail.com"),
+                ("tung", "thanhtung@mcnv.vn"),
+            ):
+                conn.execute(
+                    text("UPDATE users SET email = :email WHERE username = :uname AND (email IS NULL OR email = '' OR email LIKE '%@mcnv-propoor.vn')"),
+                    {"email": real_email, "uname": uname},
+                )
 
 
 def _capture_deleted_records(session, flush_context, instances):

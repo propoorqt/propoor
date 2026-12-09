@@ -83,7 +83,7 @@ def seed_database(db: Session):
             username="locvutrung",
             password_hash=hash_password("mcnv2026"),
             full_name="Lộc Vũ Trung",
-            email="trung.locvu@mcnv-propoor.vn",
+            email="locvutrung@gmail.com",
             phone="0912345678",
             role_id=role_map["admin"],
             assigned_commune="ALL"

@@ -21,7 +21,7 @@
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.css" />
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.Default.css" />
   <script src="/static/vendor/leaflet.markercluster.js"></script>
-  <script src="/static/i18n.js?v=20261209-152"></script>
+  <script src="/static/i18n.js?v=20261209-153"></script>
   <style>
     :root {
       --g: #1B5E20;
@@ -682,23 +682,23 @@
     table.users-tbl tbody tr:nth-child(even) td:nth-child(2) { background: #F8FAFC; }
     table.users-tbl tbody tr:hover td:nth-child(2) { background: #E6F4EA !important; }
 
-    table.users-tbl th:nth-child(5),
-    table.users-tbl td:nth-child(5),
     table.users-tbl th:nth-child(6),
-    table.users-tbl td:nth-child(6) {
+    table.users-tbl td:nth-child(6),
+    table.users-tbl th:nth-child(7),
+    table.users-tbl td:nth-child(7) {
       position: sticky;
       right: 0;
       z-index: 3;
       background: #FFFFFF;
     }
-    table.users-tbl th:nth-child(5),
-    table.users-tbl th:nth-child(6) { z-index: 5; background: #ECEFF1; }
-    table.users-tbl th:nth-child(5),
-    table.users-tbl td:nth-child(5) { box-shadow: -2px 0 4px rgba(15, 23, 42, 0.08); }
-    table.users-tbl tbody tr:nth-child(even) td:nth-child(5),
-    table.users-tbl tbody tr:nth-child(even) td:nth-child(6) { background: #F8FAFC; }
-    table.users-tbl tbody tr:hover td:nth-child(5),
-    table.users-tbl tbody tr:hover td:nth-child(6) { background: #E6F4EA !important; }
+    table.users-tbl th:nth-child(6),
+    table.users-tbl th:nth-child(7) { z-index: 5; background: #ECEFF1; }
+    table.users-tbl th:nth-child(6),
+    table.users-tbl td:nth-child(6) { box-shadow: -2px 0 4px rgba(15, 23, 42, 0.08); }
+    table.users-tbl tbody tr:nth-child(even) td:nth-child(6),
+    table.users-tbl tbody tr:nth-child(even) td:nth-child(7) { background: #F8FAFC; }
+    table.users-tbl tbody tr:hover td:nth-child(6),
+    table.users-tbl tbody tr:hover td:nth-child(7) { background: #E6F4EA !important; }
 
     .badge {
       display: inline-block;
@@ -2242,6 +2242,7 @@
     }
     .pp-sb-foot { padding: 12px; border-top: 1px solid #E2E8F0; background: #F8FAFC; }
     .pp-sb-mob-actions { display: none; }
+    @media (min-width: 769px) { .pp-sb-foot { display: none; } }
     .pp-sb-switch {
       width: 100%; padding: 9px 12px; border-radius: 7px;
       border: 1px solid #14532D; background: #1B5E20;
@@ -2410,8 +2411,8 @@
       .kpi-val { font-size: 14px !important; line-height: 1.2 !important; }
       .kpi-lbl { font-size: 10.5px !important; line-height: 1.2 !important; margin-top: 2px !important; }
       table.users-tbl th:nth-child(2), table.users-tbl td:nth-child(2),
-      table.users-tbl th:nth-child(5), table.users-tbl td:nth-child(5),
-      table.users-tbl th:nth-child(6), table.users-tbl td:nth-child(6) {
+      table.users-tbl th:nth-child(6), table.users-tbl td:nth-child(6),
+      table.users-tbl th:nth-child(7), table.users-tbl td:nth-child(7) {
         position: static !important; box-shadow: none !important;
       }
       body { font-size: 15px !important; }
@@ -3171,6 +3172,7 @@
               <tr>
                 <th data-i18n="th_username"></th>
                 <th data-i18n="th_fullname"></th>
+                <th data-i18n="usr_email"></th>
                 <th data-i18n="th_role"></th>
                 <th data-i18n="th_commune_scope"></th>
                 <th data-i18n="th_active"></th>
@@ -3616,15 +3618,15 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261209-152" />
-  <script src="/static/app.js?v=20261209-152"></script>
-  <script src="/static/calculator-money.js?v=20261209-152"></script>
-  <script src="/static/validation-alerts.js?v=20261209-152"></script>
-  <script src="/static/photo-logs.js?v=20261209-152"></script>
-  <script src="/static/operations-suite.js?v=20261209-152"></script>
-  <script src="/static/propoor-blocks.js?v=20261209-152"></script>
-  <script src="/static/mn-kindergarten.js?v=20261209-152"></script>
-  <script src="/static/ho-plans.js?v=20261209-152"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261209-153" />
+  <script src="/static/app.js?v=20261209-153"></script>
+  <script src="/static/calculator-money.js?v=20261209-153"></script>
+  <script src="/static/validation-alerts.js?v=20261209-153"></script>
+  <script src="/static/photo-logs.js?v=20261209-153"></script>
+  <script src="/static/operations-suite.js?v=20261209-153"></script>
+  <script src="/static/propoor-blocks.js?v=20261209-153"></script>
+  <script src="/static/mn-kindergarten.js?v=20261209-153"></script>
+  <script src="/static/ho-plans.js?v=20261209-153"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>
