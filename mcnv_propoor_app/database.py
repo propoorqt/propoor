@@ -66,6 +66,8 @@ _NEW_COLUMNS = {
     ],
     "mn_teacher_profiles": [
         ("teacher_code", "VARCHAR(30) DEFAULT ''"),
+        ("lat", "FLOAT"),
+        ("lng", "FLOAT"),
     ],
 }
 

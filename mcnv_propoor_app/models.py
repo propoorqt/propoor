@@ -533,6 +533,8 @@ class MnTeacherProfile(Base):
     water_electric_status = Column(String(160), default="")
     allergy_notes = Column(Text, default="")
     support_needs = Column(Text, default="")
+    lat = Column(Float, nullable=True)
+    lng = Column(Float, nullable=True)
     updated_by = Column(String(120), default="")
     updated_at = Column(DateTime, default=datetime.utcnow)
     created_at = Column(DateTime, default=datetime.utcnow)

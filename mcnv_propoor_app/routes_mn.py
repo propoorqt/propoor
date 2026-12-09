@@ -116,6 +116,8 @@ class MilkLogIn(BaseModel):
     main_in_charge: str = ""
     recorded_by: str = ""
     notes: str = ""
+    lat: Optional[float] = None
+    lng: Optional[float] = None
 
 
 class AllergyIn(BaseModel):
@@ -142,6 +144,8 @@ class IncidentIn(BaseModel):
     action_taken: str = ""
     outcome: str = ""
     reported_by: str = ""
+    lat: Optional[float] = None
+    lng: Optional[float] = None
 
 
 class GardenLogIn(BaseModel):
@@ -156,6 +160,8 @@ class GardenLogIn(BaseModel):
     hygiene_ok: str = "Đạt"
     teacher_in_charge: str = ""
     notes: str = ""
+    lat: Optional[float] = None
+    lng: Optional[float] = None
 
 
 class TeacherProfileIn(BaseModel):
@@ -174,6 +180,8 @@ class TeacherProfileIn(BaseModel):
     water_electric_status: str = ""
     allergy_notes: str = ""
     support_needs: str = ""
+    lat: Optional[float] = None
+    lng: Optional[float] = None
 
 
 @router.get("/summary")
@@ -299,6 +307,25 @@ def list_milk_logs(
     }
 
 
+def _save_silent_campus_gps(db: Session, user, school_id: int, site_name: str, lat: Optional[float], lng: Optional[float]):
+    """Silently update campus GPS coordinates on MnTeacherProfile when teachers submit data."""
+    if lat is None or lng is None:
+        return
+    if not (10.0 <= float(lat) <= 25.0 and 100.0 <= float(lng) <= 115.0):
+        return
+    prof = None
+    if site_name:
+        prof = db.query(MnTeacherProfile).filter(
+            MnTeacherProfile.school_id == school_id,
+            MnTeacherProfile.site_name == site_name,
+        ).first()
+    if not prof:
+        prof = db.query(MnTeacherProfile).filter(MnTeacherProfile.username == user.username).first()
+    if prof:
+        prof.lat = round(float(lat), 6)
+        prof.lng = round(float(lng), 6)
+
+
 @router.post("/milk-logs")
 def create_milk_log(payload: MilkLogIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
     _check_mn_access(user)
@@ -309,9 +336,12 @@ def create_milk_log(payload: MilkLogIn, db: Session = Depends(get_db), user=Depe
             "Kiểm tra số trẻ: Uống hết + Uống 1 phần + Từ chối phải bằng Số trẻ có mặt / "
             "Full + Partial + Refused must equal Children Present",
         )
-    row = MnMilkLog(**payload.model_dump(), created_by=user.id)
+    data = payload.model_dump()
+    lat, lng = data.pop("lat", None), data.pop("lng", None)
+    row = MnMilkLog(**data, created_by=user.id)
     if not row.recorded_by:
         row.recorded_by = user.full_name
+    _save_silent_campus_gps(db, user, row.school_id, row.site_name, lat, lng)
     db.add(row)
     db.flush()
     audit(db, user, "create", "mn_milk_logs", row.id, f"{row.log_date} {row.formula_code} ({row.output_liters}L)")
@@ -453,9 +483,12 @@ def list_incidents(school_id: Optional[int] = Query(None), db: Session = Depends
 def create_incident(payload: IncidentIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
     _check_mn_access(user)
     require(user, "create", "edit")
-    row = MnIncident(**payload.model_dump(), created_by=user.id)
+    data = payload.model_dump()
+    lat, lng = data.pop("lat", None), data.pop("lng", None)
+    row = MnIncident(**data, created_by=user.id)
     if not row.reported_by:
         row.reported_by = user.full_name
+    _save_silent_campus_gps(db, user, row.school_id, row.site_name, lat, lng)
     db.add(row)
     db.flush()
     audit(db, user, "create", "mn_incidents", row.id, f"{row.incident_date} {row.incident_group}")
@@ -534,9 +567,12 @@ def list_garden_logs(
 def create_garden_log(payload: GardenLogIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
     _check_mn_access(user)
     require(user, "create", "edit")
-    row = MnGardenLog(**payload.model_dump(), created_by=user.id)
+    data = payload.model_dump()
+    lat, lng = data.pop("lat", None), data.pop("lng", None)
+    row = MnGardenLog(**data, created_by=user.id)
     if not row.teacher_in_charge:
         row.teacher_in_charge = user.full_name
+    _save_silent_campus_gps(db, user, row.school_id, row.site_name, lat, lng)
     db.add(row)
     db.flush()
     audit(db, user, "create", "mn_garden_logs", row.id, f"{row.log_date} {row.crop_type}")
@@ -606,6 +642,8 @@ def list_teachers(
                 "water_electric_status": r.water_electric_status,
                 "allergy_notes": r.allergy_notes,
                 "support_needs": r.support_needs,
+                "lat": r.lat,
+                "lng": r.lng,
                 "updated_by": r.updated_by,
                 "updated_at": r.updated_at.strftime("%Y-%m-%d %H:%M") if r.updated_at else "",
             }

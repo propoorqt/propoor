@@ -713,7 +713,7 @@ def android_app_version():
     data = {
         "versionCode": 136,
         "versionName": "1.3.6",
-        "webVersion": 145,
+        "webVersion": 147,
         "apkUrl": "https://propoorqt.vn/downloads/propoor-latest.apk",
         "changelog": "Bản phát hành PRO-POOR MCNV trên propoorqt.vn",
         "available": os.path.isfile(os.path.join(apk_dir, "propoor-latest.apk")),
@@ -723,7 +723,7 @@ def android_app_version():
             with open(meta_path, "r", encoding="utf-8") as f:
                 loaded = json.load(f)
                 data.update(loaded)
-                data["webVersion"] = 145
+                data["webVersion"] = 147
         except Exception:
             pass
     return data

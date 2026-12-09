@@ -995,6 +995,27 @@ function renderMap() {
   $("map-result").textContent = `${shown.length} ${t("map_result")} / ${S.hh.length}`;
   const unl = shown.filter(h => h.lat == null || h.lng == null).length;
   $("map-unlocated").textContent = unl ? `${unl} ${t("map_unlocated")}` : "";
+  if (typeof PP === "undefined" || PP.activeBlock === "ALL" || PP.activeBlock === "MN") {
+    api("/api/mn/teachers").then(res => {
+      (res.items || []).forEach(tc => {
+        if (tc.lat == null || tc.lng == null) return;
+        const ico = L.divIcon({
+          className: "mn-campus-pin",
+          html: `<div style="background:#1D4ED8;color:#fff;border:2px solid #fff;border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:13px;box-shadow:0 2px 6px rgba(0,0,0,.35);">🏫</div>`,
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
+        });
+        const mk = L.marker([tc.lat, tc.lng], { icon: ico, title: tc.site_name });
+        mk.bindTooltip(`🏫 ${esc(tc.site_name)}`, { permanent: true, direction: "top", offset: [0, -12], className: "hh-label" });
+        mk.bindPopup(`<div class="pop"><div class="pid">🏫 ${esc(tc.site_name)} (${esc(tc.teacher_code || "")})</div>
+          <div><b>${esc(tc.school_name)}</b></div>
+          <div><b>GV:</b> ${esc(tc.full_name)} ${tc.phone ? "• " + esc(tc.phone) : ""}</div>
+          <div><b>Sĩ số:</b> ${tc.children_count != null ? tc.children_count + " trẻ" : "Chờ nhập"}</div>
+          <div class="muted" style="font-size:11px;">GPS: ${tc.lat}, ${tc.lng}</div></div>`);
+        mk.addTo(M.gisGroup);
+      });
+    }).catch(() => {});
+  }
   renderAttrTable(shown);
   updateLabels();
 }
@@ -3051,7 +3072,7 @@ window.checkSoftwareUpdate = async function (silent) {
     if (silent) return;
   }
   const hasNewerApk = inApk && info.available && curApkVer && info.versionName && info.versionName !== curApkVer;
-  const hasNewerWeb = !inApk && Number(info.webVersion || 0) > 145;
+  const hasNewerWeb = !inApk && Number(info.webVersion || 0) > 147;
   if (silent && !hasNewerApk && !hasNewerWeb) return;
   if (silent && hasNewerWeb) {
     toast(vi ? "🔄 Có phiên bản Web mới — đang tự động cập nhật..." : "🔄 New Web version available — updating...");
@@ -3072,7 +3093,7 @@ window.checkSoftwareUpdate = async function (silent) {
         <div style="font-size:13.5px;line-height:1.6;color:#334155;">
           ${inApk
             ? `<div><b>${esc(vi ? "Phiên bản App Android hiện tại:" : "Current Android App:")}</b> <span class="badge ok">${esc(curApkVer ? "v" + curApkVer : "APK")}</span></div>`
-            : `<div><b>${esc(vi ? "Phiên bản Web hiện tại:" : "Current Web Version:")}</b> <span class="badge ok">v145</span></div>`}
+            : `<div><b>${esc(vi ? "Phiên bản Web hiện tại:" : "Current Web Version:")}</b> <span class="badge ok">v147</span></div>`}
           <div><b>${esc(vi ? "Phiên bản mới nhất trên máy chủ:" : "Latest Server Version:")}</b> <span class="badge">v${esc(info.versionName || "1.3.6")} (Build ${info.versionCode || 136})</span></div>
           ${info.changelog ? `<div style="margin-top:6px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:8px 10px;font-size:12.5px;">${esc(info.changelog)}</div>` : ""}
           <div style="margin-top:10px;">

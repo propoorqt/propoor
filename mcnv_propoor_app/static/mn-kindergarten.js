@@ -36,6 +36,24 @@ function mnSiteSelectHtml(id, currentVal) {
   </select>`;
 }
 
+function mnCaptureSilentGps() {
+  if (!navigator.geolocation) return;
+  try {
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        if (pos && pos.coords) {
+          MN._lastGps = {
+            lat: Number(pos.coords.latitude.toFixed(6)),
+            lng: Number(pos.coords.longitude.toFixed(6)),
+          };
+        }
+      },
+      () => {},
+      { enableHighAccuracy: true, timeout: 6000, maximumAge: 60000 }
+    );
+  } catch (_) {}
+}
+
 function mnVi() { return getLang() === "vi"; }
 
 function mnFormulaLabel(code) {
@@ -93,6 +111,7 @@ window.renderMnPortal = async function () {
 };
 
 async function renderMnMilk() {
+  mnCaptureSilentGps();
   const host = $("v-mn_milk");
   if (!host) return;
   host.innerHTML = `<div class="empty">${esc(t("common_loading"))}</div>`;
@@ -466,6 +485,7 @@ async function submitMnTeacherForm(e, editId) {
     water_electric_status: val("mn-t-fac").trim(),
     allergy_notes: val("mn-t-all").trim(),
     support_needs: val("mn-t-need").trim(),
+    ...(MN._lastGps || {}),
   };
   try {
     if (editId) await api(`/api/mn/teachers/${editId}`, { method: "PUT", body });
@@ -576,6 +596,7 @@ async function submitMnMilkForm(e, editId) {
     main_in_charge: val("mn-m-main").trim(),
     recorded_by: val("mn-m-rec").trim(),
     notes: val("mn-m-notes").trim(),
+    ...(MN._lastGps || {}),
   };
   try {
     if (editId) await api(`/api/mn/milk-logs/${editId}`, { method: "PUT", body });
@@ -779,6 +800,7 @@ async function submitMnGardenForm(e, editId) {
     hygiene_ok: val("mn-g-hyg"),
     teacher_in_charge: val("mn-g-tch").trim(),
     notes: val("mn-g-notes").trim(),
+    ...(MN._lastGps || {}),
   };
   try {
     if (editId) await api(`/api/mn/garden/${editId}`, { method: "PUT", body });
