@@ -226,7 +226,7 @@ def run_weekly():
     build_excel_backup(src_con, xlsx_path)
 
     # 3. Logical photo & doc archive on VPS
-    photo_logs = src_con.execute("SELECT target_group_code, village_name, file_url FROM field_photo_logs").fetchall()
+    photo_logs = src_con.execute("SELECT target_group_code, village_name, image_url FROM field_photo_logs").fetchall()
     copied_photos = 0
     for grp, vname, furl in photo_logs:
         fname = os.path.basename(furl or "")
