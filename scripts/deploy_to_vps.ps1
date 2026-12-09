@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Deploy Pro Poor app: Local -> GitHub (propoorqt/propoor) -> VPS (propoor.lvtcenter.it.com)
+    Deploy Pro Poor app: Local -> GitHub (propoorqt/propoor) -> VPS (propoorqt.vn)
 #>
 param(
     [string]$Message = ""
@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference = "Stop"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $AppDir = Join-Path $RepoRoot "mcnv_propoor_app"
-$VpsHost = "root@36.50.26.99"
+$VpsHost = "root@103.161.172.29"
 $VpsDir = "/opt/propoor"
 
 Write-Host "=== STEP 1: Backup & Push to GitHub (propoorqt/propoor) ===" -ForegroundColor Cyan
@@ -42,6 +42,6 @@ Write-Host "=== STEP 4: Extract, Install Deps & Restart propoor.service ===" -Fo
 ssh -o StrictHostKeyChecking=no $VpsHost "tar -xzf /tmp/propoor_deploy.tar.gz -C $VpsDir && rm -f /tmp/propoor_deploy.tar.gz && $VpsDir/.venv/bin/pip install -q -r $VpsDir/requirements.txt && systemctl restart propoor.service && sleep 6 && systemctl is-active propoor.service"
 if ($LASTEXITCODE -ne 0) { throw "VPS deploy/restart failed." }
 
-Write-Host "=== STEP 5: Verify https://propoor.lvtcenter.it.com/ ===" -ForegroundColor Green
-$resp = Invoke-WebRequest -Uri "https://propoor.lvtcenter.it.com/" -UseBasicParsing -TimeoutSec 15
+Write-Host "=== STEP 5: Verify https://propoorqt.vn/ ===" -ForegroundColor Green
+$resp = Invoke-WebRequest -Uri "https://propoorqt.vn/" -UseBasicParsing -TimeoutSec 15
 Write-Host "Health check HTTP $($resp.StatusCode)" -ForegroundColor Green
