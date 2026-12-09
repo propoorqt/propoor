@@ -126,6 +126,47 @@ def ensure_schema():
                 conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ux_round ON monitoring_rounds (household_id, round_number)"))
 
 
+def _capture_deleted_records(session, flush_context, instances):
+    """Immutable safety net: snapshot every deleted ORM row into deleted_records_vault before deletion."""
+    if not session.deleted:
+        return
+    import json
+    from datetime import date, datetime
+    from models import DeletedRecordVault
+    skip_tables = {"deleted_records_vault", "email_otps", "audit_logs"}
+    for obj in list(session.deleted):
+        tbl = getattr(obj, "__table__", None)
+        if tbl is None or tbl.name in skip_tables:
+            continue
+        snap = {}
+        for col in tbl.columns:
+            val = getattr(obj, col.name, None)
+            if isinstance(val, (datetime, date)):
+                val = val.isoformat()
+            snap[col.name] = val
+        lbl_parts = [
+            str(snap.get(k)) for k in (
+                "smart_id", "code", "teacher_code", "username", "full_name",
+                "woman_name", "head_name", "name_vi", "title", "title_vi",
+                "crop_type", "child_name", "log_date", "site_name",
+            ) if snap.get(k)
+        ]
+        actor = session.info.get("actor_name", "")
+        actor_id = session.info.get("actor_id", None)
+        session.add(DeletedRecordVault(
+            table_name=tbl.name,
+            record_id=snap.get("id") if isinstance(snap.get("id"), int) else None,
+            summary_label=" • ".join(lbl_parts)[:235] or f"{tbl.name} #{snap.get('id', '')}",
+            snapshot_json=json.dumps(snap, ensure_ascii=False),
+            deleted_by_id=actor_id,
+            deleted_by_name=actor,
+        ))
+
+
+from sqlalchemy import event
+event.listen(SessionLocal, "before_flush", _capture_deleted_records)
+
+
 def get_db():
     """Yield a database session per request."""
     db = SessionLocal()

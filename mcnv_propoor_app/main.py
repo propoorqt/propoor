@@ -2103,6 +2103,75 @@ def delete_user(
     return {"ok": True, "username": uname}
 
 
+@app.get("/api/admin/trash")
+def list_deleted_vault(
+    table_name: Optional[str] = Query(None),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    require(user, "manage_users")
+    from models import DeletedRecordVault
+    q = db.query(DeletedRecordVault)
+    if table_name:
+        q = q.filter(DeletedRecordVault.table_name == table_name)
+    rows = q.order_by(DeletedRecordVault.id.desc()).limit(200).all()
+    return {
+        "items": [
+            {
+                "id": r.id,
+                "table_name": r.table_name,
+                "record_id": r.record_id,
+                "summary_label": r.summary_label,
+                "deleted_by_name": r.deleted_by_name,
+                "deleted_at": r.deleted_at.strftime("%Y-%m-%d %H:%M") if r.deleted_at else "",
+                "restored_at": r.restored_at.strftime("%Y-%m-%d %H:%M") if r.restored_at else "",
+                "restored_by": r.restored_by,
+            }
+            for r in rows
+        ]
+    }
+
+
+@app.post("/api/admin/trash/{vault_id}/restore")
+def restore_deleted_vault(vault_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require(user, "manage_users")
+    from models import DeletedRecordVault
+    from sqlalchemy import Date, DateTime
+    v = db.query(DeletedRecordVault).filter(DeletedRecordVault.id == vault_id).first()
+    if not v:
+        raise HTTPException(404, "Không tìm thấy bản ghi trong kho khôi phục")
+    tbl = Base.metadata.tables.get(v.table_name)
+    if tbl is None:
+        raise HTTPException(400, f"Bảng {v.table_name} không hợp lệ")
+    data = json.loads(v.snapshot_json or "{}")
+    clean = {}
+    for col in tbl.columns:
+        if col.name not in data:
+            continue
+        val = data[col.name]
+        if val is not None and isinstance(col.type, DateTime) and isinstance(val, str):
+            try:
+                val = datetime.fromisoformat(val)
+            except Exception:
+                val = datetime.utcnow()
+        elif val is not None and isinstance(col.type, Date) and isinstance(val, str):
+            try:
+                val = date.fromisoformat(val[:10])
+            except Exception:
+                val = None
+        clean[col.name] = val
+    try:
+        db.execute(tbl.insert().values(**clean))
+        v.restored_at = datetime.utcnow()
+        v.restored_by = user.full_name
+        audit(db, user, "RESTORE", v.table_name, v.record_id or 0, f"Restored from vault #{vault_id}: {v.summary_label}")
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(400, f"Không thể khôi phục (có thể bản ghi đã tồn tại hoặc thiếu liên kết): {exc}")
+    return {"ok": True, "table_name": v.table_name, "record_id": v.record_id}
+
+
 # --- Backup (ToR §4.3): one zip holding a consistent database snapshot plus the evidence files ---
 @app.get("/api/admin/backup")
 def download_backup(user: User = Depends(get_current_user), db: Session = Depends(get_db)):

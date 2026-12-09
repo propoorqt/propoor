@@ -749,3 +749,19 @@ class EmailOtp(Base):
     expires_at = Column(DateTime, nullable=False)
     used_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class DeletedRecordVault(Base):
+    """Immutable recovery vault: captures every deleted row so any record can always be restored."""
+    __tablename__ = "deleted_records_vault"
+
+    id = Column(Integer, primary_key=True, index=True)
+    table_name = Column(String(80), nullable=False, index=True)
+    record_id = Column(Integer, nullable=True, index=True)
+    summary_label = Column(String(240), default="")
+    snapshot_json = Column(Text, nullable=False)
+    deleted_by_id = Column(Integer, nullable=True)
+    deleted_by_name = Column(String(120), default="")
+    deleted_at = Column(DateTime, default=datetime.utcnow, index=True)
+    restored_at = Column(DateTime, nullable=True)
+    restored_by = Column(String(120), default="")

@@ -229,6 +229,7 @@ function renderSettingsMenu() {
   const tkOn = typeof isTickerEnabled === "function" ? isTickerEnabled() : true;
   $("rd-settings").innerHTML = item("🔑", "acc_change_pw", "openPasswordForm()") +
     `<button class="ribbon-dropdown-item" onclick="checkSoftwareUpdate()"><span class="ico">🔄</span>${esc(vi ? "Kiểm tra & Cập nhật phần mềm" : "Check for Software Updates")}</button>` +
+    (can("manage_users") ? `<button class="ribbon-dropdown-item" onclick="openTrashVaultModal()"><span class="ico">🛡️</span>${esc(vi ? "Kho Khôi phục Dữ liệu đã xóa" : "Deleted Data Recovery Vault")}</button>` : "") +
     `<button class="ribbon-dropdown-item" onclick="if(typeof toggleBottomTicker==='function')toggleBottomTicker()"><span class="ico">📰</span>${esc(vi ? "Dòng tin Thời tiết/Giá:" : "Market Ticker:")} <b style="margin-left:4px;color:${tkOn ? "#15803D" : "#B91C1C"}">${tkOn ? (vi ? "Bật" : "On") : (vi ? "Tắt" : "Off")}</b></button>` +
     admin.map(i => item(i.ico, i.k, `go('${i.id}')`, S.view === i.id)).join("") +
     (can("backup") ? item("💾", "acc_backup", "downloadBackup()") : "");
@@ -3108,6 +3109,51 @@ window.autoCheckSoftwareUpdate = function () {
   if (freq === "daily" && (now - last) < 86400000) return;
   if (freq === "weekly" && (now - last) < 7 * 86400000) return;
   checkSoftwareUpdate(true);
+};
+
+window.openTrashVaultModal = async function () {
+  if (typeof closeRibbonDropdown === "function") closeRibbonDropdown();
+  const vi = getLang() === "vi";
+  let items = [];
+  try {
+    const res = await api("/api/admin/trash");
+    items = res.items || [];
+  } catch (e) { toast(e.message, true); return; }
+  const old = document.getElementById("modal-pp-dynamic");
+  if (old) old.remove();
+  const html = `
+    <div class="modal-backdrop on" id="modal-pp-dynamic" onclick="if(event.target===this)this.remove()">
+      <div class="modal-box" style="max-width:860px;width:95vw;max-height:90vh;overflow-y:auto;">
+        <div class="modal-head">
+          <h3>🛡️ ${esc(vi ? "Kho An toàn & Khôi phục Dữ liệu đã xóa" : "Immutable Deleted Data Recovery Vault")} (${items.length})</h3>
+          <button type="button" class="x-btn" onclick="document.getElementById('modal-pp-dynamic')?.remove()">✕</button>
+        </div>
+        <p class="muted" style="font-size:12.5px;margin-bottom:10px;">${esc(vi ? "Mọi bản ghi bị xóa bởi bất kỳ tài khoản nào (kể cả Admin) đều được lưu bản sao bất biến tại đây để khôi phục bất cứ lúc nào." : "Every deleted record is preserved here for 1-click restoration.")}</p>
+        <div class="tbl-wrap"><table>
+          <thead><tr><th>#</th><th>${vi ? "Bảng dữ liệu" : "Table"}</th><th>${vi ? "Thông tin bản ghi" : "Summary"}</th><th>${vi ? "Thời gian xóa" : "Deleted At"}</th><th>${vi ? "Trạng thái" : "Status"}</th><th></th></tr></thead>
+          <tbody>
+            ${items.map((r, i) => `<tr>
+              <td>${i + 1}</td>
+              <td><code>${esc(r.table_name)}</code></td>
+              <td><b>${esc(r.summary_label)}</b></td>
+              <td>${esc(r.deleted_at)}</td>
+              <td>${r.restored_at ? `<span class="badge ok">${vi ? "Đã khôi phục" : "Restored"} (${esc(r.restored_at)})</span>` : `<span class="badge warn">${vi ? "Có thể khôi phục" : "Recoverable"}</span>`}</td>
+              <td>${!r.restored_at ? `<button type="button" class="btn sm" onclick="restoreVaultRecord(${r.id})">♻️ ${vi ? "Khôi phục" : "Restore"}</button>` : ""}</td>
+            </tr>`).join("") || `<tr><td colspan="6" class="empty">${vi ? "Chưa có dữ liệu nào bị xóa" : "No deleted records"}</td></tr>`}
+          </tbody>
+        </table></div>
+      </div>
+    </div>`;
+  document.body.insertAdjacentHTML("beforeend", html);
+};
+
+window.restoreVaultRecord = async function (vaultId) {
+  try {
+    await api(`/api/admin/trash/${vaultId}/restore`, { method: "POST" });
+    toast(getLang() === "vi" ? "Đã khôi phục dữ liệu thành công!" : "Restored successfully!");
+    await openTrashVaultModal();
+    if (typeof reloadData === "function") await reloadData();
+  } catch (e) { toast(e.message, true); }
 };
 
 window.forceRefreshWebApp = async function () {
