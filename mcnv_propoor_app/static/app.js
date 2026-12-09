@@ -2481,28 +2481,19 @@ document.addEventListener("keydown", e => {
   }
 });
 
-async function ensureGuestSession() {
-  const res = await fetch("/api/auth/guest", { method: "POST" });
-  if (!res.ok) throw new Error("Guest session failed");
-  const data = await res.json();
-  token = data.token;
-  me = data.user;
-  localStorage.setItem("mcnv_token", token);
-  localStorage.setItem("mcnv_user", JSON.stringify(me));
-}
-
 async function boot() {
   if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/sw.js").catch(() => { });
   applyI18n();  // labels first: the unlock dialog can appear before any data arrives
   if (!token) {
-    try { await ensureGuestSession(); } catch (e) { location.href = "/login"; return; }
+    location.replace("/login");
+    return;
   }
   try { await Offline.init(me.username); } catch (e) { /* private browsing: online only */ }
   try {
     try { me = await send("/api/auth/me"); }
     catch (e) {
       if (e.status === 401) {
-        try { await ensureGuestSession(); } catch (_) { return logout(true); }
+        return logout(true);
       } else {
         if (!e.network) throw e;
         if (!await Offline.promptUnlock()) {
@@ -2514,6 +2505,7 @@ async function boot() {
         me = await api("/api/auth/me");
       }
     }
+    if (!me || me.is_guest) return logout(true);
     localStorage.setItem("mcnv_user", JSON.stringify(me));
     PERMS = new Set(me.permissions || []);
     if (me.must_change_password) { applyI18n(); openForcedPasswordForm(); return; }

@@ -106,10 +106,14 @@ def content_security_policy() -> str:
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
+    is_doc_frame = request.url.path.startswith(("/media/docs/", "/media/ho_docs/"))
+    response.headers["X-Frame-Options"] = "SAMEORIGIN" if is_doc_frame else "DENY"
     response.headers["Referrer-Policy"] = "same-origin"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), payment=(), geolocation=(self)"
-    response.headers["Content-Security-Policy"] = content_security_policy()
+    csp = content_security_policy()
+    if is_doc_frame:
+        csp = csp.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
+    response.headers["Content-Security-Policy"] = csp
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"  # personal data must not sit in browser caches
     if request.url.scheme == "https":
@@ -331,9 +335,36 @@ def service_worker():
                         headers={"Cache-Control": "no-cache"})
 
 
+def _set_session_cookie(response: Response, request: Request, token: str):
+    is_https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "") == "https"
+    response.set_cookie(
+        key="mcnv_session",
+        value=token,
+        httponly=True,
+        secure=is_https,
+        samesite="lax",
+        max_age=TOKEN_TTL_SECONDS,
+        path="/",
+    )
+
+
+def _require_media_token(request: Request):
+    tok = ""
+    auth = request.headers.get("authorization", "")
+    if auth.lower().startswith("bearer "):
+        tok = auth[7:].strip()
+    if not tok:
+        tok = request.cookies.get("mcnv_session", "").strip()
+    entry = ACTIVE_TOKENS.get(tok)
+    if not entry or entry[1] < time.time():
+        if entry:
+            ACTIVE_TOKENS.pop(tok, None)
+        raise HTTPException(status_code=401, detail="Authentication required")
+
+
 # --- Auth API ---
 @app.post("/api/auth/login")
-def login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
+def login(req: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
     username = req.username.strip()
     throttle_key = f"{username}:{request.client.host if request.client else 'unknown'}"
     wait = LOGIN_THROTTLE.blocked_seconds(throttle_key)
@@ -357,6 +388,7 @@ def login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
         RESTRICTED_TOKENS.add(token)
     audit(db, user, "LOGIN", "users", user.id, f"User {user.username} logged in")
     db.commit()
+    _set_session_cookie(response, request, token)
     return {"token": token, "user": user_payload(user, token)}
 
 
@@ -366,34 +398,26 @@ def public_config():
 
 
 @app.post("/api/auth/guest")
-def guest_session(db: Session = Depends(get_db)):
-    """Issue a read-only viewer token so community visitors land directly on #portal."""
-    user = db.query(User).filter(User.username == "viewer_me", User.is_active == True).first()  # noqa: E712
-    if not user:
-        role = db.query(Role).filter(Role.code == "viewer").first()
-        if not role:
-            raise HTTPException(status_code=503, detail="Viewer role unavailable")
-        user = db.query(User).filter(User.role_id == role.id, User.is_active == True).first()  # noqa: E712
-    if not user:
-        raise HTTPException(status_code=503, detail="Guest viewer unavailable")
-    token = secrets.token_urlsafe(32)
-    ACTIVE_TOKENS[token] = (user.id, time.time() + TOKEN_TTL_SECONDS)
-    payload = user_payload(user, token)
-    payload["is_guest"] = True
-    return {"token": token, "user": payload}
+def guest_session():
+    """Guest access is disabled: only provisioned accounts may sign in."""
+    raise HTTPException(status_code=403, detail="Vui lòng đăng nhập bằng tài khoản được cấp quyền.")
 
 
 @app.post("/api/auth/logout")
-def logout(authorization: Optional[str] = Header(None)):
+def logout(response: Response, authorization: Optional[str] = Header(None)):
     token = token_from(authorization)
     ACTIVE_TOKENS.pop(token, None)
     RESTRICTED_TOKENS.discard(token)
+    response.delete_cookie("mcnv_session", path="/")
     return {"status": "logged_out"}
 
 
 @app.get("/api/auth/me")
-def get_me(authorization: str = Header(...), user: User = Depends(get_current_user)):
-    return user_payload(user, token_from(authorization))
+def get_me(request: Request, response: Response, authorization: str = Header(...), user: User = Depends(get_current_user)):
+    tok = token_from(authorization)
+    if request.cookies.get("mcnv_session") != tok:
+        _set_session_cookie(response, request, tok)
+    return user_payload(user, tok)
 
 
 def _confirm_password(user: User, password: str):
@@ -1206,21 +1230,23 @@ def _get_media_or_404(db: Session, user: User, media_id: int, write: bool = Fals
 
 
 @app.get("/media/leaders/{fname}")
-def serve_leader_photo(fname: str):
+def serve_leader_photo(fname: str, request: Request):
+    _require_media_token(request)
     safe = os.path.basename(fname)
     path = os.path.join(media_store.UPLOAD_DIR, "leaders", safe)
     if not os.path.isfile(path):
         raise HTTPException(404, "Photo not found")
-    return FileResponse(path, headers={"Cache-Control": "public, max-age=86400"})
+    return FileResponse(path, headers={"Cache-Control": "private, max-age=3600"})
 
 
 @app.get("/media/field_logs/{fname}")
-def serve_field_log_photo(fname: str):
+def serve_field_log_photo(fname: str, request: Request):
+    _require_media_token(request)
     safe = os.path.basename(fname)
     path = os.path.join(media_store.UPLOAD_DIR, "field_logs", safe)
     if not os.path.isfile(path):
         raise HTTPException(404, "Photo not found")
-    return FileResponse(path, headers={"Cache-Control": "public, max-age=86400"})
+    return FileResponse(path, headers={"Cache-Control": "private, max-age=3600"})
 
 
 def _pdf_inline_headers(safe: str) -> dict:
@@ -1231,30 +1257,32 @@ def _pdf_inline_headers(safe: str) -> dict:
     utf8_name = quote(safe)
     return {
         "Content-Disposition": f'inline; filename="{ascii_name}"; filename*=UTF-8\'\'{utf8_name}',
-        "Cache-Control": "public, max-age=86400",
+        "Cache-Control": "private, max-age=3600",
     }
 
 
 @app.get("/media/docs/{fname}")
-def serve_project_doc(fname: str):
+def serve_project_doc(fname: str, request: Request):
+    _require_media_token(request)
     safe = os.path.basename(fname)
     path = os.path.join(media_store.UPLOAD_DIR, "docs", safe)
     if not os.path.isfile(path):
         raise HTTPException(404, "Document not found")
     if safe.lower().endswith(".pdf"):
         return FileResponse(path, media_type="application/pdf", headers=_pdf_inline_headers(safe))
-    return FileResponse(path, headers={"Cache-Control": "public, max-age=86400"})
+    return FileResponse(path, headers={"Cache-Control": "private, max-age=3600"})
 
 
 @app.get("/media/ho_docs/{fname}")
-def serve_ho_plan_doc(fname: str):
+def serve_ho_plan_doc(fname: str, request: Request):
+    _require_media_token(request)
     safe = os.path.basename(fname)
     path = os.path.join(media_store.UPLOAD_DIR, "ho_docs", safe)
     if not os.path.isfile(path):
         raise HTTPException(404, "Document not found")
     if safe.lower().endswith(".pdf"):
         return FileResponse(path, media_type="application/pdf", headers=_pdf_inline_headers(safe))
-    return FileResponse(path, headers={"Cache-Control": "public, max-age=86400"})
+    return FileResponse(path, headers={"Cache-Control": "private, max-age=3600"})
 
 
 @app.get("/api/media/{media_id}/file")
