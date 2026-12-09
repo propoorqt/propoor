@@ -728,6 +728,20 @@ def android_app_version():
 @app.get("/downloads/{fname}")
 def download_apk_file(fname: str):
     safe = os.path.basename(fname)
+    if safe == "PRO-POOR.url":
+        body = "[InternetShortcut]\r\nURL=https://propoorqt.vn/\r\nIconIndex=0\r\n"
+        return Response(
+            content=body,
+            media_type="application/octet-stream",
+            headers={"Content-Disposition": 'attachment; filename="PRO-POOR.url"', "Cache-Control": "no-cache"},
+        )
+    if safe == "PRO-POOR.webloc":
+        body = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>URL</key><string>https://propoorqt.vn/</string></dict></plist>\n'
+        return Response(
+            content=body,
+            media_type="application/octet-stream",
+            headers={"Content-Disposition": 'attachment; filename="PRO-POOR.webloc"', "Cache-Control": "no-cache"},
+        )
     if not safe.lower().endswith(".apk"):
         raise HTTPException(404, "File not found")
     path = os.path.join(media_store.UPLOAD_DIR, "apk", safe)

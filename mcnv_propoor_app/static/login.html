@@ -209,9 +209,10 @@
           </div>
           <button type="submit" class="btn-submit" id="btn-login">Đăng nhập</button>
         </form>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:13px;gap:8px;flex-wrap:wrap;">
-          <a href="#" id="lnk-reg" onclick="showAuthPanel('register');return false;" style="color:#1B5E20;font-weight:600;text-decoration:none;">📝 Đăng ký tài khoản mới</a>
-          <a href="#" id="lnk-forgot" onclick="showAuthPanel('forgot');return false;" style="color:#475569;font-weight:600;text-decoration:none;">🔑 Quên mật khẩu?</a>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12.5px;gap:6px;flex-wrap:wrap;">
+          <a href="#" id="lnk-reg" onclick="showAuthPanel('register');return false;" style="color:#1B5E20;font-weight:700;text-decoration:none;">📝 Đăng ký mới</a>
+          <a href="#" id="lnk-forgot" onclick="showAuthPanel('forgot');return false;" style="color:#475569;font-weight:700;text-decoration:none;">🔑 Quên mật khẩu</a>
+          <a href="#" id="lnk-dl-app" onclick="downloadOsApp();return false;" style="color:#0369A1;font-weight:700;text-decoration:none;">📲 Tải app</a>
         </div>
       </div>
 
@@ -277,16 +278,6 @@
         <div style="margin-top:12px;text-align:center;font-size:13px;">
           <a href="#" class="lnk-back-login" onclick="showAuthPanel('login');return false;" style="color:#1B5E20;font-weight:600;text-decoration:none;">← Quay lại Đăng nhập</a>
         </div>
-      </div>
-
-      <div id="android-apk-box" style="display:none;margin-top:14px;padding:10px 12px;background:#F0FDF4;border:1.5px solid #1B5E20;border-radius:10px;text-align:center;">
-        <div id="lbl-apk-desc" style="font-size:12.5px;color:#1E293B;margin-bottom:8px;font-weight:600;">📱 Bạn đang dùng điện thoại Android — cài App để dùng mượt &amp; nhập liệu offline:</div>
-        <a id="btn-apk-dl" href="/downloads/propoor-latest.apk" onclick="localStorage.setItem('pp_install_dismissed','1');" style="display:inline-block;width:100%;padding:10px 14px;background:#1B5E20;color:#fff;font-weight:700;font-size:13.5px;border-radius:8px;text-decoration:none;">⬇️ Tải &amp; Cài đặt App Android (.APK)</a>
-      </div>
-
-      <div id="desktop-pwa-box" style="display:none;margin-top:14px;padding:10px 12px;background:#F8FAFC;border:1.5px solid #1B5E20;border-radius:10px;text-align:center;">
-        <div id="lbl-pwa-desc" style="font-size:12.5px;color:#1E293B;margin-bottom:8px;font-weight:600;">💻 Cài đặt Webapp ra màn hình máy tính (Windows / Mac) để mở nhanh &amp; dùng offline:</div>
-        <button type="button" id="btn-pwa-dl" onclick="triggerLoginPwaInstall()" style="width:100%;padding:10px 14px;background:#1B5E20;color:#fff;font-weight:700;font-size:13.5px;border:none;border-radius:8px;cursor:pointer;">📲 Cài Webapp về máy (Win / Mac)</button>
       </div>
 
       <div class="demo-box" id="demo-box" hidden>
@@ -439,8 +430,9 @@
       ["admin", "pm", "field", "commune", "viewer"].forEach(k => { document.getElementById("demo-" + k).textContent = t("demo_" + k); });
       const vi = lang === "vi";
       const setTxt = (id, vTxt, eTxt) => { const el = document.getElementById(id); if (el) el.textContent = vi ? vTxt : eTxt; };
-      setTxt("lnk-reg", "📝 Đăng ký tài khoản mới", "📝 Register new account");
-      setTxt("lnk-forgot", "🔑 Quên mật khẩu?", "🔑 Forgot password?");
+      setTxt("lnk-reg", "📝 Đăng ký mới", "📝 Register");
+      setTxt("lnk-forgot", "🔑 Quên mật khẩu", "🔑 Forgot password");
+      updateDownloadAppLinkLabel();
       setTxt("lbl-reg-name", "Họ và tên *", "Full name *");
       setTxt("lbl-reg-user", "Tên đăng nhập *", "Username *");
       setTxt("lbl-reg-email", "Gmail xác thực *", "Verification Gmail *");
@@ -459,10 +451,6 @@
       setTxt("lbl-fp-otp", "Mã OTP 6 số trong Gmail *", "6-digit OTP from Gmail *");
       setTxt("lbl-fp-newpass", "Mật khẩu mới (ít nhất 8 ký tự) *", "New Password (min 8 chars) *");
       setTxt("btn-fp-2", "Đặt lại mật khẩu", "Reset Password");
-      setTxt("lbl-apk-desc", "📱 Bạn đang dùng điện thoại Android — cài App để dùng mượt & nhập liệu offline:", "📱 Using Android — install the App for offline field entry:");
-      setTxt("btn-apk-dl", "⬇️ Tải & Cài đặt App Android (.APK)", "⬇️ Download & Install Android App (.APK)");
-      setTxt("lbl-pwa-desc", "💻 Cài đặt Webapp ra màn hình (Windows / Mac / iPhone) để mở nhanh & dùng offline:", "💻 Install Webapp to your device (Windows / Mac / iOS) for quick & offline access:");
-      setTxt("btn-pwa-dl", "📲 Cài Webapp về máy", "📲 Install Webapp");
       document.querySelectorAll(".lnk-back-login").forEach(el => { el.textContent = vi ? "← Quay lại Đăng nhập" : "← Back to Login"; });
     }
 
@@ -504,51 +492,68 @@
       }
     }
 
-    renderLabels();
+    function detectClientOs() {
+      const ua = navigator.userAgent || "";
+      if (/Android/i.test(ua)) return "android";
+      if (/iPhone|iPad|iPod/i.test(ua)) return "ios";
+      if (/Macintosh|Mac OS X/i.test(ua)) return "mac";
+      if (/Windows/i.test(ua)) return "win";
+      return "other";
+    }
+
+    function updateDownloadAppLinkLabel() {
+      const lnk = document.getElementById("lnk-dl-app");
+      if (!lnk) return;
+      const ua = navigator.userAgent || "";
+      const isWebView = /;\s*wv\)|ProPoorAndroidAPK/i.test(ua);
+      const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+      if (isWebView || isStandalone) { lnk.style.display = "none"; return; }
+      const vi = getLang() === "vi";
+      const os = detectClientOs();
+      const tag = os === "android" ? "Android" : os === "win" ? "Windows" : os === "mac" ? "macOS" : os === "ios" ? "iOS" : "";
+      lnk.textContent = (vi ? "📲 Tải app" : "📲 Get app") + (tag ? ` (${tag})` : "");
+    }
+
+    let _loginPwaPrompt = null;
     if ("serviceWorker" in navigator && window.isSecureContext) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
-    let _loginPwaPrompt = null;
     window.addEventListener("beforeinstallprompt", e => {
       e.preventDefault();
       _loginPwaPrompt = e;
-      const ua = navigator.userAgent || "";
-      if (!/Android/i.test(ua)) {
-        const pbox = document.getElementById("desktop-pwa-box");
-        if (pbox) pbox.style.display = "block";
-      }
     });
-    function triggerLoginPwaInstall() {
+
+    function downloadOsApp() {
       const vi = getLang() === "vi";
+      const os = detectClientOs();
+      if (os === "android") {
+        localStorage.setItem("pp_install_dismissed", "1");
+        window.location.href = "/downloads/propoor-latest.apk";
+        return;
+      }
       if (_loginPwaPrompt) {
         _loginPwaPrompt.prompt();
         _loginPwaPrompt.userChoice.then(() => { _loginPwaPrompt = null; }).catch(() => {});
         return;
       }
-      const isMacSafari = /Macintosh/i.test(navigator.userAgent || "") && /Safari/i.test(navigator.userAgent || "") && !/Chrome|Edg/i.test(navigator.userAgent || "");
-      const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || "");
-      if (isIOS) {
+      if (os === "ios") {
         showAuthMsg(vi ? "Trên iPhone/iPad: bấm nút Chia sẻ (□↑) ở thanh dưới Safari → chọn «Thêm vào MH chính»." : "On iPhone/iPad: tap Share (□↑) in Safari → Add to Home Screen.", false);
-      } else if (isMacSafari) {
-        showAuthMsg(vi ? "Trên Safari Mac: vào menu Tệp (File) → chọn «Thêm vào Dock...» (Add to Dock)." : "On Mac Safari: click File → Add to Dock.", false);
-      } else {
-        showAuthMsg(vi ? "Bấm biểu tượng Cài đặt (🖥️+) ở góc phải thanh địa chỉ Chrome/Edge để cài Webapp ra màn hình." : "Click the Install icon (🖥️+) in the Chrome/Edge address bar to install.", false);
+        return;
       }
+      if (os === "win") {
+        window.location.href = "/downloads/PRO-POOR.url";
+        showAuthMsg(vi ? "Đã tải lối tắt PRO-POOR cho Windows (hoặc bấm biểu tượng Cài đặt 🖥️+ trên thanh địa chỉ Chrome/Edge)." : "Downloaded PRO-POOR Windows shortcut (or click Install 🖥️+ in Chrome/Edge).", false);
+        return;
+      }
+      if (os === "mac") {
+        window.location.href = "/downloads/PRO-POOR.webloc";
+        showAuthMsg(vi ? "Đã tải lối tắt PRO-POOR cho macOS (trên Safari có thể chọn Tệp → Thêm vào Dock)." : "Downloaded PRO-POOR macOS shortcut (or File → Add to Dock in Safari).", false);
+        return;
+      }
+      showAuthMsg(vi ? "Bấm biểu tượng Cài đặt (🖥️+) trên thanh địa chỉ trình duyệt để cài Webapp." : "Click the Install icon (🖥️+) in your browser address bar.", false);
     }
-    (function showInstallOnLogin() {
-      const ua = navigator.userAgent || "";
-      const isAndroid = /Android/i.test(ua);
-      const isWebView = /;\s*wv\)|ProPoorAndroidAPK/i.test(ua);
-      const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
-      if (isStandalone || isWebView) return;
-      if (isAndroid) {
-        const box = document.getElementById("android-apk-box");
-        if (box) box.style.display = "block";
-      } else {
-        const pbox = document.getElementById("desktop-pwa-box");
-        if (pbox) pbox.style.display = "block";
-      }
-    })();
+
+    renderLabels();
     // demo accounts are offered only when the server runs in demonstration mode
     fetch("/api/public-config").then(r => r.json())
       .then(c => { document.getElementById("demo-box").hidden = !c.demo; })
