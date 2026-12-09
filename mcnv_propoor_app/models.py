@@ -32,6 +32,7 @@ class User(Base):
     full_name = Column(String(120), nullable=False)
     email = Column(String(120), default="")
     phone = Column(String(30), default="")
+    avatar_url = Column(String(255), default="")
     role_id = Column(Integer, ForeignKey("roles.id"), nullable=False)
     assigned_commune = Column(String(20), default="ALL")  # ALL, HP, HL
     allowed_blocks = Column(Text, default="ALL")  # ALL or comma-separated: THT,HO,NT,MN

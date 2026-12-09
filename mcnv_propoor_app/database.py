@@ -69,6 +69,9 @@ _NEW_COLUMNS = {
         ("lat", "FLOAT"),
         ("lng", "FLOAT"),
     ],
+    "users": [
+        ("avatar_url", "VARCHAR(255) DEFAULT ''"),
+    ],
 }
 
 # FK lookup indexes added after the first release (Base.metadata.create_all only applies index=True to new tables)

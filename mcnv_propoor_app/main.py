@@ -465,6 +465,72 @@ def change_password(req: PasswordChange, authorization: str = Header(...),
     return {"status": "changed"}
 
 
+class ProfileUpdateIn(BaseModel):
+    full_name: str
+    email: str = ""
+    phone: str = ""
+
+
+@app.put("/api/auth/profile")
+def update_own_profile(
+    req: ProfileUpdateIn,
+    authorization: str = Header(...),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not req.full_name.strip():
+        raise HTTPException(400, "Họ tên không được để trống")
+    user.full_name = req.full_name.strip()
+    user.email = req.email.strip()
+    user.phone = req.phone.strip()
+    from models import MnTeacherProfile
+    tp = db.query(MnTeacherProfile).filter(MnTeacherProfile.username == user.username).first()
+    if tp:
+        tp.full_name = user.full_name
+        tp.email = user.email
+        tp.phone = user.phone
+        tp.updated_by = user.full_name
+        tp.updated_at = datetime.utcnow()
+    audit(db, user, "UPDATE", "users", user.id, "Updated own profile")
+    db.commit()
+    return {"user": user_payload(user, token_from(authorization))}
+
+
+@app.post("/api/auth/avatar")
+async def upload_own_avatar(
+    file: UploadFile = File(...),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    from PIL import Image, ImageOps
+    raw = await file.read()
+    if not raw or len(raw) > 15 * 1024 * 1024:
+        raise HTTPException(400, "Ảnh không hợp lệ hoặc vượt quá 15MB")
+    try:
+        im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
+        im.thumbnail((400, 400))
+    except Exception:
+        raise HTTPException(400, "Không thể đọc tệp ảnh")
+    av_dir = os.path.join(media_store.UPLOAD_DIR, "avatars")
+    os.makedirs(av_dir, exist_ok=True)
+    fname = f"u_{user.id}_{int(time.time())}.jpg"
+    im.save(os.path.join(av_dir, fname), format="JPEG", quality=86)
+    user.avatar_url = f"/media/avatars/{fname}"
+    audit(db, user, "UPDATE", "users", user.id, "Updated user avatar")
+    db.commit()
+    return {"avatar_url": user.avatar_url}
+
+
+@app.get("/media/avatars/{fname}")
+def serve_user_avatar(fname: str, request: Request):
+    _require_media_token(request)
+    safe = os.path.basename(fname)
+    path = os.path.join(media_store.UPLOAD_DIR, "avatars", safe)
+    if not os.path.isfile(path):
+        raise HTTPException(404, "Avatar not found")
+    return FileResponse(path, headers={"Cache-Control": "private, max-age=3600"})
+
+
 # --- Email OTP: Registration & Password Recovery via propoorqt@gmail.com ---
 def _send_email_smtp(to_email: str, subject: str, html_body: str, text_body: str = ""):
     import smtplib

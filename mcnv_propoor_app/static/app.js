@@ -227,7 +227,9 @@ function renderSettingsMenu() {
   const item = (ico, key, onclick, active) => `<button class="ribbon-dropdown-item${active ? " active" : ""}" onclick="${onclick}"><span class="ico">${ico}</span>${esc(t(key))}</button>`;
   const admin = NAV.find(g => g.g === "nav_g_admin").items.filter(i => can(...i.need) && canView(i.id));
   const tkOn = typeof isTickerEnabled === "function" ? isTickerEnabled() : true;
-  $("rd-settings").innerHTML = item("🔑", "acc_change_pw", "openPasswordForm()") +
+  $("rd-settings").innerHTML =
+    `<button class="ribbon-dropdown-item" onclick="openMyProfileModal()"><span class="ico">👤</span>${esc(vi ? "Thông tin & Ảnh tài khoản" : "My Profile & Photo")}</button>` +
+    item("🔑", "acc_change_pw", "openPasswordForm()") +
     `<button class="ribbon-dropdown-item" onclick="checkSoftwareUpdate()"><span class="ico">🔄</span>${esc(vi ? "Kiểm tra & Cập nhật phần mềm" : "Check for Software Updates")}</button>` +
     (can("manage_users") ? `<button class="ribbon-dropdown-item" onclick="openTrashVaultModal()"><span class="ico">🛡️</span>${esc(vi ? "Kho Khôi phục Dữ liệu đã xóa" : "Deleted Data Recovery Vault")}</button>` : "") +
     `<button class="ribbon-dropdown-item" onclick="if(typeof toggleBottomTicker==='function')toggleBottomTicker()"><span class="ico">📰</span>${esc(vi ? "Dòng tin Thời tiết/Giá:" : "Market Ticker:")} <b style="margin-left:4px;color:${tkOn ? "#15803D" : "#B91C1C"}">${tkOn ? (vi ? "Bật" : "On") : (vi ? "Tắt" : "Off")}</b></button>` +
@@ -347,8 +349,12 @@ function applyI18n() {
   const svgEn = `<svg width="26" height="18" viewBox="0 0 60 30" style="display:block;border-radius:2px;"><clipPath id="s"><path d="M0,0 v30 h60 v-30 z"/></clipPath><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></svg>`;
   if ($("btn-lang-toggle")) $("btn-lang-toggle").innerHTML = lang === "vi" ? svgEn : svgVi;
   if ($("user-badge")) {
-    $("user-badge").textContent = me.full_name || me.username || "";
-    $("user-badge").title = nm(me, "role_name") || "";
+    const ub = $("user-badge");
+    const avHtml = me.avatar_url ? `<img src="${esc(me.avatar_url)}" alt="" style="width:20px;height:20px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:5px;border:1px solid #BBF7D0;">` : "";
+    ub.innerHTML = `${avHtml}<span>${esc(me.full_name || me.username || "")}</span>`;
+    ub.title = (nm(me, "role_name") || "") + " — Bấm để sửa thông tin & ảnh";
+    ub.style.cursor = "pointer";
+    ub.onclick = () => { if (typeof openMyProfileModal === "function") openMyProfileModal(); };
   }
   const authBtn = $("btn-auth-action");
   if (authBtn) {
@@ -3060,6 +3066,7 @@ window.openMobileSettingsModal = function () {
           <button type="button" class="x-btn" onclick="document.getElementById('modal-pp-dynamic')?.remove()">✕</button>
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;">
+          <button type="button" class="btn ghost" style="justify-content:flex-start;" onclick="document.getElementById('modal-pp-dynamic')?.remove();openMyProfileModal();">👤 ${esc(vi ? "Thông tin & Ảnh tài khoản" : "My Profile & Photo")}</button>
           <button type="button" class="btn ghost" style="justify-content:flex-start;" onclick="document.getElementById('modal-pp-dynamic')?.remove();openPasswordForm();">🔑 ${esc(t("acc_change_pw"))}</button>
           <button type="button" class="btn ghost" style="justify-content:flex-start;" onclick="document.getElementById('modal-pp-dynamic')?.remove();checkSoftwareUpdate();">🔄 ${esc(vi ? "Kiểm tra & Cập nhật phần mềm" : "Check for Software Updates")}</button>
           ${can("manage_users") ? `<button type="button" class="btn ghost" style="justify-content:flex-start;" onclick="document.getElementById('modal-pp-dynamic')?.remove();openTrashVaultModal();">🛡️ ${esc(vi ? "Kho Khôi phục Dữ liệu đã xóa" : "Deleted Data Recovery Vault")}</button>` : ""}
@@ -3069,6 +3076,93 @@ window.openMobileSettingsModal = function () {
       </div>
     </div>`;
   document.body.insertAdjacentHTML("beforeend", html);
+};
+
+window.openMyProfileModal = function () {
+  if (typeof closeRibbonDropdown === "function") closeRibbonDropdown();
+  const vi = getLang() === "vi";
+  const old = document.getElementById("modal-pp-dynamic");
+  if (old) old.remove();
+  const avSrc = me.avatar_url ? esc(me.avatar_url) : "";
+  const html = `
+    <div class="modal-backdrop on" id="modal-pp-dynamic" onclick="if(event.target===this)this.remove()">
+      <div class="modal-box" style="max-width:480px;">
+        <div class="modal-head">
+          <h3>👤 ${esc(vi ? "Thông tin & Ảnh tài khoản" : "My Profile & Photo")}</h3>
+          <button type="button" class="x-btn" onclick="document.getElementById('modal-pp-dynamic')?.remove()">✕</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:14px;margin-bottom:12px;padding:10px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;">
+          <div id="my-av-preview" style="width:64px;height:64px;border-radius:50%;overflow:hidden;border:2px solid #1B5E20;background:#E2E8F0;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:26px;">
+            ${avSrc ? `<img src="${avSrc}" style="width:100%;height:100%;object-fit:cover;">` : "👤"}
+          </div>
+          <div style="flex:1;min-width:0;">
+            <div><b>${esc(me.username)}</b> <span class="badge ok">${esc(nm(me, "role_name"))}</span></div>
+            <label class="btn ghost sm" style="margin-top:6px;display:inline-flex;cursor:pointer;">
+              📷 ${esc(vi ? "Chọn / Đổi ảnh đại diện" : "Upload Photo")}
+              <input type="file" accept="image/*" style="display:none;" onchange="uploadMyAvatar(this)">
+            </label>
+          </div>
+        </div>
+        <form onsubmit="submitMyProfileForm(event)">
+          <div class="form-grid">
+            <div class="full"><label class="fl">${esc(vi ? "Họ và tên *" : "Full Name *")}</label><input id="mp-name" value="${esc(me.full_name || "")}" required></div>
+            <div><label class="fl">Email / Gmail</label><input type="email" id="mp-email" value="${esc(me.email || "")}"></div>
+            <div><label class="fl">${esc(vi ? "Số điện thoại" : "Phone")}</label><input id="mp-phone" value="${esc(me.phone || "")}"></div>
+          </div>
+          <div class="form-actions" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:12px;">
+            <button type="button" class="btn ghost" onclick="document.getElementById('modal-pp-dynamic')?.remove();openPasswordForm();">🔑 ${esc(t("acc_change_pw"))}</button>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn ghost" onclick="document.getElementById('modal-pp-dynamic')?.remove()">${esc(t("common_cancel"))}</button>
+              <button type="submit" class="btn">${esc(t("common_save"))}</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>`;
+  document.body.insertAdjacentHTML("beforeend", html);
+};
+
+window.uploadMyAvatar = async function (input) {
+  const file = input && input.files && input.files[0];
+  if (!file) return;
+  const fd = new FormData();
+  fd.append("file", file);
+  try {
+    const res = await fetch("/api/auth/avatar", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token },
+      body: fd,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Upload failed");
+    me.avatar_url = data.avatar_url;
+    localStorage.setItem("mcnv_user", JSON.stringify(me));
+    const prev = document.getElementById("my-av-preview");
+    if (prev) prev.innerHTML = `<img src="${esc(me.avatar_url)}?t=${Date.now()}" style="width:100%;height:100%;object-fit:cover;">`;
+    applyI18n();
+    toast(t("saved_ok"));
+  } catch (e) { toast(e.message, true); }
+};
+
+window.submitMyProfileForm = async function (e) {
+  e.preventDefault();
+  try {
+    const res = await api("/api/auth/profile", {
+      method: "PUT",
+      body: {
+        full_name: val("mp-name").trim(),
+        email: val("mp-email").trim(),
+        phone: val("mp-phone").trim(),
+      },
+    });
+    if (res && res.user) {
+      me = res.user;
+      localStorage.setItem("mcnv_user", JSON.stringify(me));
+      applyI18n();
+    }
+    document.getElementById("modal-pp-dynamic")?.remove();
+    toast(t("saved_ok"));
+  } catch (err) { toast(err.message, true); }
 };
 
 window.toggleMobileAllMenu = function () {
