@@ -65,6 +65,25 @@ with SessionLocal() as _db:
     fix_legacy_model_groups(_db)
     ensure_review_permission(_db)
     seed_propoor_normalized(_db)
+    if not _db.query(User).filter(User.username == "nguyenthanhtung").first():
+        adm_role = _db.query(Role).filter(Role.code == "admin").first()
+        if adm_role:
+            _db.add(User(
+                username="nguyenthanhtung",
+                password_hash=hash_password("mcnv2026"),
+                full_name="Nguyễn Thanh Tùng",
+                email="thanhtung@mcnv.vn",
+                phone="",
+                address="",
+                avatar_url="",
+                role_id=adm_role.id,
+                assigned_commune="ALL",
+                allowed_blocks="ALL",
+                custom_permissions_json="",
+                is_active=True,
+                must_change_password=True,
+            ))
+            _db.commit()
 safety.start_daily_backups(engine, media_store.UPLOAD_DIR)
 
 _API_DOCS = os.getenv("MCNV_API_DOCS") == "1"

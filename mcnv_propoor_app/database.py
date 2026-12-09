@@ -145,19 +145,6 @@ def ensure_schema():
                     text("UPDATE users SET email = :email WHERE username = :uname AND (email IS NULL OR email = '' OR email LIKE '%@mcnv-propoor.vn')"),
                     {"email": real_email, "uname": uname},
                 )
-            # Ensure second super-admin account nguyenthanhtung exists
-            has_ntt = conn.execute(text("SELECT 1 FROM users WHERE username = 'nguyenthanhtung'")).first()
-            if not has_ntt and "roles" in tables:
-                adm_row = conn.execute(text("SELECT id FROM roles WHERE code = 'admin'")).first()
-                if adm_row:
-                    from auth import hash_password
-                    conn.execute(
-                        text(
-                            "INSERT INTO users (username, password_hash, full_name, email, phone, address, avatar_url, role_id, assigned_commune, allowed_blocks, custom_permissions_json, is_active, must_change_password) "
-                            "VALUES (:u, :pw, :fn, :em, '', '', '', :rid, 'ALL', 'ALL', '', 1, 1)"
-                        ),
-                        {"u": "nguyenthanhtung", "pw": hash_password("mcnv2026"), "fn": "Nguyễn Thanh Tùng", "em": "thanhtung@mcnv.vn", "rid": adm_row[0]},
-                    )
 
 
 def _capture_deleted_records(session, flush_context, instances):
