@@ -2953,5 +2953,73 @@ function printHouseholdSummaryPdf() {
   w.document.close();
 }
 
+// --- Smart 1-time App Install Banner (Android APK / Desktop PWA / iOS Add to Home Screen) ---
+let _deferredInstallPrompt = null;
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  _deferredInstallPrompt = e;
+  setTimeout(initSmartInstallBanner, 400);
+});
+
+function dismissInstallBanner() {
+  localStorage.setItem("pp_install_dismissed", "1");
+  document.getElementById("pp-install-banner")?.remove();
+}
+
+function initSmartInstallBanner() {
+  if (localStorage.getItem("pp_install_dismissed") === "1") return;
+  if (document.getElementById("pp-install-banner")) return;
+  const ua = navigator.userAgent || "";
+  const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  const isAndroidWebView = /;\s*wv\)|ProPoorAndroidAPK/i.test(ua);
+  if (isStandalone || isAndroidWebView) return;
+
+  const isAndroid = /Android/i.test(ua);
+  const isIOS = /iPhone|iPad|iPod/i.test(ua);
+  if (!isAndroid && !isIOS && !_deferredInstallPrompt) return;
+
+  let title = "", desc = "", actionHtml = "";
+  if (isAndroid) {
+    title = "📱 Cài App Android PRO-POOR (.APK)";
+    desc = "Chạy mượt hơn, nhập liệu ngoài thực địa khi mất mạng & tự động cập nhật.";
+    actionHtml = `<a class="btn sm" href="/downloads/propoor-latest.apk" onclick="localStorage.setItem('pp_install_dismissed','1');setTimeout(()=>document.getElementById('pp-install-banner')?.remove(),800);">⬇️ Tải &amp; Cài APK</a>`;
+  } else if (isIOS) {
+    title = "🍎 Cài Webapp ra Màn hình chính";
+    desc = "Bấm biểu tượng Chia sẻ (□↑) ở thanh dưới Safari → chọn «Thêm vào MH chính».";
+    actionHtml = `<button type="button" class="btn sm" onclick="dismissInstallBanner()">Đã hiểu</button>`;
+  } else if (_deferredInstallPrompt) {
+    title = "💻 Cài Webapp PRO-POOR ra Desktop";
+    desc = "Mở nhanh từ màn hình máy tính như phần mềm độc lập (hỗ trợ offline).";
+    actionHtml = `<button type="button" class="btn sm" id="btn-pwa-install">📲 Cài đặt ngay</button>`;
+  }
+
+  const div = document.createElement("div");
+  div.id = "pp-install-banner";
+  div.style.cssText = "position:fixed;bottom:16px;right:16px;z-index:9990;max-width:360px;background:#fff;border:2px solid #1B5E20;border-radius:12px;padding:12px 14px;box-shadow:0 10px 28px rgba(0,0,0,.18);font-size:13px;";
+  div.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+      <b style="color:#1B5E20;font-size:13.5px;">${title}</b>
+      <button type="button" onclick="dismissInstallBanner()" style="border:none;background:none;cursor:pointer;font-size:15px;color:#64748B;line-height:1;">✕</button>
+    </div>
+    <div style="color:#475569;margin:6px 0 10px;line-height:1.45;">${desc}</div>
+    <div style="display:flex;gap:8px;align-items:center;justify-content:flex-end;">
+      <button type="button" class="btn ghost sm" onclick="dismissInstallBanner()">Để sau</button>
+      ${actionHtml}
+    </div>`;
+  document.body.appendChild(div);
+  const pwaBtn = document.getElementById("btn-pwa-install");
+  if (pwaBtn && _deferredInstallPrompt) {
+    pwaBtn.onclick = async () => {
+      _deferredInstallPrompt.prompt();
+      const choice = await _deferredInstallPrompt.userChoice.catch(() => ({}));
+      _deferredInstallPrompt = null;
+      if (choice && choice.outcome === "accepted") dismissInstallBanner();
+      else document.getElementById("pp-install-banner")?.remove();
+    };
+  }
+}
+
 // after every script on the page has loaded
-document.addEventListener("DOMContentLoaded", boot);
+document.addEventListener("DOMContentLoaded", () => {
+  boot().then(() => setTimeout(initSmartInstallBanner, 1200));
+});
