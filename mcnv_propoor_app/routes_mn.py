@@ -13,7 +13,8 @@ from sqlalchemy.orm import Session
 
 from auth import allowed_blocks_of, audit, get_current_user, require
 from database import get_db
-from models import Commune, Household, MnChildAllergy, MnGardenLog, MnIncident, MnMilkLog, Village
+from datetime import datetime
+from models import Commune, Household, MnChildAllergy, MnGardenLog, MnIncident, MnMilkLog, MnTeacherProfile, Village
 
 router = APIRouter(prefix="/api/mn", tags=["kindergarten"])
 
@@ -157,6 +158,23 @@ class GardenLogIn(BaseModel):
     notes: str = ""
 
 
+class TeacherProfileIn(BaseModel):
+    school_id: int
+    site_name: str
+    username: str = ""
+    full_name: str
+    phone: str = ""
+    email: str = ""
+    class_name: str = ""
+    children_count: Optional[int] = None
+    ethnic_children_count: Optional[int] = None
+    machine_count: Optional[int] = None
+    garden_area_m2: Optional[float] = None
+    water_electric_status: str = ""
+    allergy_notes: str = ""
+    support_needs: str = ""
+
+
 @router.get("/summary")
 def mn_summary(
     school_id: Optional[int] = Query(None),
@@ -197,6 +215,12 @@ def mn_summary(
     hygiene_rate = round((hygiene_pass * 100.0 / total_sessions), 1) if total_sessions > 0 else 0.0
     garden_harvest_kg = round(sum(r.harvest_kg or 0 for r in gardens), 2)
     garden_kitchen_kg = round(sum(r.used_for_kitchen_kg or 0 for r in gardens), 2)
+    q_tch = db.query(MnTeacherProfile)
+    if school_id:
+        q_tch = q_tch.filter(MnTeacherProfile.school_id == school_id)
+    if site_name:
+        q_tch = q_tch.filter(MnTeacherProfile.site_name == site_name)
+    my_tch = db.query(MnTeacherProfile).filter(MnTeacherProfile.username == user.username).first()
 
     return {
         "schools": [
@@ -204,6 +228,7 @@ def mn_summary(
             for s in schools.values()
         ],
         "hl_sites": HL_SITES,
+        "my_teacher_site": {"school_id": my_tch.school_id, "site_name": my_tch.site_name} if my_tch else None,
         "formulas": MN_FORMULAS,
         "kpis": {
             "total_sessions": total_sessions,
@@ -218,6 +243,7 @@ def mn_summary(
             "garden_logs": len(gardens),
             "garden_harvest_kg": garden_harvest_kg,
             "garden_kitchen_kg": garden_kitchen_kg,
+            "teacher_count": q_tch.count(),
         },
     }
 
@@ -540,6 +566,89 @@ def delete_garden_log(item_id: int, db: Session = Depends(get_db), user=Depends(
         raise HTTPException(404, "Not found")
     db.delete(row)
     audit(db, user, "delete", "mn_garden_logs", item_id, f"Deleted garden log {item_id}")
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/teachers")
+def list_teachers(
+    school_id: Optional[int] = Query(None),
+    site_name: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    _check_mn_access(user)
+    schools = _school_map(db)
+    q = db.query(MnTeacherProfile)
+    if school_id:
+        q = q.filter(MnTeacherProfile.school_id == school_id)
+    if site_name:
+        q = q.filter(MnTeacherProfile.site_name == site_name)
+    rows = q.order_by(MnTeacherProfile.id.asc()).all()
+    return {
+        "items": [
+            {
+                "id": r.id,
+                "school_id": r.school_id,
+                "school_name": schools[r.school_id].head_name if r.school_id in schools else "",
+                "site_name": r.site_name,
+                "username": r.username,
+                "full_name": r.full_name,
+                "phone": r.phone,
+                "email": r.email,
+                "class_name": r.class_name,
+                "children_count": r.children_count,
+                "ethnic_children_count": r.ethnic_children_count,
+                "machine_count": r.machine_count,
+                "garden_area_m2": r.garden_area_m2,
+                "water_electric_status": r.water_electric_status,
+                "allergy_notes": r.allergy_notes,
+                "support_needs": r.support_needs,
+                "updated_by": r.updated_by,
+                "updated_at": r.updated_at.strftime("%Y-%m-%d %H:%M") if r.updated_at else "",
+            }
+            for r in rows
+        ]
+    }
+
+
+@router.post("/teachers")
+def create_teacher(payload: TeacherProfileIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    _check_mn_access(user)
+    require(user, "create", "edit")
+    row = MnTeacherProfile(**payload.model_dump(), updated_by=user.full_name, updated_at=datetime.utcnow())
+    db.add(row)
+    db.flush()
+    audit(db, user, "create", "mn_teacher_profiles", row.id, f"{row.site_name} - {row.full_name}")
+    db.commit()
+    return {"id": row.id}
+
+
+@router.put("/teachers/{item_id}")
+def update_teacher(item_id: int, payload: TeacherProfileIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    _check_mn_access(user)
+    require(user, "edit")
+    row = db.query(MnTeacherProfile).filter(MnTeacherProfile.id == item_id).first()
+    if not row:
+        raise HTTPException(404, "Not found")
+    for k, v in payload.model_dump().items():
+        setattr(row, k, v)
+    row.updated_by = user.full_name
+    row.updated_at = datetime.utcnow()
+    audit(db, user, "update", "mn_teacher_profiles", item_id, f"{row.site_name} - {row.full_name}")
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/teachers/{item_id}")
+def delete_teacher(item_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    _check_mn_access(user)
+    require(user, "delete")
+    row = db.query(MnTeacherProfile).filter(MnTeacherProfile.id == item_id).first()
+    if not row:
+        raise HTTPException(404, "Not found")
+    db.delete(row)
+    audit(db, user, "delete", "mn_teacher_profiles", item_id, f"Deleted teacher {item_id}")
     db.commit()
     return {"ok": True}
 

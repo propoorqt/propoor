@@ -19,6 +19,7 @@ const MN = {
   gardens: [],
   allergies: [],
   incidents: [],
+  teachers: [],
   filterSchool: "",
   filterSite: "",
   filterMonth: "",
@@ -103,18 +104,20 @@ async function renderMnMilk() {
   const qStr = qs.length ? "?" + qs.join("&") : "";
   const schoolOnlyQs = MN.filterSchool ? "?school_id=" + encodeURIComponent(MN.filterSchool) : "";
   try {
-    const [sumRes, logRes, grdRes, allRes, incRes] = await Promise.all([
+    const [sumRes, logRes, grdRes, allRes, incRes, tchRes] = await Promise.all([
       api("/api/mn/summary" + qStr),
       api("/api/mn/milk-logs" + qStr),
       api("/api/mn/garden" + qStr).catch(() => ({ items: [] })),
       api("/api/mn/allergies" + schoolOnlyQs),
       api("/api/mn/incidents" + schoolOnlyQs),
+      api("/api/mn/teachers" + (MN.filterSchool ? "?school_id=" + encodeURIComponent(MN.filterSchool) : "")).catch(() => ({ items: [] })),
     ]);
     MN.summary = sumRes;
     MN.logs = logRes.items || [];
     MN.gardens = grdRes.items || [];
     MN.allergies = (allRes.items || []).filter(x => !MN.filterSite || x.site_name === MN.filterSite);
     MN.incidents = (incRes.items || []).filter(x => !MN.filterSite || x.site_name === MN.filterSite);
+    MN.teachers = (tchRes.items || []).filter(x => !MN.filterSite || x.site_name === MN.filterSite);
   } catch (err) {
     host.innerHTML = `<div class="empty">${esc(err.message)}</div>`;
     return;
@@ -166,6 +169,10 @@ async function renderMnMilk() {
         <div class="kpi-val">${num(k.total_incidents)}</div>
         <div class="kpi-lbl">${vi ? "Sự cố phát sinh" : "Incidents"}</div>
       </div>
+      <div class="kpi clickable" onclick="MN.tab='teacher';renderMnTabContent()">
+        <div class="kpi-val">${num(k.teacher_count ?? MN.teachers.length)}</div>
+        <div class="kpi-lbl">${vi ? "Giáo viên phụ trách" : "Campus Teachers"}</div>
+      </div>
     </div>
 
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center;" id="mn-subtabs">
@@ -173,6 +180,7 @@ async function renderMnMilk() {
       <button class="btn sm ${MN.tab === "garden" ? "" : "ghost"}" onclick="MN.tab='garden';renderMnTabContent()">🥬 ${vi ? "Vườn rau sạch" : "Clean Garden"} (${MN.gardens.length})</button>
       <button class="btn sm ${MN.tab === "allergy" ? "" : "ghost"}" onclick="MN.tab='allergy';renderMnTabContent()">⚠️ ${vi ? "Trẻ dị ứng" : "Allergies"} (${MN.allergies.length})</button>
       <button class="btn sm ${MN.tab === "incident" ? "" : "ghost"}" onclick="MN.tab='incident';renderMnTabContent()">📋 ${vi ? "Sự cố" : "Incidents"} (${MN.incidents.length})</button>
+      <button class="btn sm ${MN.tab === "teacher" ? "" : "ghost"}" onclick="MN.tab='teacher';renderMnTabContent()">👩‍🏫 ${vi ? "Hồ sơ Giáo viên" : "Teachers"} (${MN.teachers.length})</button>
     </div>
 
     <div id="mn-tab-body"></div>
@@ -185,7 +193,7 @@ function renderMnTabContent() {
   const body = $("mn-tab-body");
   if (!body) return;
   document.querySelectorAll("#mn-subtabs button").forEach((b, idx) => {
-    const keys = ["milk", "garden", "allergy", "incident"];
+    const keys = ["milk", "garden", "allergy", "incident", "teacher"];
     b.className = "btn sm " + (MN.tab === keys[idx] ? "" : "ghost");
   });
 
@@ -301,7 +309,7 @@ function renderMnTabContent() {
         </table></div>
       </div>
     `;
-  } else {
+  } else if (MN.tab === "incident") {
     body.innerHTML = `
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
@@ -339,7 +347,122 @@ function renderMnTabContent() {
         </table></div>
       </div>
     `;
+  } else if (MN.tab === "teacher") {
+    const waitBadge = `<span class="badge warn" style="font-size:11px;">${vi ? "Chờ nhập" : "Pending"}</span>`;
+    body.innerHTML = `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px">
+          <div>
+            <h3 style="margin:0;font-size:14.5px;color:#1B5E20;">👩‍🏫 ${vi ? "Hồ sơ Giáo viên & Điểm trường MN Hướng Lập" : "Kindergarten Campus & Teacher Profiles"}</h3>
+            <div class="muted" style="font-size:12px;">${vi ? "Các cô giáo đăng nhập bằng tài khoản được cấp để tự cập nhật thông tin lớp học, sĩ số trẻ, máy sữa hạt và vườn rau sạch." : "Teachers sign in to update class size, machines, and garden area."}</div>
+          </div>
+          ${can("create", "edit") ? `<button class="btn sm" onclick="openMnTeacherForm()">+ ${vi ? "Thêm giáo viên" : "Add Teacher"}</button>` : ""}
+        </div>
+        <div class="tbl-wrap"><table>
+          <thead><tr>
+            <th>#</th>
+            <th>${vi ? "Điểm trường" : "Campus"}</th>
+            <th>${vi ? "Giáo viên phụ trách / TK" : "Teacher / Username"}</th>
+            <th>${vi ? "SĐT / Gmail" : "Phone / Email"}</th>
+            <th>${vi ? "Lớp / Độ tuổi" : "Class / Age"}</th>
+            <th class="num">${vi ? "Số trẻ (DTTS)" : "Children (Ethnic)"}</th>
+            <th class="num">${vi ? "Máy sữa / Vườn (m²)" : "Machines / Garden"}</th>
+            <th>${vi ? "Điện, nước & Đề xuất" : "Facilities & Needs"}</th>
+            ${can("edit") ? "<th></th>" : ""}
+          </tr></thead>
+          <tbody>
+            ${MN.teachers.map((r, i) => {
+              const isMe = typeof me !== "undefined" && me && me.username && me.username === r.username;
+              return `<tr style="${isMe ? "background:#F0FDF4;" : ""}">
+                <td>${i + 1}</td>
+                <td><b>${esc(r.site_name)}</b><div class="muted" style="font-size:11.5px">${esc(r.school_name)}</div></td>
+                <td><b>${esc(r.full_name)}</b>${isMe ? ` <span class="badge ok">Tôi</span>` : ""}<div class="muted" style="font-size:11.5px"><code>${esc(r.username || "—")}</code></div></td>
+                <td>${esc(r.phone || "—")}<div class="muted" style="font-size:11.5px">${esc(r.email || "—")}</div></td>
+                <td>${r.class_name ? esc(r.class_name) : waitBadge}</td>
+                <td class="num">${r.children_count != null ? `<b>${r.children_count}</b>${r.ethnic_children_count != null ? ` (${r.ethnic_children_count})` : ""}` : waitBadge}</td>
+                <td class="num">${r.machine_count != null || r.garden_area_m2 != null ? `${r.machine_count ?? "—"} máy / ${r.garden_area_m2 ?? "—"} m²` : waitBadge}</td>
+                <td>${r.water_electric_status ? esc(r.water_electric_status) : waitBadge}${r.support_needs ? `<div class="muted" style="font-size:11.5px">${esc(r.support_needs)}</div>` : ""}</td>
+                ${can("edit") ? `<td style="white-space:nowrap">
+                  <button class="btn ghost sm" onclick="openMnTeacherForm(${r.id})">✏️ ${vi ? "Nhập/Sửa" : "Edit"}</button>
+                  ${can("delete") ? `<button class="btn danger sm" onclick="deleteMnItem('teachers', ${r.id})">🗑️</button>` : ""}
+                </td>` : ""}
+              </tr>`;
+            }).join("") || `<tr><td colspan="9" class="empty">${esc(t("common_none"))}</td></tr>`}
+          </tbody>
+        </table></div>
+      </div>
+    `;
   }
+}
+
+function openMnTeacherForm(editId) {
+  const vi = mnVi();
+  const r = editId ? MN.teachers.find(x => x.id === editId) : {};
+  const schools = (MN.summary && MN.summary.schools) || [];
+  const hlSchool = schools.find(s => /hướng lập|MNHL/i.test((s.name || "") + " " + (s.smart_id || ""))) || schools[0];
+  const html = `
+    <div class="modal-backdrop on" id="modal-pp-dynamic">
+      <div class="modal-box" style="max-width:720px;max-height:92vh;overflow-y:auto">
+        <div class="modal-head"><h3>👩‍🏫 ${editId ? (vi ? "Cập nhật Hồ sơ Giáo viên & Điểm trường" : "Update Teacher Profile") : (vi ? "Thêm Hồ sơ Giáo viên Điểm trường" : "Add Teacher Profile")}</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
+        <form onsubmit="submitMnTeacherForm(event, ${editId || "null"})">
+          <div class="form-grid">
+            <div><label class="fl">${vi ? "Trường Mầm non" : "Kindergarten"}</label>
+              <select id="mn-t-school" required>
+                ${schools.map(s => `<option value="${s.id}" ${Number(r.school_id || hlSchool?.id) === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
+              </select>
+            </div>
+            <div><label class="fl">${vi ? "Điểm trường *" : "Campus *"}</label>${mnSiteSelectHtml("mn-t-site", r.site_name || MN.filterSite || "")}</div>
+            <div><label class="fl">${vi ? "Giáo viên phụ trách *" : "Teacher Full Name *"}</label><input id="mn-t-name" value="${esc(r.full_name || "")}" required></div>
+            <div><label class="fl">${vi ? "Tên đăng nhập" : "Username"}</label><input id="mn-t-user" value="${esc(r.username || "")}" placeholder="VD: mn_axoc"></div>
+            <div><label class="fl">${vi ? "Số điện thoại" : "Phone"}</label><input id="mn-t-phone" value="${esc(r.phone || "")}"></div>
+            <div><label class="fl">Gmail / Email</label><input id="mn-t-email" value="${esc(r.email || "")}"></div>
+            <div class="full" style="border-top:1px dashed #CBD5E1;padding-top:8px;margin-top:4px;"><b style="color:#1B5E20;font-size:13px;">📝 ${vi ? "Thông tin điểm trường (Giáo viên tự nhập & cập nhật)" : "Campus Data (Teacher Entry)"}</b></div>
+            <div><label class="fl">${vi ? "Lớp / Độ tuổi phụ trách" : "Class / Age Group"}</label><input id="mn-t-cls" value="${esc(r.class_name || "")}" placeholder="VD: Lớp ghép 3-5 tuổi"></div>
+            <div><label class="fl">${vi ? "Số trẻ đang theo học" : "Enrolled Children"}</label><input type="number" min="0" id="mn-t-cnt" value="${r.children_count ?? ""}" placeholder="Chờ nhập"></div>
+            <div><label class="fl">${vi ? "Số trẻ dân tộc thiểu số" : "Ethnic Minority Children"}</label><input type="number" min="0" id="mn-t-eth" value="${r.ethnic_children_count ?? ""}" placeholder="Chờ nhập"></div>
+            <div><label class="fl">${vi ? "Số máy làm sữa hạt tại điểm" : "Nut Milk Machines"}</label><input type="number" min="0" id="mn-t-mach" value="${r.machine_count ?? ""}" placeholder="Chờ nhập"></div>
+            <div><label class="fl">${vi ? "Diện tích vườn rau sạch (m²)" : "Clean Garden Area (m²)"}</label><input type="number" step="0.5" min="0" id="mn-t-grd" value="${r.garden_area_m2 ?? ""}" placeholder="Chờ nhập"></div>
+            <div><label class="fl">${vi ? "Tình trạng điện, nước sạch, bếp" : "Electricity / Clean Water / Kitchen"}</label><input id="mn-t-fac" value="${esc(r.water_electric_status || "")}" placeholder="VD: Có điện lưới, nước giếng..."></div>
+            <div class="full"><label class="fl">${vi ? "Lưu ý trẻ dị ứng / sức khỏe đặc biệt" : "Allergy / Health Notes"}</label><textarea id="mn-t-all" rows="2" placeholder="Nhập nếu có trẻ dị ứng thực phẩm...">${esc(r.allergy_notes || "")}</textarea></div>
+            <div class="full"><label class="fl">${vi ? "Đề xuất / Nhu cầu hỗ trợ thêm" : "Support Needs / Proposals"}</label><textarea id="mn-t-need" rows="2" placeholder="Hạt giống rau, dụng cụ làm sữa, bình giữ nhiệt...">${esc(r.support_needs || "")}</textarea></div>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn ghost" onclick="closeDynModal()">${esc(t("common_cancel"))}</button>
+            <button type="submit" class="btn">${esc(t("common_save"))}</button>
+          </div>
+        </form>
+      </div>
+    </div>`;
+  document.body.insertAdjacentHTML("beforeend", html);
+}
+
+async function submitMnTeacherForm(e, editId) {
+  e.preventDefault();
+  const intOrNull = v => (String(v ?? "").trim() === "" ? null : parseInt(v, 10));
+  const fltOrNull = v => (String(v ?? "").trim() === "" ? null : parseFloat(v));
+  const body = {
+    school_id: Number(val("mn-t-school")),
+    site_name: val("mn-t-site").trim(),
+    username: val("mn-t-user").trim(),
+    full_name: val("mn-t-name").trim(),
+    phone: val("mn-t-phone").trim(),
+    email: val("mn-t-email").trim(),
+    class_name: val("mn-t-cls").trim(),
+    children_count: intOrNull(val("mn-t-cnt")),
+    ethnic_children_count: intOrNull(val("mn-t-eth")),
+    machine_count: intOrNull(val("mn-t-mach")),
+    garden_area_m2: fltOrNull(val("mn-t-grd")),
+    water_electric_status: val("mn-t-fac").trim(),
+    allergy_notes: val("mn-t-all").trim(),
+    support_needs: val("mn-t-need").trim(),
+  };
+  try {
+    if (editId) await api(`/api/mn/teachers/${editId}`, { method: "PUT", body });
+    else await api("/api/mn/teachers", { method: "POST", body });
+    closeDynModal();
+    toast(t("saved_ok"));
+    await renderMnMilk();
+  } catch (err) { toast(err.message, true); }
 }
 
 function checkMnAllergyWarning() {

@@ -513,6 +513,30 @@ class MnGardenLog(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
+class MnTeacherProfile(Base):
+    """Teacher & campus profile for Kindergarten (MN) sites — includes fields awaiting teacher data entry."""
+    __tablename__ = "mn_teacher_profiles"
+
+    id = Column(Integer, primary_key=True, index=True)
+    school_id = Column(Integer, ForeignKey("households.id"), nullable=False, index=True)
+    site_name = Column(String(160), nullable=False, index=True)
+    username = Column(String(80), default="", index=True)
+    full_name = Column(String(120), nullable=False)
+    phone = Column(String(30), default="")
+    email = Column(String(120), default="")
+    class_name = Column(String(120), default="")
+    children_count = Column(Integer, nullable=True)
+    ethnic_children_count = Column(Integer, nullable=True)
+    machine_count = Column(Integer, nullable=True)
+    garden_area_m2 = Column(Float, nullable=True)
+    water_electric_status = Column(String(160), default="")
+    allergy_notes = Column(Text, default="")
+    support_needs = Column(Text, default="")
+    updated_by = Column(String(120), default="")
+    updated_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
 class FieldPhotoLog(Base):
     """Field photo log with automatic GPS, location, photographer watermark (max 500px)."""
     __tablename__ = "field_photo_logs"
