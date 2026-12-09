@@ -70,7 +70,7 @@
         gap: 18px;
         padding: 18px 14px;
       }
-      .login-top-logos { position: static; transform: none; width: auto; align-self: center; margin-top: 0; }
+      .login-top-logos { position: static; transform: none; width: 100%; max-width: 100% !important; align-items: center !important; text-align: center !important; margin-top: 0; }
       .login-card { align-self: center !important; margin-bottom: 0 !important; }
       .login-top-logos img { height: 50px; padding: 5px 10px; }
       .login-dofa-badge { min-height: 50px; padding: 5px 12px; }
@@ -209,11 +209,11 @@
           </div>
           <button type="submit" class="btn-submit" id="btn-login">Đăng nhập</button>
         </form>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12.5px;gap:6px;flex-wrap:wrap;">
-          <a href="#" id="lnk-reg" onclick="showAuthPanel('register');return false;" style="color:#1B5E20;font-weight:700;text-decoration:none;">📝 Đăng ký mới</a>
-          <a href="#" id="lnk-forgot" onclick="showAuthPanel('forgot');return false;" style="color:#475569;font-weight:700;text-decoration:none;">🔑 Quên mật khẩu</a>
-          <a href="#" id="lnk-dl-app" onclick="downloadOsApp();return false;" style="color:#0369A1;font-weight:700;text-decoration:none;">📲 Tải app</a>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;">
+          <a href="#" id="lnk-reg" onclick="showAuthPanel('register');return false;" style="display:flex;align-items:center;justify-content:center;padding:8px 6px;border-radius:8px;background:#F0FDF4;border:1px solid #BBF7D0;color:#1B5E20;font-weight:700;font-size:12.5px;text-decoration:none;text-align:center;">📝 Đăng ký mới</a>
+          <a href="#" id="lnk-forgot" onclick="showAuthPanel('forgot');return false;" style="display:flex;align-items:center;justify-content:center;padding:8px 6px;border-radius:8px;background:#F8FAFC;border:1px solid #CBD5E1;color:#334155;font-weight:700;font-size:12.5px;text-decoration:none;text-align:center;">🔑 Quên mật khẩu</a>
         </div>
+        <a href="#" id="lnk-dl-app" onclick="downloadOsApp();return false;" style="display:block;width:100%;margin-top:10px;padding:10px 12px;border-radius:8px;background:#EFF6FF;border:1.5px solid #0369A1;color:#0369A1;font-weight:700;font-size:13px;text-decoration:none;text-align:center;">📲 Tải app</a>
       </div>
 
       <div id="panel-register" style="display:none;">
