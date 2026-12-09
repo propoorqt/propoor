@@ -248,6 +248,7 @@ function renderSidebar() {
     </div>
     <div class="pp-sb-foot">
       <div class="pp-sb-mob-actions">
+        <button type="button" class="btn ghost sm" style="width:100%;justify-content:flex-start;" onclick="document.body.classList.remove('sb-open');if(typeof checkSoftwareUpdate==='function')checkSoftwareUpdate();">🔄 ${vi ? "Kiểm tra & Cập nhật phần mềm" : "Check for Updates"}</button>
         <button type="button" class="btn ghost sm" style="width:100%;justify-content:flex-start;" onclick="if(typeof toggleBottomTicker==='function')toggleBottomTicker();">📰 ${vi ? `Dòng tin Thời tiết/Giá: ${(typeof isTickerEnabled==='function'&&!isTickerEnabled())?'Tắt':'Bật'}` : "Market Ticker"}</button>
         <button type="button" class="btn ghost sm" style="width:100%;justify-content:flex-start;" onclick="document.body.classList.remove('sb-open');if(typeof toggleRibbonDropdown==='function')toggleRibbonDropdown('settings');">⚙️ ${vi ? "Cài đặt & Tài khoản" : "Settings & Account"}</button>
         <button type="button" class="btn sm" style="width:100%;background:${(typeof me !== "undefined" && me && me.role_code === "guest") ? "#1B5E20" : "#DC2626"};border-color:transparent;" onclick="if(typeof me!=='undefined'&&me&&me.role_code==='guest'){location.href='/login';}else{logout();}">
@@ -268,7 +269,7 @@ function renderBlockTabs() {
     ["dashboard", vi ? "Tổng quan chỉ số" : "KPI Dashboard"],
     ...(can("view") ? [["households", vi ? "Thành viên" : "Members"]] : []),
     ...(PP.activeBlock === "THT" ? [["propoor_ops", vi ? "Sổ tay THT" : "Operations"]] : []),
-    ...(PP.activeBlock === "HO" ? [["ho_plans", vi ? "Kế hoạch Hộ (42)" : "HH Plans (42)"]] : []),
+    ...(PP.activeBlock === "HO" ? [["ho_plans", vi ? "Kế hoạch Hộ (45)" : "HH Plans (45)"]] : []),
     ...(PP.activeBlock === "MN" ? [["mn_milk", vi ? "Chương trình sữa hạt học đường" : "School Nut Milk & Garden"]] : []),
     ...(can("view") ? [["me", vi ? "Thăm hộ & Tiến độ" : "Field Visits"]] : []),
     ["propoor_plan", vi ? "Kế hoạch" : "Workplan"],
@@ -277,7 +278,7 @@ function renderBlockTabs() {
     ["propoor_photos", vi ? `Thư viện ảnh (${ppPhotoCount()})` : `Photos (${ppPhotoCount()})`],
   ].filter(([id]) => canV(id));
   el.innerHTML = tabs.map(([id, lbl]) =>
-    `<button class="pp-tab-btn pp-tab-${id}${S.view === id ? " active" : ""}" onclick="go('${id}')">${esc(lbl)}</button>`
+    `<button class="pp-tab-btn pp-tab-${id}${S.view === id ? " active" : ""}" onclick="document.body.classList.remove('mob-menu-open');go('${id}')">${esc(lbl)}</button>`
   ).join("");
   document.querySelectorAll("#pp-mob-bottom button[data-mob-view]").forEach(btn => {
     btn.classList.toggle("active", btn.getAttribute("data-mob-view") === S.view);

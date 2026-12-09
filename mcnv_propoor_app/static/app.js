@@ -223,11 +223,13 @@ function renderNav() {
 }
 
 function renderSettingsMenu() {
+  const vi = getLang() === "vi";
   const item = (ico, key, onclick, active) => `<button class="ribbon-dropdown-item${active ? " active" : ""}" onclick="${onclick}"><span class="ico">${ico}</span>${esc(t(key))}</button>`;
   const admin = NAV.find(g => g.g === "nav_g_admin").items.filter(i => can(...i.need) && canView(i.id));
   const tkOn = typeof isTickerEnabled === "function" ? isTickerEnabled() : true;
   $("rd-settings").innerHTML = item("🔑", "acc_change_pw", "openPasswordForm()") +
-    `<button class="ribbon-dropdown-item" onclick="if(typeof toggleBottomTicker==='function')toggleBottomTicker()"><span class="ico">📰</span>Dòng tin Thời tiết/Giá: <b style="margin-left:4px;color:${tkOn ? "#15803D" : "#B91C1C"}">${tkOn ? "Bật" : "Tắt"}</b></button>` +
+    `<button class="ribbon-dropdown-item" onclick="checkSoftwareUpdate()"><span class="ico">🔄</span>${esc(vi ? "Kiểm tra & Cập nhật phần mềm" : "Check for Software Updates")}</button>` +
+    `<button class="ribbon-dropdown-item" onclick="if(typeof toggleBottomTicker==='function')toggleBottomTicker()"><span class="ico">📰</span>${esc(vi ? "Dòng tin Thời tiết/Giá:" : "Market Ticker:")} <b style="margin-left:4px;color:${tkOn ? "#15803D" : "#B91C1C"}">${tkOn ? (vi ? "Bật" : "On") : (vi ? "Tắt" : "Off")}</b></button>` +
     admin.map(i => item(i.ico, i.k, `go('${i.id}')`, S.view === i.id)).join("") +
     (can("backup") ? item("💾", "acc_backup", "downloadBackup()") : "");
 }
@@ -3018,6 +3020,56 @@ function initSmartInstallBanner() {
     };
   }
 }
+
+window.toggleMobileAllMenu = function () {
+  document.body.classList.remove("sb-open");
+  document.body.classList.toggle("mob-menu-open");
+};
+
+window.checkSoftwareUpdate = async function () {
+  if (typeof closeRibbonDropdown === "function") closeRibbonDropdown();
+  const vi = getLang() === "vi";
+  let info = { versionCode: 132, versionName: "1.3.2", apkUrl: "/downloads/propoor-latest.apk", changelog: "", available: true };
+  try {
+    const r = await fetch("/api/app/version.json?t=" + Date.now());
+    if (r.ok) info = await r.json();
+  } catch (_) {}
+  const old = document.getElementById("modal-pp-dynamic");
+  if (old) old.remove();
+  const html = `
+    <div class="modal-backdrop on" id="modal-pp-dynamic" onclick="if(event.target===this)this.remove()">
+      <div class="modal-box" style="max-width:460px;">
+        <div class="modal-head">
+          <h3>🔄 ${esc(vi ? "Kiểm tra & Cập nhật phần mềm" : "Check for Software Updates")}</h3>
+          <button type="button" class="x-btn" onclick="document.getElementById('modal-pp-dynamic')?.remove()">✕</button>
+        </div>
+        <div style="font-size:13.5px;line-height:1.6;color:#334155;">
+          <div><b>${esc(vi ? "Phiên bản Web hiện tại:" : "Current Web Version:")}</b> <span class="badge ok">v136</span></div>
+          <div><b>${esc(vi ? "Bản Android APK mới nhất:" : "Latest Android APK:")}</b> <span class="badge">v${esc(info.versionName || "1.3.2")} (Build ${info.versionCode || 132})</span></div>
+          ${info.changelog ? `<div style="margin-top:6px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:8px 10px;font-size:12.5px;">${esc(info.changelog)}</div>` : ""}
+        </div>
+        <div class="form-actions" style="margin-top:14px;flex-wrap:wrap;gap:8px;">
+          ${info.available && info.apkUrl ? `<a class="btn ghost" href="${esc(info.apkUrl)}" target="_blank" rel="noopener">📲 ${esc(vi ? "Tải & Cài APK mới" : "Download APK")}</a>` : ""}
+          <button type="button" class="btn" onclick="forceRefreshWebApp()">🔄 ${esc(vi ? "Cập nhật giao diện ngay" : "Update Web Now")}</button>
+        </div>
+      </div>
+    </div>`;
+  document.body.insertAdjacentHTML("beforeend", html);
+};
+
+window.forceRefreshWebApp = async function () {
+  try {
+    if ("caches" in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k => caches.delete(k)));
+    }
+    if ("serviceWorker" in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.update()));
+    }
+  } catch (_) {}
+  location.reload();
+};
 
 // after every script on the page has loaded
 document.addEventListener("DOMContentLoaded", () => {
