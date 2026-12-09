@@ -73,6 +73,9 @@ _NEW_COLUMNS = {
     "households": [
         ("photo_url", "VARCHAR(255) DEFAULT ''"),
     ],
+    "coordination_board": [
+        ("photo_url", "VARCHAR(255) DEFAULT ''"),
+    ],
     "users": [
         ("avatar_url", "VARCHAR(255) DEFAULT ''"),
         ("address", "VARCHAR(255) DEFAULT ''"),
