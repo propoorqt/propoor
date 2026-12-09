@@ -21,7 +21,7 @@
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.css" />
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.Default.css" />
   <script src="/static/vendor/leaflet.markercluster.js"></script>
-  <script src="/static/i18n.js?v=20261209-134"></script>
+  <script src="/static/i18n.js?v=20261209-135"></script>
   <style>
     :root {
       --g: #1B5E20;
@@ -2366,26 +2366,30 @@
       }
       .pp-mob-bottom button .ico { font-size: 16px; line-height: 1; }
       .pp-mob-bottom button.active { color: #1B5E20; background: #F0FDF4; }
+      .pp-live-clock, .pp-ticker-bar, body.in-portal .pp-tabs-row { display: none !important; }
+      .ai-fab, #ai-copilot-fab { bottom: 66px !important; right: 12px !important; }
       .pp-tabs-row {
-        flex-direction: column !important; align-items: stretch !important;
-        gap: 4px !important; padding: 5px 8px !important;
+        flex-direction: row !important; align-items: center !important;
+        gap: 6px !important; padding: 4px 8px !important;
       }
-      .pp-live-clock { width: 100%; margin-left: 0 !important; }
-      .pp-clock-pill { width: 100%; justify-content: space-between; padding: 5px 10px !important; }
-      .pp-clock-time { font-size: 16px !important; }
-      .pp-clock-date { font-size: 11.5px !important; }
       .pp-block-tabs {
-        display: grid !important;
-        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-        gap: 5px !important;
-        padding: 2px 0 0 !important;
-        overflow-x: visible !important;
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        gap: 6px !important;
+        padding: 2px 0 !important;
+        width: 100%;
       }
+      .pp-block-tabs::-webkit-scrollbar { display: none; }
       .pp-tab-btn {
-        padding: 6px 4px !important;
-        font-size: 11.5px !important;
-        white-space: normal !important;
-        line-height: 1.2 !important;
+        flex: 0 0 auto !important;
+        padding: 5px 11px !important;
+        font-size: 12px !important;
+        white-space: nowrap !important;
+        line-height: 1.25 !important;
+        border-radius: 999px !important;
         text-align: center;
       }
       .kpi-grid {
@@ -3611,15 +3615,15 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261209-134" />
-  <script src="/static/app.js?v=20261209-134"></script>
-  <script src="/static/calculator-money.js?v=20261209-134"></script>
-  <script src="/static/validation-alerts.js?v=20261209-134"></script>
-  <script src="/static/photo-logs.js?v=20261209-134"></script>
-  <script src="/static/operations-suite.js?v=20261209-134"></script>
-  <script src="/static/propoor-blocks.js?v=20261209-134"></script>
-  <script src="/static/mn-kindergarten.js?v=20261209-134"></script>
-  <script src="/static/ho-plans.js?v=20261209-134"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261209-135" />
+  <script src="/static/app.js?v=20261209-135"></script>
+  <script src="/static/calculator-money.js?v=20261209-135"></script>
+  <script src="/static/validation-alerts.js?v=20261209-135"></script>
+  <script src="/static/photo-logs.js?v=20261209-135"></script>
+  <script src="/static/operations-suite.js?v=20261209-135"></script>
+  <script src="/static/propoor-blocks.js?v=20261209-135"></script>
+  <script src="/static/mn-kindergarten.js?v=20261209-135"></script>
+  <script src="/static/ho-plans.js?v=20261209-135"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>
