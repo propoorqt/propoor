@@ -717,8 +717,8 @@ async function loadDash() {
               </div>
             </div>
             <div style="font-size:13px;line-height:1.55;color:#334155;">
-              <div><b>Tổ trưởng:</b> ${esc(tm.leader_name || "Đang cập nhật")} • <b>Tọa độ:</b> ${tm.lat && tm.lng ? `${tm.lat}, ${tm.lng}` : "Chưa có"} • <b>Quy mô:</b> ${scaleTxt}</div>
-              ${notes ? `<div style="margin-top:6px;padding-top:6px;border-top:1px solid #E2E8F0;">${esc(notes)}</div>` : ""}
+              <div><b>Tổ trưởng:</b> ${esc(tm.leader_name || "Đang cập nhật")} • <b>Quy mô:</b> ${scaleTxt}</div>
+              ${notes ? `<div class="pp-mob-hide" style="margin-top:6px;padding-top:6px;border-top:1px solid #E2E8F0;">${esc(notes)}</div>` : ""}
               ${docsHtml}
             </div>
           </div>`;

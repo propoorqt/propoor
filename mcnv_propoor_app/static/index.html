@@ -21,7 +21,7 @@
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.css" />
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.Default.css" />
   <script src="/static/vendor/leaflet.markercluster.js"></script>
-  <script src="/static/i18n.js?v=20261209-142"></script>
+  <script src="/static/i18n.js?v=20261209-143"></script>
   <style>
     :root {
       --g: #1B5E20;
@@ -2347,8 +2347,8 @@
       #mob-hh-filter-btn { display: inline-flex !important; }
       #v-households .filters { display: none !important; }
       #v-households .filters.mob-open { display: grid !important; }
-      body.in-workspace main { padding-bottom: 68px !important; }
-      body.in-workspace .pp-mob-bottom {
+      body.in-workspace main, body.in-portal main { padding-bottom: 64px !important; }
+      .pp-mob-bottom {
         display: grid !important;
         grid-template-columns: repeat(5, 1fr);
         position: fixed;
@@ -2359,6 +2359,8 @@
         box-shadow: 0 -4px 14px rgba(15, 23, 42, 0.10);
         z-index: 1250;
       }
+      .pp-mob-hide { display: none !important; }
+      #kpis .kpi:nth-child(n+5) { display: none !important; }
       .pp-mob-bottom button {
         border: none; background: transparent; color: #334155;
         display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -2538,17 +2540,7 @@
         line-height: 1.25;
         color: #0F172A;
       }
-      .pp-portal-desc { display: none !important; }
-      .pp-portal-stats {
-        display: flex !important;
-        justify-content: center;
-        gap: 8px;
-        margin-top: 4px;
-        font-size: 11px;
-      }
-      .pp-portal-stats > div { display: flex; gap: 3px; align-items: baseline; }
-      .pp-portal-stats b { color: #1B5E20; font-size: 12px; }
-      .pp-portal-stats span { color: #475569; font-size: 10.5px; }
+      .pp-portal-desc, .pp-portal-stats { display: none !important; }
       .pp-portal-settings { display: none !important; }
       .pp-portal-actions {
         display: grid !important;
@@ -3606,15 +3598,15 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261209-142" />
-  <script src="/static/app.js?v=20261209-142"></script>
-  <script src="/static/calculator-money.js?v=20261209-142"></script>
-  <script src="/static/validation-alerts.js?v=20261209-142"></script>
-  <script src="/static/photo-logs.js?v=20261209-142"></script>
-  <script src="/static/operations-suite.js?v=20261209-142"></script>
-  <script src="/static/propoor-blocks.js?v=20261209-142"></script>
-  <script src="/static/mn-kindergarten.js?v=20261209-142"></script>
-  <script src="/static/ho-plans.js?v=20261209-142"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261209-143" />
+  <script src="/static/app.js?v=20261209-143"></script>
+  <script src="/static/calculator-money.js?v=20261209-143"></script>
+  <script src="/static/validation-alerts.js?v=20261209-143"></script>
+  <script src="/static/photo-logs.js?v=20261209-143"></script>
+  <script src="/static/operations-suite.js?v=20261209-143"></script>
+  <script src="/static/propoor-blocks.js?v=20261209-143"></script>
+  <script src="/static/mn-kindergarten.js?v=20261209-143"></script>
+  <script src="/static/ho-plans.js?v=20261209-143"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>
