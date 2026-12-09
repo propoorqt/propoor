@@ -278,6 +278,11 @@
         </div>
       </div>
 
+      <div id="android-apk-box" style="display:none;margin-top:14px;padding:10px 12px;background:#F0FDF4;border:1.5px solid #1B5E20;border-radius:10px;text-align:center;">
+        <div id="lbl-apk-desc" style="font-size:12.5px;color:#1E293B;margin-bottom:8px;font-weight:600;">📱 Bạn đang dùng điện thoại Android — cài App để dùng mượt &amp; nhập liệu offline:</div>
+        <a id="btn-apk-dl" href="/downloads/propoor-latest.apk" onclick="localStorage.setItem('pp_install_dismissed','1');" style="display:inline-block;width:100%;padding:10px 14px;background:#1B5E20;color:#fff;font-weight:700;font-size:13.5px;border-radius:8px;text-decoration:none;">⬇️ Tải &amp; Cài đặt App Android (.APK)</a>
+      </div>
+
       <div class="demo-box" id="demo-box" hidden>
         <p id="lbl-demo">Tài khoản dùng thử nhanh (Mật khẩu: mcnv2026):</p>
         <div class="demo-grid">
@@ -448,6 +453,8 @@
       setTxt("lbl-fp-otp", "Mã OTP 6 số trong Gmail *", "6-digit OTP from Gmail *");
       setTxt("lbl-fp-newpass", "Mật khẩu mới (ít nhất 8 ký tự) *", "New Password (min 8 chars) *");
       setTxt("btn-fp-2", "Đặt lại mật khẩu", "Reset Password");
+      setTxt("lbl-apk-desc", "📱 Bạn đang dùng điện thoại Android — cài App để dùng mượt & nhập liệu offline:", "📱 Using Android — install the App for offline field entry:");
+      setTxt("btn-apk-dl", "⬇️ Tải & Cài đặt App Android (.APK)", "⬇️ Download & Install Android App (.APK)");
       document.querySelectorAll(".lnk-back-login").forEach(el => { el.textContent = vi ? "← Quay lại Đăng nhập" : "← Back to Login"; });
     }
 
@@ -490,6 +497,16 @@
     }
 
     renderLabels();
+    (function showAndroidApkOnLogin() {
+      const ua = navigator.userAgent || "";
+      const isAndroid = /Android/i.test(ua);
+      const isWebView = /;\s*wv\)|ProPoorAndroidAPK/i.test(ua);
+      const isStandalone = window.matchMedia("(display-mode: standalone)").matches;
+      if (isAndroid && !isWebView && !isStandalone) {
+        const box = document.getElementById("android-apk-box");
+        if (box) box.style.display = "block";
+      }
+    })();
     // demo accounts are offered only when the server runs in demonstration mode
     fetch("/api/public-config").then(r => r.json())
       .then(c => { document.getElementById("demo-box").hidden = !c.demo; })
