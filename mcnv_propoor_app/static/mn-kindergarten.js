@@ -118,6 +118,15 @@ async function renderMnMilk() {
     MN.allergies = (allRes.items || []).filter(x => !MN.filterSite || x.site_name === MN.filterSite);
     MN.incidents = (incRes.items || []).filter(x => !MN.filterSite || x.site_name === MN.filterSite);
     MN.teachers = (tchRes.items || []).filter(x => !MN.filterSite || x.site_name === MN.filterSite);
+    if (!MN._autoSiteApplied && sumRes.my_teacher_site) {
+      MN._autoSiteApplied = true;
+      MN.filterSchool = String(sumRes.my_teacher_site.school_id || "");
+      const sn = sumRes.my_teacher_site.site_name || "";
+      if (sn && !/toàn trường|cụm trường/i.test(sn)) {
+        MN.filterSite = sn;
+      }
+      return renderMnMilk();
+    }
   } catch (err) {
     host.innerHTML = `<div class="empty">${esc(err.message)}</div>`;
     return;
@@ -360,7 +369,7 @@ function renderMnTabContent() {
         </div>
         <div class="tbl-wrap"><table>
           <thead><tr>
-            <th>#</th>
+            <th>ID</th>
             <th>${vi ? "Điểm trường" : "Campus"}</th>
             <th>${vi ? "Giáo viên phụ trách / TK" : "Teacher / Username"}</th>
             <th>${vi ? "SĐT / Gmail" : "Phone / Email"}</th>
@@ -374,7 +383,7 @@ function renderMnTabContent() {
             ${MN.teachers.map((r, i) => {
               const isMe = typeof me !== "undefined" && me && me.username && me.username === r.username;
               return `<tr style="${isMe ? "background:#F0FDF4;" : ""}">
-                <td>${i + 1}</td>
+                <td><span class="badge ok">${esc(r.teacher_code || ("MN-" + String(i + 1).padStart(3, "0")))}</span></td>
                 <td><b>${esc(r.site_name)}</b><div class="muted" style="font-size:11.5px">${esc(r.school_name)}</div></td>
                 <td><b>${esc(r.full_name)}</b>${isMe ? ` <span class="badge ok">Tôi</span>` : ""}<div class="muted" style="font-size:11.5px"><code>${esc(r.username || "—")}</code></div></td>
                 <td>${esc(r.phone || "—")}<div class="muted" style="font-size:11.5px">${esc(r.email || "—")}</div></td>
@@ -413,6 +422,7 @@ function openMnTeacherForm(editId) {
             </div>
             <div><label class="fl">${vi ? "Điểm trường *" : "Campus *"}</label>${mnSiteSelectHtml("mn-t-site", r.site_name || MN.filterSite || "")}</div>
             <div><label class="fl">${vi ? "Giáo viên phụ trách *" : "Teacher Full Name *"}</label><input id="mn-t-name" value="${esc(r.full_name || "")}" required></div>
+            <div><label class="fl">${vi ? "Mã ID liên kết" : "Link ID"}</label><input id="mn-t-code" value="${esc(r.teacher_code || "")}" placeholder="${vi ? "Tự động (VD: MN-001)" : "Auto"}"></div>
             <div><label class="fl">${vi ? "Tên đăng nhập" : "Username"}</label><input id="mn-t-user" value="${esc(r.username || "")}" placeholder="VD: mn_axoc"></div>
             <div><label class="fl">${vi ? "Số điện thoại" : "Phone"}</label><input id="mn-t-phone" value="${esc(r.phone || "")}"></div>
             <div><label class="fl">Gmail / Email</label><input id="mn-t-email" value="${esc(r.email || "")}"></div>
@@ -443,6 +453,7 @@ async function submitMnTeacherForm(e, editId) {
   const body = {
     school_id: Number(val("mn-t-school")),
     site_name: val("mn-t-site").trim(),
+    teacher_code: val("mn-t-code").trim(),
     username: val("mn-t-user").trim(),
     full_name: val("mn-t-name").trim(),
     phone: val("mn-t-phone").trim(),

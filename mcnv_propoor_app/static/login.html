@@ -228,13 +228,24 @@
             </div>
             <div>
               <label style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">Khối phụ trách</label>
-              <select id="reg-blk" style="width:100%;padding:9px;border:1px solid #CBD5E1;border-radius:8px;">
+              <select id="reg-blk" onchange="toggleRegMnFields()" style="width:100%;padding:9px;border:1px solid #CBD5E1;border-radius:8px;">
                 <option value="ALL">Toàn dự án</option>
                 <option value="HO">Hộ cá thể</option>
                 <option value="THT">Tổ hợp tác</option>
                 <option value="NT">Nông trại</option>
                 <option value="MN">Trường Mầm non</option>
               </select>
+            </div>
+          </div>
+          <div id="reg-mn-wrap" style="display:none;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:8px;padding:10px;margin-bottom:12px;">
+            <div style="font-size:12px;font-weight:700;color:#1B5E20;margin-bottom:6px;">🏫 Chọn Trường / Cụm điểm trường (tự động cấp ID liên kết)</div>
+            <div class="form-group" style="margin-bottom:8px;">
+              <label style="font-size:12px;">Trường Mầm non *</label>
+              <select id="reg-school" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;"></select>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label style="font-size:12px;">Điểm trường / Cụm điểm trường</label>
+              <select id="reg-site" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;"></select>
             </div>
           </div>
           <div class="form-group"><label>Mật khẩu (ít nhất 8 ký tự) *</label><input type="password" id="reg-pass" minlength="8" required></div>
@@ -303,10 +314,25 @@
       }
     }
 
+    let _mnMetaLoaded = false;
+    function toggleRegMnFields() {
+      const blk = document.getElementById("reg-blk").value;
+      const wrap = document.getElementById("reg-mn-wrap");
+      wrap.style.display = blk === "MN" ? "block" : "none";
+      if (blk === "MN" && !_mnMetaLoaded) {
+        _mnMetaLoaded = true;
+        fetch("/api/public/mn-schools").then(r => r.json()).then(d => {
+          document.getElementById("reg-school").innerHTML = (d.schools || []).map(s => `<option value="${s.id}">${s.name}</option>`).join("");
+          document.getElementById("reg-site").innerHTML = (d.sites || []).map(st => `<option value="${st}">${st}</option>`).join("");
+        }).catch(() => {});
+      }
+    }
+
     async function handleRegRequest(e) {
       e.preventDefault();
       showAuthMsg("", false);
       try {
+        const blk = document.getElementById("reg-blk").value;
         const res = await fetch("/api/auth/register/request", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -316,7 +342,9 @@
             email: document.getElementById("reg-email").value,
             phone: document.getElementById("reg-phone").value,
             requested_commune: document.getElementById("reg-com").value,
-            requested_block: document.getElementById("reg-blk").value,
+            requested_block: blk,
+            school_id: blk === "MN" ? (Number(document.getElementById("reg-school").value) || null) : null,
+            site_name: blk === "MN" ? document.getElementById("reg-site").value : "",
             password: document.getElementById("reg-pass").value,
           }),
         });

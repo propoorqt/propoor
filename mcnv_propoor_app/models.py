@@ -520,6 +520,7 @@ class MnTeacherProfile(Base):
     id = Column(Integer, primary_key=True, index=True)
     school_id = Column(Integer, ForeignKey("households.id"), nullable=False, index=True)
     site_name = Column(String(160), nullable=False, index=True)
+    teacher_code = Column(String(30), default="", index=True)
     username = Column(String(80), default="", index=True)
     full_name = Column(String(120), nullable=False)
     phone = Column(String(30), default="")

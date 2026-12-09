@@ -397,6 +397,16 @@ def public_config():
     return {"demo": os.getenv("MCNV_DEMO") == "1"}
 
 
+@app.get("/api/public/mn-schools")
+def public_mn_schools(db: Session = Depends(get_db)):
+    from routes_mn import HL_SITES, _school_map
+    schools = _school_map(db)
+    return {
+        "schools": [{"id": s.id, "name": s.head_name} for s in schools.values()],
+        "sites": ["Toàn trường / Cụm trường", "Điểm trường chính", *HL_SITES],
+    }
+
+
 @app.post("/api/auth/guest")
 def guest_session():
     """Guest access is disabled: only provisioned accounts may sign in."""
@@ -491,6 +501,8 @@ class RegisterRequestIn(BaseModel):
     password: str
     requested_commune: str = "ALL"
     requested_block: str = "ALL"
+    school_id: Optional[int] = None
+    site_name: str = ""
 
 
 class RegisterVerifyIn(BaseModel):
@@ -538,6 +550,8 @@ def register_request(req: RegisterRequestIn, request: Request, db: Session = Dep
         "password_hash": hash_password(req.password),
         "requested_commune": req.requested_commune if req.requested_commune in ("HP", "HL", "ALL") else "ALL",
         "requested_block": req.requested_block if req.requested_block in ("HO", "THT", "NT", "MN", "ALL") else "ALL",
+        "school_id": req.school_id,
+        "site_name": req.site_name.strip(),
     }
     db.add(EmailOtp(
         purpose="register",
@@ -594,6 +608,20 @@ def register_verify(req: RegisterVerifyIn, db: Session = Depends(get_db)):
         must_change_password=False,
     )
     db.add(u)
+    if u.allowed_blocks == "MN" and data.get("school_id"):
+        from models import MnTeacherProfile
+        from routes_mn import _next_teacher_code
+        if not db.query(MnTeacherProfile).filter(MnTeacherProfile.username == u.username).first():
+            db.add(MnTeacherProfile(
+                school_id=int(data["school_id"]),
+                site_name=data.get("site_name") or "Toàn trường / Cụm trường",
+                teacher_code=_next_teacher_code(db),
+                username=u.username,
+                full_name=u.full_name,
+                phone=u.phone,
+                email=u.email,
+                updated_by=u.full_name,
+            ))
     otp.used_at = datetime.utcnow()
     db.commit()
 

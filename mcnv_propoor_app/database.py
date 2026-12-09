@@ -64,6 +64,9 @@ _NEW_COLUMNS = {
         ("actual_hours", "FLOAT DEFAULT 4.0"),
         ("attendance_status", "VARCHAR(30) DEFAULT 'Có mặt'"),
     ],
+    "mn_teacher_profiles": [
+        ("teacher_code", "VARCHAR(30) DEFAULT ''"),
+    ],
 }
 
 # FK lookup indexes added after the first release (Base.metadata.create_all only applies index=True to new tables)

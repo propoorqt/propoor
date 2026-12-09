@@ -161,6 +161,7 @@ class GardenLogIn(BaseModel):
 class TeacherProfileIn(BaseModel):
     school_id: int
     site_name: str
+    teacher_code: str = ""
     username: str = ""
     full_name: str
     phone: str = ""
@@ -228,7 +229,7 @@ def mn_summary(
             for s in schools.values()
         ],
         "hl_sites": HL_SITES,
-        "my_teacher_site": {"school_id": my_tch.school_id, "site_name": my_tch.site_name} if my_tch else None,
+        "my_teacher_site": {"school_id": my_tch.school_id, "site_name": my_tch.site_name, "teacher_code": my_tch.teacher_code} if my_tch else None,
         "formulas": MN_FORMULAS,
         "kpis": {
             "total_sessions": total_sessions,
@@ -592,6 +593,7 @@ def list_teachers(
                 "school_id": r.school_id,
                 "school_name": schools[r.school_id].head_name if r.school_id in schools else "",
                 "site_name": r.site_name,
+                "teacher_code": r.teacher_code or "",
                 "username": r.username,
                 "full_name": r.full_name,
                 "phone": r.phone,
@@ -612,11 +614,22 @@ def list_teachers(
     }
 
 
+def _next_teacher_code(db: Session) -> str:
+    existing = {r[0] for r in db.query(MnTeacherProfile.teacher_code).all() if r[0]}
+    n = 1
+    while f"MN-{n:03d}" in existing:
+        n += 1
+    return f"MN-{n:03d}"
+
+
 @router.post("/teachers")
 def create_teacher(payload: TeacherProfileIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
     _check_mn_access(user)
     require(user, "create", "edit")
-    row = MnTeacherProfile(**payload.model_dump(), updated_by=user.full_name, updated_at=datetime.utcnow())
+    data = payload.model_dump()
+    if not data.get("teacher_code"):
+        data["teacher_code"] = _next_teacher_code(db)
+    row = MnTeacherProfile(**data, updated_by=user.full_name, updated_at=datetime.utcnow())
     db.add(row)
     db.flush()
     audit(db, user, "create", "mn_teacher_profiles", row.id, f"{row.site_name} - {row.full_name}")
