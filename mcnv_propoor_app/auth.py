@@ -139,6 +139,7 @@ def user_payload(user: User, token: str = "") -> dict:
         "full_name": user.full_name,
         "email": user.email or "",
         "phone": user.phone or "",
+        "address": getattr(user, "address", None) or "",
         "avatar_url": getattr(user, "avatar_url", None) or "",
         "role_code": user.role.code,
         "role_name_vi": user.role.name_vi,

@@ -289,6 +289,7 @@ class UserUpdate(BaseModel):
     full_name: Optional[Name] = None
     email: Optional[str] = None
     phone: Optional[str] = None
+    address: Optional[str] = None
     role_code: Optional[str] = None
     assigned_commune: Optional[Literal["ALL", "HP", "HL"]] = None
     allowed_blocks: Optional[str] = None
@@ -303,6 +304,7 @@ class UserCreate(BaseModel):
     full_name: str
     email: str = ""
     phone: str = ""
+    address: str = ""
     role_code: str
     assigned_commune: Literal["ALL", "HP", "HL"] = "ALL"
     allowed_blocks: str = "ALL"
@@ -465,10 +467,28 @@ def change_password(req: PasswordChange, authorization: str = Header(...),
     return {"status": "changed"}
 
 
+def _is_super_admin(user: User) -> bool:
+    uname = (user.username or "").strip().lower()
+    if uname in ("locvutrung", "nguyenthanhtung"):
+        return True
+    return bool(user.role and user.role.code == "admin")
+
+
+def _diff_audit(changes: list) -> str:
+    parts = []
+    for label, old_v, new_v in changes:
+        o_str = "trống" if old_v in (None, "") else str(old_v)
+        n_str = "trống" if new_v in (None, "") else str(new_v)
+        if o_str != n_str:
+            parts.append(f"{label}: '{o_str}' → '{n_str}'")
+    return "; ".join(parts)
+
+
 class ProfileUpdateIn(BaseModel):
     full_name: str
     email: str = ""
     phone: str = ""
+    address: str = ""
 
 
 @app.put("/api/auth/profile")
@@ -480,9 +500,18 @@ def update_own_profile(
 ):
     if not req.full_name.strip():
         raise HTTPException(400, "Họ tên không được để trống")
+    old_fn, old_em, old_ph = user.full_name, user.email or "", user.phone or ""
+    old_addr = getattr(user, "address", None) or ""
     user.full_name = req.full_name.strip()
     user.email = req.email.strip()
     user.phone = req.phone.strip()
+    user.address = req.address.strip()
+    diff = _diff_audit([
+        ("Họ tên", old_fn, user.full_name),
+        ("Email", old_em, user.email),
+        ("SĐT", old_ph, user.phone),
+        ("Địa chỉ", old_addr, user.address),
+    ])
     from models import MnTeacherProfile
     tp = db.query(MnTeacherProfile).filter(MnTeacherProfile.username == user.username).first()
     if tp:
@@ -491,7 +520,9 @@ def update_own_profile(
         tp.phone = user.phone
         tp.updated_by = user.full_name
         tp.updated_at = datetime.utcnow()
-    audit(db, user, "UPDATE", "users", user.id, "Updated own profile")
+        if diff:
+            audit(db, user, "UPDATE", "mn_teacher_profiles", tp.id, f"Đồng bộ từ tài khoản {user.username}: {diff}")
+    audit(db, user, "UPDATE", "users", user.id, f"Chính chủ cập nhật ({user.username}): {diff or 'không đổi'}")
     db.commit()
     return {"user": user_payload(user, token_from(authorization))}
 
@@ -515,8 +546,15 @@ async def upload_own_avatar(
     os.makedirs(av_dir, exist_ok=True)
     fname = f"u_{user.id}_{int(time.time())}.jpg"
     im.save(os.path.join(av_dir, fname), format="JPEG", quality=86)
+    old_av = getattr(user, "avatar_url", None) or ""
     user.avatar_url = f"/media/avatars/{fname}"
-    audit(db, user, "UPDATE", "users", user.id, "Updated user avatar")
+    from models import MnTeacherProfile
+    tp = db.query(MnTeacherProfile).filter(MnTeacherProfile.username == user.username).first()
+    if tp:
+        tp.photo_url = user.avatar_url
+        tp.updated_by = user.full_name
+        tp.updated_at = datetime.utcnow()
+    audit(db, user, "UPDATE", "users", user.id, f"Chính chủ cập nhật ảnh đại diện ({user.username}): '{old_av or 'trống'}' → '{user.avatar_url}'")
     db.commit()
     return {"avatar_url": user.avatar_url}
 
@@ -859,6 +897,7 @@ def household_dict(h: Household) -> dict:
         "poverty_status": h.poverty_status,
         "member_count": h.member_count,
         "phone": h.phone,
+        "photo_url": getattr(h, "photo_url", None) or "",
         "lat": h.lat,
         "lng": h.lng,
         "activity_vi": lm.activity_name_vi if lm else "",
@@ -1302,10 +1341,14 @@ def update_household(
     if "lat" in data and (data["lat"], data["lng"]) != (h.lat, h.lng):
         move_home_point(h, data["lat"], data["lng"])
 
+    changes = []
     for k in ("head_name", "beneficiary_woman_name", "is_woman_headed", "ethnicity",
               "poverty_status", "member_count", "phone", "lat", "lng", "status", "verified",
               "key_person_name", "key_person_phone", "current_cycle", "current_stage", "household_status"):
         if k in data and (data[k] is not None or k in ("lat", "lng")):
+            old_val = getattr(h, k, None)
+            if old_val != data[k]:
+                changes.append((k, old_val, data[k]))
             setattr(h, k, data[k])
     h.last_updated_at = datetime.utcnow()
 
@@ -1320,12 +1363,46 @@ def update_household(
                                  activity_name_en=lm_fields.get("activity_name_en", ""))
             db.add(lm)
         for k, v in lm_fields.items():
+            old_val = getattr(lm, k, None)
+            if old_val != v:
+                changes.append((k, old_val, v))
             setattr(lm, k, v)
 
-    audit(db, user, "UPDATE", "households", h.id, f"Updated {h.smart_id}: {', '.join(sorted(data))}")
+    diff = _diff_audit(changes)
+    audit(db, user, "UPDATE", "households", h.id, f"Cập nhật hộ {h.smart_id}: {diff or ', '.join(sorted(data))}")
     remember(db, user, op_id, "household.update", h.id)
     db.commit()
     return household_dict(h)  # lets the client patch its local state instead of refetching the whole list
+
+
+@app.post("/api/households/{hh_id}/photo")
+async def upload_household_photo(
+    hh_id: int,
+    file: UploadFile = File(...),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    require(user, "edit")
+    h = accessible_household(db, user, hh_id, write=True)
+    from PIL import Image, ImageOps
+    raw = await file.read()
+    if not raw or len(raw) > 15 * 1024 * 1024:
+        raise HTTPException(400, "Ảnh không hợp lệ hoặc vượt quá 15MB")
+    try:
+        im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
+        im.thumbnail((600, 600))
+    except Exception:
+        raise HTTPException(400, "Không thể đọc tệp ảnh")
+    av_dir = os.path.join(media_store.UPLOAD_DIR, "avatars")
+    os.makedirs(av_dir, exist_ok=True)
+    fname = f"hh_{h.id}_{int(time.time())}.jpg"
+    im.save(os.path.join(av_dir, fname), format="JPEG", quality=86)
+    old_p = getattr(h, "photo_url", None) or ""
+    h.photo_url = f"/media/avatars/{fname}"
+    h.last_updated_at = datetime.utcnow()
+    audit(db, user, "UPDATE", "households", h.id, f"Cập nhật ảnh hộ {h.smart_id}: '{old_p or 'trống'}' → '{h.photo_url}'")
+    db.commit()
+    return {"photo_url": h.photo_url, "household": household_dict(h)}
 
 
 # --- M&E monitoring rounds (ToR §4.2: date, officer, progress, findings, next support need) ---
@@ -2040,7 +2117,9 @@ def list_users(
     return [
         {
             "id": u.id, "username": u.username, "full_name": u.full_name, "email": u.email,
-            "phone": u.phone, "role_code": u.role.code, "role_name_vi": u.role.name_vi,
+            "phone": u.phone, "address": getattr(u, "address", None) or "",
+            "avatar_url": getattr(u, "avatar_url", None) or "",
+            "role_code": u.role.code, "role_name_vi": u.role.name_vi,
             "role_name_en": u.role.name_en, "assigned_commune": u.assigned_commune,
             "allowed_blocks": getattr(u, "allowed_blocks", None) or "ALL",
             "custom_permissions": user_custom_perms(u),
@@ -2068,7 +2147,7 @@ def create_user(
         raise HTTPException(status_code=400, detail=problem)
     new_u = User(
         username=username, password_hash=hash_password(req.password), full_name=req.full_name,
-        email=req.email, phone=req.phone, role_id=role.id, assigned_commune=req.assigned_commune,
+        email=req.email, phone=req.phone, address=req.address.strip(), role_id=role.id, assigned_commune=req.assigned_commune,
         allowed_blocks=(req.allowed_blocks or "ALL").strip() or "ALL",
         custom_permissions_json=(req.custom_permissions_json or "").strip(),
         must_change_password=True,  # the administrator knows it, so it is temporary
@@ -2087,11 +2166,17 @@ def update_user(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    require(user, "manage_users")
     target = db.query(User).filter(User.id == user_id).first()
     if not target:
         raise HTTPException(status_code=404, detail="User not found")
+    is_admin = _is_super_admin(user)
+    is_owner = (target.id == user.id)
+    if not (is_admin or is_owner):
+        raise HTTPException(status_code=403, detail="Chỉ Admin (locvutrung, nguyenthanhtung) hoặc chính chủ tài khoản mới có quyền chỉnh sửa")
     data = {k: v for k, v in req.model_dump(exclude_unset=True).items() if v is not None}
+    if not is_admin:
+        # Non-admin account owner can only update their own personal profile fields here
+        data = {k: v for k, v in data.items() if k in ("full_name", "email", "phone", "address")}
     role = None
     if "role_code" in data:
         role = db.query(Role).filter(Role.code == data["role_code"]).first()
@@ -2102,10 +2187,15 @@ def update_user(
         raise HTTPException(status_code=400, detail="Không thể tự khóa hoặc tự hạ quyền tài khoản đang dùng / "
                                                     "You cannot disable or demote your own account")
     was_inactive = not bool(target.is_active)
-    changed = sorted(data)
+    changes = []
     new_password = data.pop("new_password", None)
-    data.pop("role_code", None)
+    new_role_code = data.pop("role_code", None)
+    if role and role.id != target.role_id:
+        changes.append(("role", target.role.code if target.role else "", new_role_code))
     for k, v in data.items():
+        old_v = getattr(target, k, None)
+        if old_v != v:
+            changes.append((k, old_v, v))
         setattr(target, k, v)
     if role:
         target.role = role
@@ -2116,7 +2206,18 @@ def update_user(
             raise HTTPException(status_code=400, detail=problem)
         target.password_hash = hash_password(new_password)
         target.must_change_password = target.id != user.id
-    audit(db, user, "UPDATE", "users", target.id, f"{target.username}: {', '.join(changed)}")
+        changes.append(("password", "••••", "đã đặt mật khẩu mới"))
+    # Sync profile fields to MnTeacherProfile if matching username
+    from models import MnTeacherProfile
+    tp = db.query(MnTeacherProfile).filter(MnTeacherProfile.username == target.username).first()
+    if tp and any(k in data for k in ("full_name", "email", "phone")):
+        tp.full_name = target.full_name
+        tp.email = target.email
+        tp.phone = target.phone
+        tp.updated_by = user.full_name
+        tp.updated_at = datetime.utcnow()
+    diff = _diff_audit(changes)
+    audit(db, user, "UPDATE", "users", target.id, f"Cập nhật {target.username}: {diff or 'không thay đổi'}")
     db.commit()
     if was_inactive and target.is_active and target.email:
         try:
@@ -2136,6 +2237,44 @@ def update_user(
         revoke_sessions(target.id)
     return {"id": target.id, "username": target.username, "role_code": target.role.code,
             "assigned_commune": target.assigned_commune, "is_active": target.is_active}
+
+
+@app.post("/api/users/{user_id}/avatar")
+async def upload_user_avatar_admin(
+    user_id: int,
+    file: UploadFile = File(...),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    target = db.query(User).filter(User.id == user_id).first()
+    if not target:
+        raise HTTPException(404, "User not found")
+    if not (_is_super_admin(user) or target.id == user.id):
+        raise HTTPException(403, "Chỉ Admin (locvutrung, nguyenthanhtung) hoặc chính chủ tài khoản mới có quyền cập nhật ảnh")
+    from PIL import Image, ImageOps
+    raw = await file.read()
+    if not raw or len(raw) > 15 * 1024 * 1024:
+        raise HTTPException(400, "Ảnh không hợp lệ hoặc vượt quá 15MB")
+    try:
+        im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
+        im.thumbnail((400, 400))
+    except Exception:
+        raise HTTPException(400, "Không thể đọc tệp ảnh")
+    av_dir = os.path.join(media_store.UPLOAD_DIR, "avatars")
+    os.makedirs(av_dir, exist_ok=True)
+    fname = f"u_{target.id}_{int(time.time())}.jpg"
+    im.save(os.path.join(av_dir, fname), format="JPEG", quality=86)
+    old_av = getattr(target, "avatar_url", None) or ""
+    target.avatar_url = f"/media/avatars/{fname}"
+    from models import MnTeacherProfile
+    tp = db.query(MnTeacherProfile).filter(MnTeacherProfile.username == target.username).first()
+    if tp:
+        tp.photo_url = target.avatar_url
+        tp.updated_by = user.full_name
+        tp.updated_at = datetime.utcnow()
+    audit(db, user, "UPDATE", "users", target.id, f"Cập nhật ảnh đại diện {target.username}: '{old_av or 'trống'}' → '{target.avatar_url}'")
+    db.commit()
+    return {"avatar_url": target.avatar_url}
 
 
 @app.delete("/api/users/{user_id}")

@@ -1382,19 +1382,36 @@ function renderHouseholds() {
     ? ` <span class="badge b-ok" style="margin-left:8px">${esc(catLabels[S.modelCatFilter] || S.modelCatFilter)} <button type="button" onclick="S.modelCatFilter='';renderHouseholds()" style="border:none;background:none;color:inherit;font-weight:800;margin-left:4px;cursor:pointer">✕</button></span>`
     : "";
   $("hl-count").innerHTML = `${rows.length} / ${S.hh.length}${catBadge}`;
-  $("hl-body").innerHTML = rows.length ? rows.map(h => `<tr class="clickable" onclick="openProfile(${h.id})">
+  $("hl-body").innerHTML = rows.length ? rows.map(h => {
+    const phThumb = h.photo_url ? `<img src="${esc(h.photo_url)}" alt="" style="width:30px;height:30px;border-radius:6px;object-fit:cover;border:1px solid #CBD5E1;flex-shrink:0;">` : `<span style="font-size:16px;">🏡</span>`;
+    const grp = h.target_group_code || "HO";
+    const workFn = grp === "HO" ? `openBlockView('HO','ho_plans')` : grp === "THT" ? `openBlockView('THT','tht_portal')` : grp === "MN" ? `openBlockView('MN','mn_milk')` : `openProfile(${h.id})`;
+    return `<tr class="clickable" onclick="openProfile(${h.id})">
     <td><b>${esc(h.smart_id)}</b></td>
     <td class="ctr" onclick="event.stopPropagation();goHouseholds({'hl-model':'${esc(h.model_type)}'})">${modelChip(h.model_type)}</td>
     <td onclick="event.stopPropagation();go('propoor_leaders')">${esc(nm(h, "village"))}</td>
-    <td>${esc(h.head_name)}</td><td>${esc(h.beneficiary_woman_name)}</td><td>${esc(nm(h, "activity"))}</td>
-    <td class="num" onclick="event.stopPropagation();openBlockView('${esc(h.target_group_code || "HO")}','propoor_budget')">${num(h.support_amount_vnd)}</td>
-    <td class="num" onclick="event.stopPropagation();openBlockView('${esc(h.target_group_code || "HO")}','propoor_budget')">${num(h.delivered_vnd)}</td>
+    <td>${esc(h.head_name)}</td><td>${esc(h.beneficiary_woman_name)}</td>
+    <td onclick="event.stopPropagation()">
+      <div style="display:flex;align-items:center;gap:6px;">
+        ${phThumb}
+        <div style="font-size:12px;line-height:1.25;">
+          ${h.phone ? `<a href="tel:${esc(h.phone)}" style="color:#1B5E20;font-weight:700;text-decoration:none;">📞 ${esc(h.phone)}</a>` : `<span class="muted">—</span>`}
+          ${can("edit") ? ` <button type="button" class="btn ghost sm" style="padding:1px 5px;font-size:11px;" title="Cập nhật Ảnh / SĐT hộ" onclick="quickUpdateHhContact(${h.id})">📷/📞</button>` : ""}
+        </div>
+      </div>
+    </td>
+    <td>${esc(nm(h, "activity"))}</td>
+    <td class="num" onclick="event.stopPropagation();openBlockView('${esc(grp)}','propoor_budget')">${num(h.support_amount_vnd)}</td>
+    <td class="num" onclick="event.stopPropagation();openBlockView('${esc(grp)}','propoor_budget')">${num(h.delivered_vnd)}</td>
     <td>${esc(tv(h.status))}</td><td class="ctr">${yesNo(h.verified)}</td>
     <td class="ctr">${h.lat != null ? "📍" : `<span class="badge b-warn">${esc(t("prof_no_gps"))}</span>`}</td>
     <td style="white-space:nowrap" onclick="event.stopPropagation()">
-      ${can("edit") ? `<button class="btn ghost sm" onclick="openHhForm(${h.id})">${esc(t("btn_edit"))}</button>` : ""}
-      <button class="btn ghost sm" onclick="focusHH(${h.id})">${esc(t("btn_on_map"))}</button></td></tr>`).join("")
-    : `<tr><td colspan="12" class="empty">${esc(t("common_none"))}</td></tr>`;
+      ${can("edit") ? `<button class="btn ghost sm" title="Sửa hồ sơ" onclick="openHhForm(${h.id})">✏️</button>` : ""}
+      <button class="btn ghost sm" title="Thăm hộ & Tiến độ (M&E)" onclick="openRoundForm(${h.id})">📊</button>
+      <button class="btn ghost sm" title="Kết nối công việc liên quan" onclick="${workFn}">🔗</button>
+      <button class="btn ghost sm" title="Xem trên Bản đồ" onclick="focusHH(${h.id})">📍</button></td></tr>`;
+  }).join("")
+    : `<tr><td colspan="13" class="empty">${esc(t("common_none"))}</td></tr>`;
 
   const hlTblWrap = $("hl-body")?.closest(".tbl-wrap");
   if (hlTblWrap) hlTblWrap.style.display = (activeBlk === "THT") ? "none" : "";
@@ -2026,6 +2043,10 @@ function openHhForm(id) {
   $("f-pov").value = h ? h.poverty_status : "Hộ nghèo";
   $("f-members").value = h ? h.member_count : 4;
   $("f-phone").value = h ? h.phone : "";
+  if ($("f-photo-file")) $("f-photo-file").value = "";
+  if ($("f-photo-preview")) {
+    $("f-photo-preview").innerHTML = (h && h.photo_url) ? `<img src="${esc(h.photo_url)}" style="width:100%;height:100%;object-fit:cover;">` : "🏡";
+  }
   $("f-womanhead").checked = h ? h.is_woman_headed : false;
   $("f-act").value = h ? h.activity_vi : "";
   $("f-act-en").value = h ? h.activity_en : "";
@@ -2114,6 +2135,22 @@ async function submitHhForm(e) {
       coordsChanged = hasCoord;  // the server auto-creates a Point feature for the new household
     }
     putHousehold(saved);
+    const hhPhotoInput = $("f-photo-file");
+    if (hhPhotoInput && hhPhotoInput.files && hhPhotoInput.files[0]) {
+      const fd = new FormData();
+      fd.append("file", hhPhotoInput.files[0]);
+      const up = await fetch(`/api/households/${id}/photo`, {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token },
+        body: fd,
+      });
+      if (up.ok) {
+        const upData = await up.json();
+        if (upData.household) putHousehold(upData.household);
+      } else {
+        toast("Đã lưu hộ nhưng lỗi tải ảnh", true);
+      }
+    }
     if (!S.modelGroups.includes(saved.model_type)) S.modelGroups.push(saved.model_type);
     const isNewHh = !S.editId;
     const openPlanNext = isNewHh && $("f-open-plan") && $("f-open-plan").checked;
@@ -2267,30 +2304,120 @@ async function submitPassword(e) {
 }
 
 // ---------------------------------------------------------------- admin
+function isSuperAdminUser() {
+  const un = (me.username || "").toLowerCase();
+  return un === "locvutrung" || un === "nguyenthanhtung" || me.role_code === "admin";
+}
+function canEditAccount(u) {
+  return isSuperAdminUser() || (u && u.id === me.id);
+}
+function openRelatedWorkForUser(uId) {
+  const u = (S.users || []).find(x => x.id === uId);
+  if (!u) return;
+  const un = (u.username || "").toLowerCase();
+  const blk = (u.allowed_blocks || "ALL").toUpperCase();
+  if (un.startsWith("mn-") || un.startsWith("mn_") || blk === "MN") {
+    openBlockView("MN", "mn_milk");
+  } else if (blk === "THT") {
+    openBlockView("THT", "tht_portal");
+  } else if (blk === "HO") {
+    openBlockView("HO", "ho_plans");
+  } else if (blk === "NT") {
+    openBlockView("NT", "households");
+  } else {
+    go("propoor_plan");
+  }
+}
+
+window.quickUpdateHhContact = function (hhId) {
+  const h = S.hhById[hhId];
+  if (!h) return;
+  const old = document.getElementById("modal-pp-dynamic");
+  if (old) old.remove();
+  const html = `
+    <div class="modal-backdrop on" id="modal-pp-dynamic" onclick="if(event.target===this)this.remove()">
+      <div class="modal-box" style="max-width:440px;">
+        <div class="modal-head"><h3>🏡 Cập nhật Ảnh &amp; SĐT — ${esc(h.smart_id)}</h3><button type="button" class="x-btn" onclick="document.getElementById('modal-pp-dynamic')?.remove()">✕</button></div>
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;padding:10px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;">
+          <div id="qhh-av-prev" style="width:56px;height:56px;border-radius:8px;overflow:hidden;border:1.5px solid #1B5E20;background:#E2E8F0;display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0;">
+            ${h.photo_url ? `<img src="${esc(h.photo_url)}" style="width:100%;height:100%;object-fit:cover;">` : "🏡"}
+          </div>
+          <div>
+            <div><b>${esc(h.head_name)}</b></div>
+            <div class="muted" style="font-size:12px;">${esc(h.beneficiary_woman_name || "")}</div>
+          </div>
+        </div>
+        <form onsubmit="submitQuickHhContact(event, ${h.id})">
+          <div class="form-grid">
+            <div class="full"><label class="fl">Số điện thoại hộ gia đình</label><input id="qhh-phone" value="${esc(h.phone || "")}" maxlength="30" placeholder="VD: 098..."></div>
+            <div class="full"><label class="fl">Cập nhật ảnh hộ (chọn file mới nếu đổi)</label><input type="file" id="qhh-photo" accept="image/*"></div>
+          </div>
+          <div class="form-actions" style="margin-top:12px;">
+            <button type="button" class="btn ghost" onclick="document.getElementById('modal-pp-dynamic')?.remove()">Hủy</button>
+            <button type="submit" class="btn">Lưu &amp; Ghi lịch sử</button>
+          </div>
+        </form>
+      </div>
+    </div>`;
+  document.body.insertAdjacentHTML("beforeend", html);
+};
+
+window.submitQuickHhContact = async function (e, hhId) {
+  e.preventDefault();
+  const h = S.hhById[hhId];
+  if (!h) return;
+  try {
+    const newPhone = val("qhh-phone").trim();
+    if (newPhone !== (h.phone || "")) {
+      const saved = await saveRecord("/api/households/" + hhId, "PUT", { phone: newPhone, base_version: h.version });
+      if (saved) putHousehold(saved);
+    }
+    const fInput = document.getElementById("qhh-photo");
+    if (fInput && fInput.files && fInput.files[0]) {
+      const fd = new FormData();
+      fd.append("file", fInput.files[0]);
+      const up = await fetch(`/api/households/${hhId}/photo`, { method: "POST", headers: { Authorization: "Bearer " + token }, body: fd });
+      const upData = await up.json();
+      if (!up.ok) throw new Error(upData.detail || "Upload failed");
+      if (upData.household) putHousehold(upData.household);
+    }
+    document.getElementById("modal-pp-dynamic")?.remove();
+    toast(t("saved_ok"));
+    renderHouseholds();
+  } catch (err) { toast(err.message, true); }
+};
+
 async function renderUsers() {
   const [users, roles] = await Promise.all([api("/api/users"), api("/api/roles")]);
   S.roles = roles;
   S.users = users;
   fillSelect("u-role", roles.map(r => ({ v: r.code, l: nm(r, "name") })));
+  const isAdm = isSuperAdminUser();
   $("users-body").innerHTML = users.map(u => {
     const vi = getLang() === "vi";
     const blkText = !u.allowed_blocks || u.allowed_blocks === "ALL" ? (vi ? "Tất cả (04 Chuyên đề)" : "All (4 Groups)") : u.allowed_blocks;
     const customBadge = u.custom_permissions ? `<span class="badge b-ok" style="margin-left:4px">${vi ? "Chi tiết" : "Custom"} (${(u.custom_permissions.views || []).length})</span>` : "";
     const isSelf = u.id === me.id;
+    const canEdit = canEditAccount(u);
+    const avHtml = u.avatar_url
+      ? `<img src="${esc(u.avatar_url)}" alt="" style="width:28px;height:28px;border-radius:50%;object-fit:cover;border:1px solid #BBF7D0;flex-shrink:0;">`
+      : `<div style="width:28px;height:28px;border-radius:50%;background:#E2E8F0;display:flex;align-items:center;justify-content:center;font-size:13px;flex-shrink:0;">👤</div>`;
     const statusBadge = u.is_active
       ? `<span title="${vi ? "Hoạt động" : "Active"}" style="font-size:15px;">🟢</span>`
       : `<span class="badge warn" title="${vi ? "Chờ duyệt / Ngừng" : "Pending / Inactive"}">⏳ ${vi ? "Chờ duyệt" : "Pending"}</span>`;
-    return `<tr style="${!u.is_active ? "background:#FFFBEB;" : ""}">
-      <td><b>${esc(u.username)}</b></td>
-      <td>${esc(u.full_name)}</td>
-      <td>${u.email ? `<a href="mailto:${esc(u.email)}" style="color:#1B5E20;text-decoration:none;">${esc(u.email)}</a>` : `<span class="muted">—</span>`}</td>
+    return `<tr class="clickable" onclick="openUserDetail(${u.id})" style="${!u.is_active ? "background:#FFFBEB;" : ""}">
+      <td><div style="display:flex;align-items:center;gap:7px;">${avHtml}<b>${esc(u.username)}</b></div></td>
+      <td>${esc(u.full_name)}${u.phone ? `<div class="muted" style="font-size:11.5px;">📞 ${esc(u.phone)}</div>` : ""}</td>
+      <td>${u.email ? `<a href="mailto:${esc(u.email)}" onclick="event.stopPropagation()" style="color:#1B5E20;text-decoration:none;">${esc(u.email)}</a>` : `<span class="muted">—</span>`}</td>
       <td>${esc(nm(u, "role_name"))}${customBadge}</td>
       <td>${esc(u.assigned_commune === "ALL" ? t("usr_scope_all") : u.assigned_commune)} <span class="muted">(${esc(blkText)})</span></td>
       <td class="ctr">${statusBadge}</td>
-      <td style="white-space:nowrap">
-        <button class="btn ghost sm" title="${vi ? "Phân quyền" : "Permissions"}" onclick="openUserForm(${u.id})">🔐</button>
-        ${!isSelf ? `<button class="btn ${u.is_active ? "ghost" : ""} sm" title="${u.is_active ? (vi ? "Ngừng hoạt động" : "Deactivate") : (vi ? "Duyệt & Kích hoạt" : "Approve & Activate")}" onclick="toggleUserActive(${u.id}, ${!u.is_active})">${u.is_active ? "⏸️" : (vi ? "✅ Duyệt" : "✅ Approve")}</button>` : ""}
-        ${!isSelf ? `<button class="btn danger sm" title="${vi ? "Xóa" : "Delete"}" onclick="deleteUser(${u.id}, '${esc(u.username)}')">🗑️</button>` : ""}
+      <td style="white-space:nowrap" onclick="event.stopPropagation()">
+        <button class="btn ghost sm" title="${vi ? "Xem chi tiết hồ sơ" : "View Detail"}" onclick="openUserDetail(${u.id})">👁️</button>
+        <button class="btn ghost sm" title="${vi ? "Kết nối công việc liên quan" : "Related Work"}" onclick="openRelatedWorkForUser(${u.id})">🔗</button>
+        ${canEdit ? `<button class="btn ghost sm" title="${vi ? "Chỉnh sửa / Phân quyền" : "Edit / Permissions"}" onclick="openUserForm(${u.id})">🔐</button>` : ""}
+        ${isAdm && !isSelf ? `<button class="btn ${u.is_active ? "ghost" : ""} sm" title="${u.is_active ? (vi ? "Ngừng hoạt động" : "Deactivate") : (vi ? "Duyệt & Kích hoạt" : "Approve & Activate")}" onclick="toggleUserActive(${u.id}, ${!u.is_active})">${u.is_active ? "⏸️" : (vi ? "✅ Duyệt" : "✅ Approve")}</button>` : ""}
+        ${isAdm && !isSelf ? `<button class="btn danger sm" title="${vi ? "Xóa" : "Delete"}" onclick="deleteUser(${u.id}, '${esc(u.username)}')">🗑️</button>` : ""}
       </td>
     </tr>`;
   }).join("");
@@ -2458,6 +2585,10 @@ function collectUserPermPayload() {
 
 function openUserForm(id) {
   const u = id ? S.users.find(x => x.id === id) : null;
+  if (u && !canEditAccount(u)) {
+    toast("Chỉ Admin (locvutrung, nguyenthanhtung) hoặc chính chủ tài khoản mới có quyền chỉnh sửa", true);
+    return;
+  }
   S.editUserId = u ? u.id : null;
   $("modal-user").querySelector("form").reset();
   $("user-form-title").textContent = u ? `${t("usr_edit_title")} • ${u.username}` : t("modal_user_title");
@@ -2465,15 +2596,166 @@ function openUserForm(id) {
   $("u-username").disabled = !!u;
   $("u-password").required = !u;
   $("u-active-wrap").style.display = u ? "" : "none";
-  $("u-active").disabled = $("u-role").disabled = !!u && u.id === me.id;  // no locking yourself out
+  const isAdm = isSuperAdminUser();
+  $("u-active").disabled = $("u-role").disabled = (!!u && u.id === me.id) || !isAdm;
+  if ($("u-avatar-file")) $("u-avatar-file").value = "";
+  if ($("u-avatar-preview")) {
+    $("u-avatar-preview").innerHTML = (u && u.avatar_url) ? `<img src="${esc(u.avatar_url)}" style="width:100%;height:100%;object-fit:cover;">` : "👤";
+  }
   if (u) {
     $("u-username").value = u.username; $("u-fullname").value = u.full_name;
     $("u-email").value = u.email || ""; $("u-phone").value = u.phone || "";
+    if ($("u-address")) $("u-address").value = u.address || "";
     $("u-role").value = u.role_code; $("u-scope").value = u.assigned_commune; $("u-active").checked = u.is_active;
+  } else if ($("u-address")) {
+    $("u-address").value = "";
   }
   renderUserPermMatrix(u);
   $("modal-user").classList.add("on");
 }
+
+async function openUserDetail(id) {
+  const u = (S.users || []).find(x => x.id === id);
+  if (!u) return;
+  const old = document.getElementById("modal-pp-dynamic");
+  if (old) old.remove();
+  const canEdit = canEditAccount(u);
+  const blockNames = {
+    THT: "THT — Tổ hợp tác",
+    HO: "HO — Hộ cá thể (SXNN & Phi NN)",
+    NT: "NT — SXKD Nông Trại",
+    MN: "MN — Trường Mầm non",
+  };
+  const blkRaw = (u.allowed_blocks || "ALL").trim().toUpperCase();
+  const blkBadges = blkRaw === "ALL"
+    ? `<span class="badge ok">Toàn dự án (04 Chuyên đề)</span>`
+    : blkRaw.split(",").map(b => `<span class="badge ok" style="margin:2px;">${esc(blockNames[b.trim()] || b.trim())}</span>`).join("");
+  const roleObj = (S.roles || []).find(r => r.code === u.role_code);
+  const permsList = (u.custom_permissions && Array.isArray(u.custom_permissions.views))
+    ? u.custom_permissions.views.map(v => {
+        const pv = PERM_VIEWS.find(x => x.id === v);
+        return `<span class="perm-chip">${esc(pv ? pv.label : v)}</span>`;
+      }).join("")
+    : ((roleObj && roleObj.permissions) ? roleObj.permissions.map(p => `<span class="perm-chip">${esc(p)}</span>`).join("") : "—");
+  const communeLabel = u.assigned_commune === "ALL" ? "Tất cả các xã (Hướng Phùng & Hướng Lập)" : (u.assigned_commune === "HP" ? "Xã Hướng Phùng" : "Xã Hướng Lập");
+
+  const html = `
+    <div class="modal-backdrop on" id="modal-pp-dynamic" onclick="if(event.target===this)this.remove()">
+      <div class="modal-box" style="max-width:680px;max-height:90vh;overflow-y:auto;">
+        <div class="modal-head">
+          <h3>👤 Chi tiết Hồ sơ Người dùng • ${esc(u.username)}</h3>
+          <button type="button" class="x-btn" onclick="document.getElementById('modal-pp-dynamic')?.remove()">✕</button>
+        </div>
+        <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:12px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;margin-bottom:12px;">
+          <div id="ud-av-prev" style="width:76px;height:76px;border-radius:50%;overflow:hidden;border:2.5px solid #1B5E20;background:#E2E8F0;display:flex;align-items:center;justify-content:center;font-size:32px;flex-shrink:0;">
+            ${u.avatar_url ? `<img src="${esc(u.avatar_url)}" style="width:100%;height:100%;object-fit:cover;">` : "👤"}
+          </div>
+          <div style="flex:1;min-width:200px;">
+            <div style="font-size:17px;font-weight:800;color:#0F172A;">${esc(u.full_name)} ${u.is_active ? `<span class="badge ok">Hoạt động</span>` : `<span class="badge warn">Chờ duyệt</span>`}</div>
+            <div class="muted" style="font-size:12.5px;margin-top:2px;">Tài khoản: <code>${esc(u.username)}</code> • Chức vụ: <b>${esc(nm(u, "role_name"))}</b></div>
+            ${canEdit ? `
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+                <label class="btn ghost sm" style="cursor:pointer;">
+                  📷 Đổi ảnh
+                  <input type="file" accept="image/*" style="display:none;" onchange="uploadUserAvatarQuick(${u.id}, this)">
+                </label>
+                <button type="button" class="btn ghost sm" onclick="quickEditUserPhone(${u.id})">📞 Cập nhật SĐT</button>
+                <button type="button" class="btn sm" onclick="document.getElementById('modal-pp-dynamic')?.remove();openUserForm(${u.id})">✏️ Chỉnh sửa đầy đủ</button>
+              </div>
+            ` : ""}
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-bottom:12px;">
+          <div style="padding:10px;border:1px solid #E2E8F0;border-radius:8px;">
+            <div class="muted" style="font-size:11.5px;">📞 Số điện thoại</div>
+            <div style="font-weight:700;margin-top:2px;">${u.phone ? `<a href="tel:${esc(u.phone)}" style="color:#1B5E20;text-decoration:none;">${esc(u.phone)}</a>` : "Chưa cập nhật"}</div>
+          </div>
+          <div style="padding:10px;border:1px solid #E2E8F0;border-radius:8px;">
+            <div class="muted" style="font-size:11.5px;">📧 Email</div>
+            <div style="font-weight:700;margin-top:2px;word-break:break-all;">${u.email ? `<a href="mailto:${esc(u.email)}" style="color:#1B5E20;text-decoration:none;">${esc(u.email)}</a>` : "Chưa cập nhật"}</div>
+          </div>
+          <div style="padding:10px;border:1px solid #E2E8F0;border-radius:8px;">
+            <div class="muted" style="font-size:11.5px;">🏠 Địa chỉ</div>
+            <div style="font-weight:600;margin-top:2px;">${esc(u.address || "Chưa cập nhật")}</div>
+          </div>
+          <div style="padding:10px;border:1px solid #E2E8F0;border-radius:8px;">
+            <div class="muted" style="font-size:11.5px;">🗺️ Phạm vi Địa bàn</div>
+            <div style="font-weight:600;margin-top:2px;">${esc(communeLabel)}</div>
+          </div>
+        </div>
+        <div style="padding:10px;border:1px solid #E2E8F0;border-radius:8px;margin-bottom:10px;">
+          <div class="muted" style="font-size:11.5px;margin-bottom:4px;">🧩 Mô hình / Trụ cột / Chuyên đề phụ trách</div>
+          <div>${blkBadges}</div>
+        </div>
+        <div style="padding:10px;border:1px solid #E2E8F0;border-radius:8px;margin-bottom:10px;">
+          <div class="muted" style="font-size:11.5px;margin-bottom:4px;">🔐 Quyền phân (${u.custom_permissions ? "Phân quyền chi tiết" : "Theo vai trò " + esc(u.role_code)})</div>
+          <div style="display:flex;flex-wrap:wrap;gap:4px;">${permsList}</div>
+        </div>
+        <div style="padding:10px;border:1px solid #BBF7D0;background:#F0FDF4;border-radius:8px;margin-bottom:10px;">
+          <div style="font-weight:700;font-size:12.5px;color:#166534;margin-bottom:6px;">🔗 Kết nối công việc liên quan</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            <button type="button" class="btn sm" onclick="document.getElementById('modal-pp-dynamic')?.remove();openRelatedWorkForUser(${u.id})">🚀 Mở không gian công việc chính</button>
+            <button type="button" class="btn ghost sm" onclick="document.getElementById('modal-pp-dynamic')?.remove();go('propoor_plan')">📅 Kế hoạch &amp; Hoạt động</button>
+            <button type="button" class="btn ghost sm" onclick="document.getElementById('modal-pp-dynamic')?.remove();go('me')">📊 Giám sát M&amp;E</button>
+            <button type="button" class="btn ghost sm" onclick="document.getElementById('modal-pp-dynamic')?.remove();go('audit')">📜 Nhật ký chỉnh sửa</button>
+          </div>
+        </div>
+        <div id="ud-audit-box" style="padding:10px;border:1px solid #E2E8F0;border-radius:8px;">
+          <div class="muted" style="font-size:11.5px;">📜 Lịch sử điều chỉnh gần đây</div>
+          <div class="muted" style="font-size:12px;margin-top:4px;">Đang tải...</div>
+        </div>
+      </div>
+    </div>`;
+  document.body.insertAdjacentHTML("beforeend", html);
+  try {
+    const logs = await api("/api/audit-logs");
+    const rel = (logs || []).filter(a => a.target_table === "users" && Number(a.target_id) === Number(u.id)).slice(0, 5);
+    const box = document.getElementById("ud-audit-box");
+    if (box) {
+      box.innerHTML = `<div class="muted" style="font-size:11.5px;margin-bottom:4px;">📜 Lịch sử điều chỉnh gần đây</div>` +
+        (rel.length ? rel.map(a => `<div style="font-size:12px;padding:3px 0;border-top:1px dashed #E2E8F0;"><b>${esc(a.created_at)}</b> • <code>${esc(a.username)}</code>: ${esc(a.detail)}</div>`).join("")
+          : `<div class="muted" style="font-size:12px;">Chưa có lịch sử chỉnh sửa gần đây.</div>`);
+    }
+  } catch (_) {}
+}
+
+window.uploadUserAvatarQuick = async function (userId, input) {
+  const file = input && input.files && input.files[0];
+  if (!file) return;
+  const fd = new FormData();
+  fd.append("file", file);
+  try {
+    const res = await fetch(`/api/users/${userId}/avatar`, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token },
+      body: fd,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Upload failed");
+    const prev = document.getElementById("ud-av-prev");
+    if (prev) prev.innerHTML = `<img src="${esc(data.avatar_url)}?t=${Date.now()}" style="width:100%;height:100%;object-fit:cover;">`;
+    if (userId === me.id) {
+      me.avatar_url = data.avatar_url;
+      localStorage.setItem("mcnv_user", JSON.stringify(me));
+      applyI18n();
+    }
+    toast(t("saved_ok"));
+    await renderUsers();
+  } catch (e) { toast(e.message, true); }
+};
+
+window.quickEditUserPhone = async function (userId) {
+  const u = (S.users || []).find(x => x.id === userId);
+  if (!u) return;
+  const next = prompt(`Nhập số điện thoại mới cho ${u.full_name} (${u.username}):`, u.phone || "");
+  if (next === null) return;
+  try {
+    await api(`/api/users/${userId}`, { method: "PUT", body: { phone: next.trim() } });
+    toast(t("saved_ok"));
+    await renderUsers();
+    openUserDetail(userId);
+  } catch (e) { toast(e.message, true); }
+};
 
 async function submitUser(e) {
   e.preventDefault();
@@ -2482,16 +2764,28 @@ async function submitUser(e) {
     const permData = collectUserPermPayload();
     const body = {
       full_name: val("u-fullname").trim(), email: val("u-email").trim(), phone: val("u-phone").trim(),
+      address: $("u-address") ? val("u-address").trim() : "",
       role_code: val("u-role"), assigned_commune: val("u-scope"),
       allowed_blocks: permData.allowed_blocks,
       custom_permissions_json: permData.custom_permissions_json,
     };
+    let targetId = id;
     if (id) {
       body.is_active = chk("u-active");
       if (val("u-password")) body.new_password = val("u-password");
       await api("/api/users/" + id, { method: "PUT", body });
     } else {
-      await api("/api/users", { method: "POST", body: { ...body, username: val("u-username").trim(), password: val("u-password") } });
+      const created = await api("/api/users", { method: "POST", body: { ...body, username: val("u-username").trim(), password: val("u-password") } });
+      await renderUsers();
+      const found = (S.users || []).find(x => x.username === created.username);
+      if (found) targetId = found.id;
+    }
+    const avInput = $("u-avatar-file");
+    if (targetId && avInput && avInput.files && avInput.files[0]) {
+      const fd = new FormData();
+      fd.append("file", avInput.files[0]);
+      const up = await fetch(`/api/users/${targetId}/avatar`, { method: "POST", headers: { Authorization: "Bearer " + token }, body: fd });
+      if (!up.ok) toast("Đã lưu tài khoản nhưng lỗi tải ảnh", true);
     }
     closeModal("modal-user"); toast(t("saved_ok"));
     await renderUsers();
@@ -3113,6 +3407,7 @@ window.openMyProfileModal = function () {
             <div class="full"><label class="fl">${esc(vi ? "Họ và tên *" : "Full Name *")}</label><input id="mp-name" value="${esc(me.full_name || "")}" required></div>
             <div><label class="fl">Email / Gmail</label><input type="email" id="mp-email" value="${esc(me.email || "")}"></div>
             <div><label class="fl">${esc(vi ? "Số điện thoại" : "Phone")}</label><input id="mp-phone" value="${esc(me.phone || "")}"></div>
+            <div class="full"><label class="fl">${esc(vi ? "Địa chỉ" : "Address")}</label><input id="mp-address" value="${esc(me.address || "")}" placeholder="${esc(vi ? "Thôn / Xã / Địa chỉ liên hệ" : "Address")}"></div>
           </div>
           <div class="form-actions" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:12px;">
             <button type="button" class="btn ghost" onclick="document.getElementById('modal-pp-dynamic')?.remove();openPasswordForm();">🔑 ${esc(t("acc_change_pw"))}</button>
@@ -3158,6 +3453,7 @@ window.submitMyProfileForm = async function (e) {
         full_name: val("mp-name").trim(),
         email: val("mp-email").trim(),
         phone: val("mp-phone").trim(),
+        address: $("mp-address") ? val("mp-address").trim() : "",
       },
     });
     if (res && res.user) {

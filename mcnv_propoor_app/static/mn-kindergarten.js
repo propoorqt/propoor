@@ -392,6 +392,7 @@ function renderMnTabContent() {
             <th>${vi ? "Điểm trường" : "Campus"}</th>
             <th>${vi ? "Giáo viên phụ trách / TK" : "Teacher / Username"}</th>
             <th>${vi ? "SĐT / Gmail" : "Phone / Email"}</th>
+            <th>${vi ? "Kết nối công việc" : "Related Work"}</th>
             <th>${vi ? "Lớp / Độ tuổi" : "Class / Age"}</th>
             <th class="num">${vi ? "Số trẻ (DTTS)" : "Children (Ethnic)"}</th>
             <th class="num">${vi ? "Máy sữa / Vườn (m²)" : "Machines / Garden"}</th>
@@ -401,21 +402,29 @@ function renderMnTabContent() {
           <tbody>
             ${MN.teachers.map((r, i) => {
               const isMe = typeof me !== "undefined" && me && me.username && me.username === r.username;
+              const isSuperAdmin = typeof me !== "undefined" && me && ((me.username || "").toLowerCase() === "locvutrung" || (me.username || "").toLowerCase() === "nguyenthanhtung" || me.role_code === "admin");
+              const canUpd = isMe || isSuperAdmin || can("edit");
+              const av = r.photo_url ? `<img src="${esc(r.photo_url)}" alt="" style="width:34px;height:34px;border-radius:50%;object-fit:cover;border:1.5px solid #BBF7D0;flex-shrink:0;">` : `<div style="width:34px;height:34px;border-radius:50%;background:#E2E8F0;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0;">👩‍🏫</div>`;
               return `<tr style="${isMe ? "background:#F0FDF4;" : ""}">
                 <td><span class="badge ok">${esc(r.teacher_code || ("MN-" + String(i + 1).padStart(3, "0")))}</span></td>
                 <td><b>${esc(r.site_name)}</b><div class="muted" style="font-size:11.5px">${esc(r.school_name)}</div></td>
-                <td><b>${esc(r.full_name)}</b>${isMe ? ` <span class="badge ok">Tôi</span>` : ""}<div class="muted" style="font-size:11.5px"><code>${esc(r.username || "—")}</code></div></td>
-                <td>${esc(r.phone || "—")}<div class="muted" style="font-size:11.5px">${esc(r.email || "—")}</div></td>
+                <td><div style="display:flex;align-items:center;gap:8px;">${av}<div><b>${esc(r.full_name)}</b>${isMe ? ` <span class="badge ok">Tôi</span>` : ""}<div class="muted" style="font-size:11.5px"><code>${esc(r.username || "—")}</code></div></div></div></td>
+                <td>${r.phone ? `<a href="tel:${esc(r.phone)}" style="color:#1B5E20;font-weight:700;text-decoration:none;">📞 ${esc(r.phone)}</a>` : "—"}<div class="muted" style="font-size:11.5px">${esc(r.email || "—")}</div></td>
+                <td style="white-space:nowrap">
+                  <button type="button" class="btn ghost sm" title="${vi ? "Sổ Sữa hạt điểm trường" : "Milk Log"}" onclick="MN.filterSite='${esc(r.site_name)}';MN.tab='milk';renderMnMilk()">🥛 ${vi ? "Sữa hạt" : "Milk"}</button>
+                  <button type="button" class="btn ghost sm" title="${vi ? "Nhật ký Vườn rau" : "Garden Log"}" onclick="MN.filterSite='${esc(r.site_name)}';MN.tab='garden';renderMnMilk()">🥬 ${vi ? "Vườn" : "Garden"}</button>
+                  <button type="button" class="btn ghost sm" title="${vi ? "Xem trên Bản đồ" : "View on Map"}" onclick="go('map')">📍</button>
+                </td>
                 <td>${r.class_name ? esc(r.class_name) : waitBadge}</td>
                 <td class="num">${r.children_count != null ? `<b>${r.children_count}</b>${r.ethnic_children_count != null ? ` (${r.ethnic_children_count})` : ""}` : waitBadge}</td>
                 <td class="num">${r.machine_count != null || r.garden_area_m2 != null ? `${r.machine_count ?? "—"} máy / ${r.garden_area_m2 ?? "—"} m²` : waitBadge}</td>
                 <td>${r.water_electric_status ? esc(r.water_electric_status) : waitBadge}${r.support_needs ? `<div class="muted" style="font-size:11.5px">${esc(r.support_needs)}</div>` : ""}</td>
                 ${can("edit") ? `<td style="white-space:nowrap">
-                  <button class="btn ghost sm" onclick="openMnTeacherForm(${r.id})">✏️ ${vi ? "Nhập/Sửa" : "Edit"}</button>
+                  ${canUpd ? `<button class="btn ghost sm" onclick="openMnTeacherForm(${r.id})">✏️ ${vi ? "Sửa / Ảnh / SĐT" : "Edit"}</button>` : ""}
                   ${can("delete") ? `<button class="btn danger sm" onclick="deleteMnItem('teachers', ${r.id})">🗑️</button>` : ""}
                 </td>` : ""}
               </tr>`;
-            }).join("") || `<tr><td colspan="9" class="empty">${esc(t("common_none"))}</td></tr>`}
+            }).join("") || `<tr><td colspan="10" class="empty">${esc(t("common_none"))}</td></tr>`}
           </tbody>
         </table></div>
       </div>
@@ -445,6 +454,15 @@ function openMnTeacherForm(editId) {
             <div><label class="fl">${vi ? "Tên đăng nhập" : "Username"}</label><input id="mn-t-user" value="${esc(r.username || "")}" placeholder="VD: mn_axoc"></div>
             <div><label class="fl">${vi ? "Số điện thoại" : "Phone"}</label><input id="mn-t-phone" value="${esc(r.phone || "")}"></div>
             <div><label class="fl">Gmail / Email</label><input id="mn-t-email" value="${esc(r.email || "")}"></div>
+            <div class="full">
+              <label class="fl">${vi ? "Ảnh giáo viên" : "Teacher Photo"}</label>
+              <div style="display:flex;align-items:center;gap:10px;">
+                <div style="width:46px;height:46px;border-radius:50%;background:#E2E8F0;border:2px solid #BBF7D0;display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;font-size:18px;">
+                  ${r.photo_url ? `<img src="${esc(r.photo_url)}" style="width:100%;height:100%;object-fit:cover;">` : "👩‍🏫"}
+                </div>
+                <input type="file" id="mn-t-photo-file" accept="image/*" style="font-size:12px;">
+              </div>
+            </div>
             <div class="full" style="border-top:1px dashed #CBD5E1;padding-top:8px;margin-top:4px;"><b style="color:#1B5E20;font-size:13px;">📝 ${vi ? "Thông tin điểm trường (Giáo viên tự nhập & cập nhật)" : "Campus Data (Teacher Entry)"}</b></div>
             <div><label class="fl">${vi ? "Lớp / Độ tuổi phụ trách" : "Class / Age Group"}</label><input id="mn-t-cls" value="${esc(r.class_name || "")}" placeholder="VD: Lớp ghép 3-5 tuổi"></div>
             <div><label class="fl">${vi ? "Số trẻ đang theo học" : "Enrolled Children"}</label><input type="number" min="0" id="mn-t-cnt" value="${r.children_count ?? ""}" placeholder="Chờ nhập"></div>
@@ -488,8 +506,25 @@ async function submitMnTeacherForm(e, editId) {
     ...(MN._lastGps || {}),
   };
   try {
-    if (editId) await api(`/api/mn/teachers/${editId}`, { method: "PUT", body });
-    else await api("/api/mn/teachers", { method: "POST", body });
+    let savedId = editId;
+    if (editId) {
+      await api(`/api/mn/teachers/${editId}`, { method: "PUT", body });
+    } else {
+      const created = await api("/api/mn/teachers", { method: "POST", body });
+      savedId = created && created.id;
+    }
+    const pInput = document.getElementById("mn-t-photo-file");
+    if (savedId && pInput && pInput.files && pInput.files[0]) {
+      const fd = new FormData();
+      fd.append("file", pInput.files[0]);
+      const tok = localStorage.getItem("mcnv_token") || "";
+      const up = await fetch(`/api/mn/teachers/${savedId}/photo`, {
+        method: "POST",
+        headers: tok ? { Authorization: "Bearer " + tok } : {},
+        body: fd,
+      });
+      if (!up.ok) toast("Lưu thông tin xong nhưng lỗi tải ảnh", true);
+    }
     closeDynModal();
     toast(t("saved_ok"));
     await renderMnMilk();

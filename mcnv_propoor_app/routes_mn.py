@@ -6,7 +6,7 @@ from typing import Optional
 
 import openpyxl
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -634,6 +634,7 @@ def list_teachers(
                 "full_name": r.full_name,
                 "phone": r.phone,
                 "email": r.email,
+                "photo_url": getattr(r, "photo_url", None) or "",
                 "class_name": r.class_name,
                 "children_count": r.children_count,
                 "ethnic_children_count": r.ethnic_children_count,
@@ -678,17 +679,75 @@ def create_teacher(payload: TeacherProfileIn, db: Session = Depends(get_db), use
 @router.put("/teachers/{item_id}")
 def update_teacher(item_id: int, payload: TeacherProfileIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
     _check_mn_access(user)
-    require(user, "edit")
     row = db.query(MnTeacherProfile).filter(MnTeacherProfile.id == item_id).first()
     if not row:
         raise HTTPException(404, "Not found")
+    is_owner = bool(row.username and row.username == user.username)
+    is_admin = (user.username or "").lower() in ("locvutrung", "nguyenthanhtung") or (user.role and user.role.code == "admin")
+    if not (is_admin or is_owner):
+        require(user, "edit")
+    changes = []
     for k, v in payload.model_dump().items():
+        old_v = getattr(row, k, None)
+        if old_v != v:
+            changes.append(f"{k}: '{'trống' if old_v in (None, '') else old_v}' → '{'trống' if v in (None, '') else v}'")
         setattr(row, k, v)
     row.updated_by = user.full_name
     row.updated_at = datetime.utcnow()
-    audit(db, user, "update", "mn_teacher_profiles", item_id, f"{row.site_name} - {row.full_name}")
+    if row.username:
+        from models import User
+        u = db.query(User).filter(User.username == row.username).first()
+        if u:
+            u.full_name = row.full_name or u.full_name
+            u.phone = row.phone or ""
+            u.email = row.email or ""
+    audit(db, user, "UPDATE", "mn_teacher_profiles", item_id, f"Cập nhật GV {row.site_name} - {row.full_name}: {'; '.join(changes) or 'không đổi'}")
     db.commit()
     return {"ok": True}
+
+
+@router.post("/teachers/{item_id}/photo")
+async def upload_teacher_photo(
+    item_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    import io, os, time
+    from PIL import Image, ImageOps
+    import media_store
+    _check_mn_access(user)
+    row = db.query(MnTeacherProfile).filter(MnTeacherProfile.id == item_id).first()
+    if not row:
+        raise HTTPException(404, "Not found")
+    is_owner = bool(row.username and row.username == user.username)
+    is_admin = (user.username or "").lower() in ("locvutrung", "nguyenthanhtung") or (user.role and user.role.code == "admin")
+    if not (is_admin or is_owner):
+        require(user, "edit")
+    raw = await file.read()
+    if not raw or len(raw) > 15 * 1024 * 1024:
+        raise HTTPException(400, "Ảnh không hợp lệ hoặc vượt quá 15MB")
+    try:
+        im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
+        im.thumbnail((400, 400))
+    except Exception:
+        raise HTTPException(400, "Không thể đọc tệp ảnh")
+    av_dir = os.path.join(media_store.UPLOAD_DIR, "avatars")
+    os.makedirs(av_dir, exist_ok=True)
+    fname = f"mn_{row.id}_{int(time.time())}.jpg"
+    im.save(os.path.join(av_dir, fname), format="JPEG", quality=86)
+    old_p = getattr(row, "photo_url", None) or ""
+    row.photo_url = f"/media/avatars/{fname}"
+    row.updated_by = user.full_name
+    row.updated_at = datetime.utcnow()
+    if row.username:
+        from models import User
+        u = db.query(User).filter(User.username == row.username).first()
+        if u:
+            u.avatar_url = row.photo_url
+    audit(db, user, "UPDATE", "mn_teacher_profiles", row.id, f"Cập nhật ảnh GV {row.full_name}: '{old_p or 'trống'}' → '{row.photo_url}'")
+    db.commit()
+    return {"photo_url": row.photo_url}
 
 
 @router.delete("/teachers/{item_id}")
