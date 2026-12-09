@@ -2247,8 +2247,8 @@ async function renderUsers() {
     const isSelf = u.id === me.id;
     const statusBadge = u.is_active
       ? `<span title="${vi ? "Hoạt động" : "Active"}" style="font-size:15px;">🟢</span>`
-      : `<span title="${vi ? "Ngừng hoạt động" : "Inactive"}" style="font-size:15px;">🔴</span>`;
-    return `<tr>
+      : `<span class="badge warn" title="${vi ? "Chờ duyệt / Ngừng" : "Pending / Inactive"}">⏳ ${vi ? "Chờ duyệt" : "Pending"}</span>`;
+    return `<tr style="${!u.is_active ? "background:#FFFBEB;" : ""}">
       <td><b>${esc(u.username)}</b></td>
       <td>${esc(u.full_name)}</td>
       <td>${esc(nm(u, "role_name"))}${customBadge}</td>
@@ -2256,7 +2256,7 @@ async function renderUsers() {
       <td class="ctr">${statusBadge}</td>
       <td style="white-space:nowrap">
         <button class="btn ghost sm" title="${vi ? "Phân quyền" : "Permissions"}" onclick="openUserForm(${u.id})">🔐</button>
-        ${!isSelf ? `<button class="btn ghost sm" title="${u.is_active ? (vi ? "Ngừng hoạt động" : "Deactivate") : (vi ? "Kích hoạt" : "Activate")}" onclick="toggleUserActive(${u.id}, ${!u.is_active})">${u.is_active ? "⏸️" : "▶️"}</button>` : ""}
+        ${!isSelf ? `<button class="btn ${u.is_active ? "ghost" : ""} sm" title="${u.is_active ? (vi ? "Ngừng hoạt động" : "Deactivate") : (vi ? "Duyệt & Kích hoạt" : "Approve & Activate")}" onclick="toggleUserActive(${u.id}, ${!u.is_active})">${u.is_active ? "⏸️" : (vi ? "✅ Duyệt" : "✅ Approve")}</button>` : ""}
         ${!isSelf ? `<button class="btn danger sm" title="${vi ? "Xóa" : "Delete"}" onclick="deleteUser(${u.id}, '${esc(u.username)}')">🗑️</button>` : ""}
       </td>
     </tr>`;
@@ -3050,7 +3050,13 @@ window.checkSoftwareUpdate = async function (silent) {
     if (silent) return;
   }
   const hasNewerApk = inApk && info.available && curApkVer && info.versionName && info.versionName !== curApkVer;
-  if (silent && !hasNewerApk) return;
+  const hasNewerWeb = !inApk && Number(info.webVersion || 0) > 145;
+  if (silent && !hasNewerApk && !hasNewerWeb) return;
+  if (silent && hasNewerWeb) {
+    toast(vi ? "🔄 Có phiên bản Web mới — đang tự động cập nhật..." : "🔄 New Web version available — updating...");
+    setTimeout(() => { if (typeof forceRefreshWebApp === "function") forceRefreshWebApp(); }, 1200);
+    return;
+  }
 
   const freq = localStorage.getItem("pp_apk_update_freq") || "startup";
   const old = document.getElementById("modal-pp-dynamic");
@@ -3065,7 +3071,7 @@ window.checkSoftwareUpdate = async function (silent) {
         <div style="font-size:13.5px;line-height:1.6;color:#334155;">
           ${inApk
             ? `<div><b>${esc(vi ? "Phiên bản App Android hiện tại:" : "Current Android App:")}</b> <span class="badge ok">${esc(curApkVer ? "v" + curApkVer : "APK")}</span></div>`
-            : `<div><b>${esc(vi ? "Phiên bản Web hiện tại:" : "Current Web Version:")}</b> <span class="badge ok">v142</span></div>`}
+            : `<div><b>${esc(vi ? "Phiên bản Web hiện tại:" : "Current Web Version:")}</b> <span class="badge ok">v145</span></div>`}
           <div><b>${esc(vi ? "Phiên bản mới nhất trên máy chủ:" : "Latest Server Version:")}</b> <span class="badge">v${esc(info.versionName || "1.3.6")} (Build ${info.versionCode || 136})</span></div>
           ${info.changelog ? `<div style="margin-top:6px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:8px 10px;font-size:12.5px;">${esc(info.changelog)}</div>` : ""}
           <div style="margin-top:10px;">

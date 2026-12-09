@@ -625,8 +625,8 @@ def register_verify(req: RegisterVerifyIn, db: Session = Depends(get_db)):
     otp.used_at = datetime.utcnow()
     db.commit()
 
-    admin_email = os.getenv("SMTP_USER", "propoorqt@gmail.com").strip()
-    if admin_email:
+    approvers = ["thanhtung@mcnv.vn", "locvutrung@gmail.com"]
+    for admin_email in approvers:
         try:
             _send_email_smtp(
                 admin_email,
@@ -640,7 +640,7 @@ def register_verify(req: RegisterVerifyIn, db: Session = Depends(get_db)):
                   <li><b>SĐT:</b> {u.phone or '—'}</li>
                   <li><b>Phạm vi đề nghị:</b> Xã {u.assigned_commune} | Khối {u.allowed_blocks}</li>
                 </ul>
-                <p>Vui lòng đăng nhập <b>https://propoorqt.vn/</b> → mục <b>Người dùng</b> để bấm <b>Duyệt kích hoạt</b>.</p>
+                <p>Vui lòng đăng nhập <b>https://propoorqt.vn/</b> → mục <b>Người dùng &amp; Phân quyền</b> để bấm <b>Duyệt kích hoạt</b>.</p>
                 </div>""",
             )
         except Exception:
@@ -710,19 +710,23 @@ def reset_password(req: ResetPasswordIn, db: Session = Depends(get_db)):
 def android_app_version():
     apk_dir = os.path.join(media_store.UPLOAD_DIR, "apk")
     meta_path = os.path.join(apk_dir, "version.json")
-    if os.path.isfile(meta_path):
-        try:
-            with open(meta_path, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            pass
-    return {
-        "versionCode": 131,
-        "versionName": "1.3.1",
+    data = {
+        "versionCode": 136,
+        "versionName": "1.3.6",
+        "webVersion": 145,
         "apkUrl": "https://propoorqt.vn/downloads/propoor-latest.apk",
         "changelog": "Bản phát hành PRO-POOR MCNV trên propoorqt.vn",
         "available": os.path.isfile(os.path.join(apk_dir, "propoor-latest.apk")),
     }
+    if os.path.isfile(meta_path):
+        try:
+            with open(meta_path, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+                data.update(loaded)
+                data["webVersion"] = 145
+        except Exception:
+            pass
+    return data
 
 
 @app.get("/downloads/{fname}")
@@ -2031,6 +2035,7 @@ def update_user(
                                  or (role and "manage_users" not in role.permissions.split(","))):
         raise HTTPException(status_code=400, detail="Không thể tự khóa hoặc tự hạ quyền tài khoản đang dùng / "
                                                     "You cannot disable or demote your own account")
+    was_inactive = not bool(target.is_active)
     changed = sorted(data)
     new_password = data.pop("new_password", None)
     data.pop("role_code", None)
@@ -2047,6 +2052,20 @@ def update_user(
         target.must_change_password = target.id != user.id
     audit(db, user, "UPDATE", "users", target.id, f"{target.username}: {', '.join(changed)}")
     db.commit()
+    if was_inactive and target.is_active and target.email:
+        try:
+            _send_email_smtp(
+                target.email,
+                "[PRO-POOR MCNV] Tài khoản của bạn đã được phê duyệt",
+                f"""<div style="font-family:Arial,sans-serif;max-width:520px;line-height:1.6;">
+                <h3 style="color:#1B5E20;">Tài khoản PRO-POOR MCNV đã được kích hoạt</h3>
+                <p>Xin chào <b>{target.full_name}</b>,</p>
+                <p>Tài khoản <code>{target.username}</code> của bạn đã được Quản trị viên phê duyệt.</p>
+                <p>Bạn có thể đăng nhập ngay tại: <a href="https://propoorqt.vn/login">https://propoorqt.vn/login</a></p>
+                </div>""",
+            )
+        except Exception:
+            pass
     if target.id != user.id and (new_password or not target.is_active):
         revoke_sessions(target.id)
     return {"id": target.id, "username": target.username, "role_code": target.role.code,
@@ -2067,8 +2086,19 @@ def delete_user(
         raise HTTPException(status_code=400, detail="Không thể tự xóa tài khoản đang đăng nhập / Cannot delete your own account")
     uname = target.username
     revoke_sessions(target.id)
-    audit(db, user, "DELETE", "users", target.id, f"Deleted user {uname}")
+    from sqlalchemy import text
+    for tbl in Base.metadata.sorted_tables:
+        if tbl.name == "users":
+            continue
+        for col in tbl.columns:
+            if any(fk.column.table.name == "users" for fk in col.foreign_keys):
+                if col.nullable:
+                    db.execute(text(f"UPDATE {tbl.name} SET {col.name} = NULL WHERE {col.name} = :uid"), {"uid": target.id})
+                else:
+                    db.execute(text(f"DELETE FROM {tbl.name} WHERE {col.name} = :uid"), {"uid": target.id})
+    db.execute(text("UPDATE mn_teacher_profiles SET username = '' WHERE username = :un"), {"un": uname})
     db.delete(target)
+    audit(db, user, "DELETE", "users", user_id, f"Deleted user {uname}")
     db.commit()
     return {"ok": True, "username": uname}
 
