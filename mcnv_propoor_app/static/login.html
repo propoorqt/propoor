@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="manifest" href="/static/manifest.webmanifest">
   <title>PRO-POOR - Đăng nhập / Login</title>
   <script src="/static/i18n.js?v=20261203-42"></script>
   <style>
@@ -283,6 +284,11 @@
         <a id="btn-apk-dl" href="/downloads/propoor-latest.apk" onclick="localStorage.setItem('pp_install_dismissed','1');" style="display:inline-block;width:100%;padding:10px 14px;background:#1B5E20;color:#fff;font-weight:700;font-size:13.5px;border-radius:8px;text-decoration:none;">⬇️ Tải &amp; Cài đặt App Android (.APK)</a>
       </div>
 
+      <div id="desktop-pwa-box" style="display:none;margin-top:14px;padding:10px 12px;background:#F8FAFC;border:1.5px solid #1B5E20;border-radius:10px;text-align:center;">
+        <div id="lbl-pwa-desc" style="font-size:12.5px;color:#1E293B;margin-bottom:8px;font-weight:600;">💻 Cài đặt Webapp ra màn hình máy tính (Windows / Mac) để mở nhanh &amp; dùng offline:</div>
+        <button type="button" id="btn-pwa-dl" onclick="triggerLoginPwaInstall()" style="width:100%;padding:10px 14px;background:#1B5E20;color:#fff;font-weight:700;font-size:13.5px;border:none;border-radius:8px;cursor:pointer;">📲 Cài Webapp về máy (Win / Mac)</button>
+      </div>
+
       <div class="demo-box" id="demo-box" hidden>
         <p id="lbl-demo">Tài khoản dùng thử nhanh (Mật khẩu: mcnv2026):</p>
         <div class="demo-grid">
@@ -455,6 +461,8 @@
       setTxt("btn-fp-2", "Đặt lại mật khẩu", "Reset Password");
       setTxt("lbl-apk-desc", "📱 Bạn đang dùng điện thoại Android — cài App để dùng mượt & nhập liệu offline:", "📱 Using Android — install the App for offline field entry:");
       setTxt("btn-apk-dl", "⬇️ Tải & Cài đặt App Android (.APK)", "⬇️ Download & Install Android App (.APK)");
+      setTxt("lbl-pwa-desc", "💻 Cài đặt Webapp ra màn hình (Windows / Mac / iPhone) để mở nhanh & dùng offline:", "💻 Install Webapp to your device (Windows / Mac / iOS) for quick & offline access:");
+      setTxt("btn-pwa-dl", "📲 Cài Webapp về máy", "📲 Install Webapp");
       document.querySelectorAll(".lnk-back-login").forEach(el => { el.textContent = vi ? "← Quay lại Đăng nhập" : "← Back to Login"; });
     }
 
@@ -497,14 +505,48 @@
     }
 
     renderLabels();
-    (function showAndroidApkOnLogin() {
+    if ("serviceWorker" in navigator && window.isSecureContext) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+    let _loginPwaPrompt = null;
+    window.addEventListener("beforeinstallprompt", e => {
+      e.preventDefault();
+      _loginPwaPrompt = e;
+      const ua = navigator.userAgent || "";
+      if (!/Android/i.test(ua)) {
+        const pbox = document.getElementById("desktop-pwa-box");
+        if (pbox) pbox.style.display = "block";
+      }
+    });
+    function triggerLoginPwaInstall() {
+      const vi = getLang() === "vi";
+      if (_loginPwaPrompt) {
+        _loginPwaPrompt.prompt();
+        _loginPwaPrompt.userChoice.then(() => { _loginPwaPrompt = null; }).catch(() => {});
+        return;
+      }
+      const isMacSafari = /Macintosh/i.test(navigator.userAgent || "") && /Safari/i.test(navigator.userAgent || "") && !/Chrome|Edg/i.test(navigator.userAgent || "");
+      const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+      if (isIOS) {
+        showAuthMsg(vi ? "Trên iPhone/iPad: bấm nút Chia sẻ (□↑) ở thanh dưới Safari → chọn «Thêm vào MH chính»." : "On iPhone/iPad: tap Share (□↑) in Safari → Add to Home Screen.", false);
+      } else if (isMacSafari) {
+        showAuthMsg(vi ? "Trên Safari Mac: vào menu Tệp (File) → chọn «Thêm vào Dock...» (Add to Dock)." : "On Mac Safari: click File → Add to Dock.", false);
+      } else {
+        showAuthMsg(vi ? "Bấm biểu tượng Cài đặt (🖥️+) ở góc phải thanh địa chỉ Chrome/Edge để cài Webapp ra màn hình." : "Click the Install icon (🖥️+) in the Chrome/Edge address bar to install.", false);
+      }
+    }
+    (function showInstallOnLogin() {
       const ua = navigator.userAgent || "";
       const isAndroid = /Android/i.test(ua);
       const isWebView = /;\s*wv\)|ProPoorAndroidAPK/i.test(ua);
-      const isStandalone = window.matchMedia("(display-mode: standalone)").matches;
-      if (isAndroid && !isWebView && !isStandalone) {
+      const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+      if (isStandalone || isWebView) return;
+      if (isAndroid) {
         const box = document.getElementById("android-apk-box");
         if (box) box.style.display = "block";
+      } else {
+        const pbox = document.getElementById("desktop-pwa-box");
+        if (pbox) pbox.style.display = "block";
       }
     })();
     // demo accounts are offered only when the server runs in demonstration mode
