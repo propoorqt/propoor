@@ -97,11 +97,23 @@ with SessionLocal() as _db:
         )
         _db.add(dir_role)
         _db.flush()
+    obs_role = _db.query(Role).filter(Role.code == "mcnv_observer").first()
+    if not obs_role:
+        obs_role = Role(
+            code="mcnv_observer",
+            name_vi="Cán bộ MCNV (Chỉ xem toàn bộ)",
+            name_en="MCNV Staff (Read-Only All)",
+            description_vi="Quyền truy cập xem toàn bộ 04 chuyên đề, 02 xã, nhật ký, người dùng và xuất báo cáo; tuyệt đối không được thêm, sửa, xóa hoặc cập nhật.",
+            description_en="Highest read-only & export access across all modules and communes; strictly no create, edit, update, or delete.",
+            permissions="view,export,print,view_audit",
+        )
+        _db.add(obs_role)
+        _db.flush()
     mcnv_hn = "ỦY BAN Y TẾ HÀ LAN – VIỆT NAM (MCNV) • Phòng 204, Nhà E4b, Khu ngoại giao đoàn Trung Tự, số 6 Đặng Văn Ngữ, Phường Kim Liên, Tp. Hà Nội • ĐT CQ: 024 3835 9005"
     mcnv_qt = "ỦY BAN Y TẾ HÀ LAN – VIỆT NAM (MCNV) • Văn phòng Đông Hà, tỉnh Quảng Trị"
-    for uname, fname, phone, email, addr in (
-        ("phamdung", "Ông Phạm Dũng (Giám đốc MCNV Việt Nam)", "0914923242", "dung.pham@mcnv.vn", mcnv_hn),
-        ("lanphuong", "Nguyễn Thị Lan Phương (Giám đốc MCNV Việt Nam)", "0916840098", "lanphuong@mcnv.vn", mcnv_qt),
+    for uname, fname, phone, email, addr, r_id in (
+        ("phamdung", "Ông Phạm Dũng (Giám đốc MCNV Việt Nam)", "0914923242", "dung.pham@mcnv.vn", mcnv_hn, dir_role.id),
+        ("lanphuong", "Nguyễn Thị Lan Phương", "0916840098", "lanphuong@mcnv.vn", mcnv_qt, obs_role.id),
     ):
         existing_u = _db.query(User).filter(User.username == uname).first()
         if not existing_u:
@@ -113,15 +125,17 @@ with SessionLocal() as _db:
                 phone=phone,
                 address=addr,
                 avatar_url="",
-                role_id=dir_role.id,
+                role_id=r_id,
                 assigned_commune="ALL",
                 allowed_blocks="ALL",
                 custom_permissions_json="",
                 is_active=True,
                 must_change_password=True,
             ))
-        elif uname == "lanphuong" and "Hà Nội" in (existing_u.address or ""):
+        elif uname == "lanphuong":
+            existing_u.full_name = "Nguyễn Thị Lan Phương"
             existing_u.address = mcnv_qt
+            existing_u.role_id = obs_role.id
     _db.commit()
 safety.start_daily_backups(engine, media_store.UPLOAD_DIR)
 
