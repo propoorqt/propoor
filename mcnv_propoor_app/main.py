@@ -97,10 +97,11 @@ with SessionLocal() as _db:
         )
         _db.add(dir_role)
         _db.flush()
-    mcnv_addr = "ỦY BAN Y TẾ HÀ LAN – VIỆT NAM (MCNV) • Phòng 204, Nhà E4b, Khu ngoại giao đoàn Trung Tự, số 6 Đặng Văn Ngữ, Phường Kim Liên, Tp. Hà Nội • ĐT CQ: 024 3835 9005"
-    for uname, fname, phone, email in (
-        ("phamdung", "Ông Phạm Dũng (Giám đốc MCNV Việt Nam)", "0914923242", "dung.pham@mcnv.vn"),
-        ("lanphuong", "Nguyễn Thị Lan Phương (Giám đốc MCNV Việt Nam)", "0916840098", "lanphuong@mcnv.vn"),
+    mcnv_hn = "ỦY BAN Y TẾ HÀ LAN – VIỆT NAM (MCNV) • Phòng 204, Nhà E4b, Khu ngoại giao đoàn Trung Tự, số 6 Đặng Văn Ngữ, Phường Kim Liên, Tp. Hà Nội • ĐT CQ: 024 3835 9005"
+    mcnv_qt = "ỦY BAN Y TẾ HÀ LAN – VIỆT NAM (MCNV) • Văn phòng Đông Hà, tỉnh Quảng Trị"
+    for uname, fname, phone, email, addr in (
+        ("phamdung", "Ông Phạm Dũng (Giám đốc MCNV Việt Nam)", "0914923242", "dung.pham@mcnv.vn", mcnv_hn),
+        ("lanphuong", "Nguyễn Thị Lan Phương (Giám đốc MCNV Việt Nam)", "0916840098", "lanphuong@mcnv.vn", mcnv_qt),
     ):
         existing_u = _db.query(User).filter(User.username == uname).first()
         if not existing_u:
@@ -110,7 +111,7 @@ with SessionLocal() as _db:
                 full_name=fname,
                 email=email,
                 phone=phone,
-                address=mcnv_addr,
+                address=addr,
                 avatar_url="",
                 role_id=dir_role.id,
                 assigned_commune="ALL",
@@ -119,6 +120,8 @@ with SessionLocal() as _db:
                 is_active=True,
                 must_change_password=True,
             ))
+        elif uname == "lanphuong" and "Hà Nội" in (existing_u.address or ""):
+            existing_u.address = mcnv_qt
     _db.commit()
 safety.start_daily_backups(engine, media_store.UPLOAD_DIR)
 
