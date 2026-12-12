@@ -253,6 +253,16 @@ def list_tht_teams(db: Session = Depends(get_db), user=Depends(get_current_user)
     out = []
     for t in teams:
         can_priv = (allowed is None) or (t.id in allowed)
+        mids = json.loads(t.member_households_json or "[]")
+        hh_count = len(mids)
+        if mids:
+            mems = db.query(HouseholdMember.id, HouseholdMember.relation).filter(HouseholdMember.household_id.in_(mids)).all()
+            if mems:
+                groups = set()
+                for m_id, rel in mems:
+                    mt = re.search(r"(Hộ\s*\d+)", str(rel or ""), re.IGNORECASE)
+                    groups.add(mt.group(1).lower() if mt else f"m_{m_id}")
+                hh_count = len(groups)
         notes = t.notes or ""
         if not can_priv:
             notes = re.sub(r"Tổng vốn góp:[^•]+•?", "", notes)
@@ -261,7 +271,8 @@ def list_tht_teams(db: Session = Depends(get_db), user=Depends(get_current_user)
             "id": t.id, "code": t.code, "name_vi": t.name_vi, "team_type": t.team_type,
             "commune_code": t.commune_code, "village_code": t.village_code, "village_name": t.village_name,
             "lat": t.lat, "lng": t.lng, "photo_url": t.photo_url, "leader_name": t.leader_name,
-            "member_households": json.loads(t.member_households_json or "[]"),
+            "member_households": mids,
+            "household_count": hh_count,
             "status": t.status, "notes": notes, "can_view_private": can_priv,
         })
     return {"teams": out}

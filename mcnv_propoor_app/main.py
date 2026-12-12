@@ -84,6 +84,42 @@ with SessionLocal() as _db:
                 must_change_password=True,
             ))
             _db.commit()
+    # Ensure MCNV Vietnam Director read-only role & leadership accounts (Pham Dung, Nguyen Thi Lan Phuong)
+    dir_role = _db.query(Role).filter(Role.code == "director").first()
+    if not dir_role:
+        dir_role = Role(
+            code="director",
+            name_vi="Giám đốc MCNV Việt Nam (Chỉ xem toàn bộ)",
+            name_en="MCNV Vietnam Director (Read-Only All)",
+            description_vi="Quyền truy cập xem toàn bộ 04 chuyên đề, 02 xã, nhật ký, người dùng và xuất báo cáo; tuyệt đối không được thêm, sửa, xóa hoặc cập nhật.",
+            description_en="Highest read-only & export access across all modules and communes; strictly no create, edit, update, or delete.",
+            permissions="view,export,print,view_audit",
+        )
+        _db.add(dir_role)
+        _db.flush()
+    mcnv_addr = "ỦY BAN Y TẾ HÀ LAN – VIỆT NAM (MCNV) • Phòng 204, Nhà E4b, Khu ngoại giao đoàn Trung Tự, số 6 Đặng Văn Ngữ, Phường Kim Liên, Tp. Hà Nội • ĐT CQ: 024 3835 9005"
+    for uname, fname, phone, email in (
+        ("phamdung", "Ông Phạm Dũng (Giám đốc MCNV Việt Nam)", "0914923242", "dung.pham@mcnv.vn"),
+        ("lanphuong", "Nguyễn Thị Lan Phương (Giám đốc MCNV Việt Nam)", "0916840098", "lanphuong@mcnv.vn"),
+    ):
+        existing_u = _db.query(User).filter(User.username == uname).first()
+        if not existing_u:
+            _db.add(User(
+                username=uname,
+                password_hash=hash_password("mcnv2026"),
+                full_name=fname,
+                email=email,
+                phone=phone,
+                address=mcnv_addr,
+                avatar_url="",
+                role_id=dir_role.id,
+                assigned_commune="ALL",
+                allowed_blocks="ALL",
+                custom_permissions_json="",
+                is_active=True,
+                must_change_password=True,
+            ))
+    _db.commit()
 safety.start_daily_backups(engine, media_store.UPLOAD_DIR)
 
 _API_DOCS = os.getenv("MCNV_API_DOCS") == "1"
@@ -2132,7 +2168,7 @@ def list_users(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    require(user, "manage_users")
+    require(user, "manage_users", "view_audit")
     return [
         {
             "id": u.id, "username": u.username, "full_name": u.full_name, "email": u.email,
@@ -2482,7 +2518,7 @@ def list_audit_logs(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    require(user, "manage_users")
+    require(user, "manage_users", "view_audit")
     names = {u.id: u.username for u in db.query(User).all()}
     logs = db.query(AuditLog).order_by(AuditLog.id.desc()).limit(limit).all()
     return [{

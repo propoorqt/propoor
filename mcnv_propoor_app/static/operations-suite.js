@@ -233,7 +233,7 @@
       if (!linkedHhs.length && /keo|THT-01/i.test((tm.code || "") + " " + (tm.name_vi || ""))) {
         linkedHhs = thtHhs;
       }
-      const hhCnt = linkedHhs.length;
+      const hhCnt = (tm.household_count != null) ? tm.household_count : linkedHhs.length;
       const hhBudget = linkedHhs.reduce((s, h) => s + (Number(h.budget_approved) || 0), 0);
       const totFin = finItems.filter(x => x.team_id === tm.id).reduce((s, x) => s + (x.amount_vnd || 0), 0) + hhBudget;
       const totDays = Math.round(attItems.filter(x => x.team_id === tm.id).reduce((s, x) => s + (Number(x.work_days) || 0.5), 0) * 100) / 100;

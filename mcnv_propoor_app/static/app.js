@@ -175,8 +175,8 @@ const NAV = [
   },
   {
     g: "nav_g_admin", ico: "🔐", items: [
-      { id: "users", k: "nav_users", ico: "🔐", need: ["manage_users"] },
-      { id: "audit", k: "nav_audit", ico: "🧾", need: ["manage_users"] },
+      { id: "users", k: "nav_users", ico: "🔐", need: ["manage_users", "view_audit"] },
+      { id: "audit", k: "nav_audit", ico: "🧾", need: ["manage_users", "view_audit"] },
       { id: "safety", k: "nav_safety", ico: "🛡️", need: ["backup"] }
     ]
   }
@@ -2391,6 +2391,8 @@ async function renderUsers() {
   const [users, roles] = await Promise.all([api("/api/users"), api("/api/roles")]);
   S.roles = roles;
   S.users = users;
+  const addUserBtn = document.querySelector("#v-users .page-head button");
+  if (addUserBtn) addUserBtn.style.display = can("manage_users") ? "" : "none";
   fillSelect("u-role", roles.map(r => ({ v: r.code, l: nm(r, "name") })));
   const isAdm = isSuperAdminUser();
   $("users-body").innerHTML = users.map(u => {
