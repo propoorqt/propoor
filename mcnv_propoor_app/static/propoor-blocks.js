@@ -442,12 +442,12 @@ async function renderPropoorIndicators() {
 
     <div class="card" style="margin-bottom:14px;">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-        <h3>2. ${vi ? "Danh mục Chỉ số Chuẩn hóa (Chung / Riêng & 1 lần / Theo giai đoạn)" : "Standardized Indicators (Common/Specific & Frequency)"}</h3>
+        <h3>2. ${vi ? "Danh mục Chỉ số Chuẩn hóa (Dùng chung nhiều chuyên đề / Đặc thù từng chuyên đề)" : "Standardized Indicators (Shared / Group-specific & Frequency)"}</h3>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
           <select id="pp-ind-scope" onchange="filterPropoorIndicators()">
-            <option value="">${vi ? "Tất cả phạm vi" : "All scopes"}</option>
-            <option value="Chung">${vi ? "Chỉ số Chung" : "Common"}</option>
-            <option value="Riêng">${vi ? "Chỉ số Riêng" : "Specific"}</option>
+            <option value="">${vi ? "Tất cả loại chỉ số" : "All indicator types"}</option>
+            <option value="Chung">${vi ? "Dùng chung (nhiều chuyên đề)" : "Shared (Cross-group)"}</option>
+            <option value="Riêng">${vi ? "Đặc thù chuyên đề" : "Group-specific"}</option>
           </select>
           <select id="pp-ind-grp" onchange="filterPropoorIndicators()" ${blkFilter ? 'style="display:none;"' : ""}>
             <option value="">${vi ? "Tất cả 04 Chuyên đề" : "All 4 Groups"}</option>
@@ -492,6 +492,12 @@ async function renderPropoorIndicators() {
   filterPropoorIndicators();
 }
 
+function ppScopeLabel(scope, vi) {
+  if (scope === "Chung") return vi ? "Dùng chung (nhiều chuyên đề)" : "Shared (Cross-group)";
+  if (scope === "Riêng") return vi ? "Đặc thù chuyên đề" : "Group-specific";
+  return scope || "";
+}
+
 function filterPropoorIndicators() {
   const sc = val("pp-ind-scope");
   const gr = val("pp-ind-grp") || ((PP.activeBlock && PP.activeBlock !== "ALL") ? PP.activeBlock : "");
@@ -505,7 +511,7 @@ function filterPropoorIndicators() {
   if (!el) return;
   el.innerHTML = `<table>
     <thead><tr>
-      <th>${vi ? "Mã" : "Code"}</th><th>${vi ? "Phạm vi" : "Scope"}</th><th>${vi ? "Chuyên đề" : "Groups"}</th>
+      <th>${vi ? "Mã" : "Code"}</th><th>${vi ? "Loại chỉ số" : "Type"}</th><th>${vi ? "Chuyên đề" : "Groups"}</th>
       <th>${vi ? "Chu kỳ" : "Frequency"}</th><th>${vi ? "Tên chỉ số" : "Indicator"}</th>
       <th>${vi ? "ĐVT" : "Unit"}</th><th>${vi ? "Đầu kỳ" : "Baseline"}</th><th>${vi ? "Mục tiêu" : "Target"}</th>
       ${isPriv ? `<th>${esc(t("common_actions"))}</th>` : ""}
@@ -515,7 +521,7 @@ function filterPropoorIndicators() {
         .map(g => `<span class="badge clickable" onclick="selectPropoorBlock('${esc(g)}')">${esc(ppGroupLabel(g))}</span>`).join(" ");
       return `<tr>
         <td><b class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="go('propoor_plan')">${esc(r.code)}</b></td>
-        <td><span class="badge ${r.scope === "Chung" ? "ok" : "warn"}">${esc(r.scope)}</span></td>
+        <td><span class="badge ${r.scope === "Chung" ? "ok" : "warn"}">${esc(ppScopeLabel(r.scope, vi))}</span></td>
         <td>${grpBadges}</td>
         <td>${esc(r.frequency)}</td>
         <td>${esc(vi ? r.name_vi : (r.name_en || r.name_vi))}</td>
@@ -543,10 +549,10 @@ function openIndicatorForm(editId) {
         <form onsubmit="submitIndicator(event, ${editId || "null"})">
           <div class="form-grid">
             <div><label class="fl">${vi ? "Mã chỉ số (VD: CS-HO06)" : "Code"}</label><input id="di-code" value="${esc(ind.code || "")}" ${editId ? "readonly" : ""} required></div>
-            <div><label class="fl">${vi ? "Phạm vi" : "Scope"}</label>
+            <div><label class="fl">${vi ? "Loại chỉ số" : "Indicator Type"}</label>
               <select id="di-scope">
-                <option value="Chung" ${ind.scope === "Chung" ? "selected" : ""}>${vi ? "Chỉ số Chung" : "Common"}</option>
-                <option value="Riêng" ${ind.scope === "Riêng" ? "selected" : ""}>${vi ? "Chỉ số Riêng" : "Specific"}</option>
+                <option value="Chung" ${ind.scope === "Chung" ? "selected" : ""}>${vi ? "Dùng chung (nhiều chuyên đề)" : "Shared (Cross-group)"}</option>
+                <option value="Riêng" ${ind.scope === "Riêng" ? "selected" : ""}>${vi ? "Đặc thù chuyên đề" : "Group-specific"}</option>
               </select>
             </div>
             <div class="full"><label class="fl">${vi ? "Chuyên đề áp dụng" : "Applicable Groups"}</label>
@@ -1264,15 +1270,15 @@ async function renderPropoorCoord() {
     </div>
     <p class="muted" style="margin-bottom:10px;">
       ${vi
-        ? "Danh sách nhân sự quản lý từ MCNV, UBND xã Hướng Lập, UBND xã Hướng Phùng và Sở Ngoại vụ tỉnh Quảng Trị. Mr Tùng & Lộc Vũ Trung phụ trách phân quyền hệ thống; người dân/khách xem thông tin công khai (ẩn CCCD & số tài khoản)."
-        : "Coordination Board across MCNV, Huong Lap & Huong Phung PC, and Quang Tri DoFA. Mr Tung & Loc Vu Trung manage permissions; community viewers see public fields only."}
+        ? "Danh sách nhân sự quản lý từ MCNV, UBND xã Hướng Lập, UBND xã Hướng Phùng và Sở Ngoại vụ tỉnh Quảng Trị. Thông tin CCCD và tài khoản ngân hàng được ẩn trên giao diện với mọi tài khoản để bảo mật."
+        : "Coordination Board across MCNV, Huong Lap & Huong Phung PC, and Quang Tri DoFA. National ID and bank details are hidden on the UI for all accounts."}
     </p>
     <div class="card"><div class="tbl-wrap"><table>
       <thead><tr>
         <th>#</th><th>${vi ? "Họ tên" : "Full Name"}</th><th>${vi ? "Đơn vị" : "Organization"}</th>
         <th>${vi ? "Vai trò" : "Role"}</th><th>${vi ? "SĐT" : "Phone"}</th>
         <th>${vi ? "Quyền phân quyền" : "Permission Admin"}</th>
-        ${PP.canManageCoord ? `<th>CCCD / Ngân hàng</th><th>${esc(t("common_actions"))}</th>` : ""}
+        ${PP.canManageCoord ? `<th>${esc(t("common_actions"))}</th>` : ""}
       </tr></thead>
       <tbody>
         ${PP.coord.map((m, i) => `<tr>
@@ -1282,8 +1288,7 @@ async function renderPropoorCoord() {
           <td>${esc(m.role_title)}</td>
           <td>${esc(m.phone)}</td>
           <td>${m.can_assign_permissions ? `<span class="badge ok">🔑 ${vi ? "Người phân quyền" : "Permission Admin"}</span>` : `<span class="badge">${vi ? "Thành viên" : "Member"}</span>`}</td>
-          ${PP.canManageCoord ? `<td>${m.cccd ? `CCCD: ${esc(m.cccd)}<br>` : ""}${m.bank_account ? `${esc(m.bank_name)}: ${esc(m.bank_account)}` : ""}</td>
-          <td>
+          ${PP.canManageCoord ? `<td>
             <button class="btn ghost sm" onclick="openCoordForm(${m.id})">✏️</button>
             <button class="btn ghost sm" onclick="deleteCoord(${m.id})">🗑️</button>
           </td>` : ""}
@@ -1306,10 +1311,7 @@ function openCoordForm(editId) {
             <div><label class="fl">${vi ? "Đơn vị (MCNV / UBND xã / Sở Ngoại vụ)" : "Organization"}</label><input id="dc-org" value="${esc(m.organization || "")}" required></div>
             <div><label class="fl">${vi ? "Chức danh / Vai trò" : "Role"}</label><input id="dc-role" value="${esc(m.role_title || "Thành viên Tổ điều phối")}"></div>
             <div><label class="fl">${vi ? "Số điện thoại" : "Phone"}</label><input id="dc-phone" value="${esc(m.phone || "")}"></div>
-            <div><label class="fl">CCCD</label><input id="dc-cccd" value="${esc(m.cccd || "")}"></div>
-            <div><label class="fl">${vi ? "Ngân hàng" : "Bank"}</label><input id="dc-bank" value="${esc(m.bank_name || "")}"></div>
-            <div class="full"><label class="fl">${vi ? "Số tài khoản" : "Bank Account"}</label><input id="dc-acc" value="${esc(m.bank_account || "")}"></div>
-            <div class="full"><label><input type="checkbox" id="dc-perm" ${m.can_assign_permissions ? "checked" : ""}> ${vi ? "Là người phân quyền hệ thống (Mr Tùng / Lộc Vũ Trung)" : "Can assign permissions"}</label></div>
+            <div class="full"><label><input type="checkbox" id="dc-perm" ${m.can_assign_permissions ? "checked" : ""}> ${vi ? "Là người phân quyền hệ thống (locvutrung / nguyenthanhtung)" : "Can assign permissions"}</label></div>
           </div>
           <div class="form-actions">
             <button type="button" class="btn ghost" onclick="closeDynModal()">${esc(t("common_cancel"))}</button>
@@ -1323,10 +1325,14 @@ function openCoordForm(editId) {
 
 async function submitCoord(e, editId) {
   e.preventDefault();
+  const prev = editId ? (PP.coord.find(x => x.id === editId) || {}) : {};
   const body = {
     full_name: val("dc-name"), organization: val("dc-org"), role_title: val("dc-role"),
-    phone: val("dc-phone"), cccd: val("dc-cccd"), bank_name: val("dc-bank"),
-    bank_account: val("dc-acc"), can_assign_permissions: chk("dc-perm"),
+    phone: val("dc-phone"),
+    cccd: prev.cccd || "",
+    bank_name: prev.bank_name || "",
+    bank_account: prev.bank_account || "",
+    can_assign_permissions: chk("dc-perm"),
   };
   try {
     if (editId) await api(`/api/propoor/coordination/${editId}`, { method: "PUT", body });
