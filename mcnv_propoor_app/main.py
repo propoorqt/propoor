@@ -65,13 +65,14 @@ with SessionLocal() as _db:
     fix_legacy_model_groups(_db)
     ensure_review_permission(_db)
     seed_propoor_normalized(_db)
-    if not _db.query(User).filter(User.username == "nguyenthanhtung").first():
+    existing_tung = _db.query(User).filter(User.username == "nguyenthanhtung").first()
+    if not existing_tung:
         adm_role = _db.query(Role).filter(Role.code == "admin").first()
         if adm_role:
             _db.add(User(
                 username="nguyenthanhtung",
                 password_hash=hash_password("mcnv2026"),
-                full_name="Nguyễn Thanh Tùng",
+                full_name="Nguyễn Thanh Tùng (Điều phối viên dự án)",
                 email="thanhtung@mcnv.vn",
                 phone="",
                 address="",
@@ -84,6 +85,9 @@ with SessionLocal() as _db:
                 must_change_password=True,
             ))
             _db.commit()
+    else:
+        existing_tung.full_name = "Nguyễn Thanh Tùng (Điều phối viên dự án)"
+        _db.commit()
     # Ensure MCNV Vietnam Director read-only role & leadership accounts (Pham Dung, Nguyen Thi Lan Phuong)
     dir_role = _db.query(Role).filter(Role.code == "director").first()
     if not dir_role:
@@ -113,7 +117,7 @@ with SessionLocal() as _db:
     mcnv_qt = "ỦY BAN Y TẾ HÀ LAN – VIỆT NAM (MCNV) • Văn phòng Đông Hà, tỉnh Quảng Trị"
     for uname, fname, phone, email, addr, r_id in (
         ("phamdung", "Ông Phạm Dũng (Giám đốc MCNV Việt Nam)", "0914923242", "dung.pham@mcnv.vn", mcnv_hn, dir_role.id),
-        ("lanphuong", "Nguyễn Thị Lan Phương", "0916840098", "lanphuong@mcnv.vn", mcnv_qt, obs_role.id),
+        ("lanphuong", "Nguyễn Thị Lan Phương (Quản lý tài chính)", "0916840098", "lanphuong@mcnv.vn", mcnv_qt, obs_role.id),
     ):
         existing_u = _db.query(User).filter(User.username == uname).first()
         if not existing_u:
@@ -133,7 +137,7 @@ with SessionLocal() as _db:
                 must_change_password=True,
             ))
         elif uname == "lanphuong":
-            existing_u.full_name = "Nguyễn Thị Lan Phương"
+            existing_u.full_name = "Nguyễn Thị Lan Phương (Quản lý tài chính)"
             existing_u.address = mcnv_qt
             existing_u.role_id = obs_role.id
     _db.commit()
@@ -2405,6 +2409,89 @@ def update_user(
         revoke_sessions(target.id)
     return {"id": target.id, "username": target.username, "role_code": target.role.code,
             "assigned_commune": target.assigned_commune, "is_active": target.is_active}
+
+
+class AdminResetPasswordIn(BaseModel):
+    new_password: Optional[str] = ""
+    send_email: bool = True
+    require_change: bool = True
+
+
+@app.post("/api/users/{user_id}/admin-reset-password")
+def admin_reset_user_password(
+    user_id: int,
+    req: AdminResetPasswordIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not _is_super_admin(user):
+        raise HTTPException(status_code=403, detail="Chỉ Quản trị viên (Admin) mới có quyền reset mật khẩu thành viên")
+    target = db.query(User).filter(User.id == user_id).first()
+    if not target:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản")
+    pwd = (req.new_password or "").strip()
+    if not pwd:
+        pwd = f"Mcnv@{secrets.randbelow(9000) + 1000}"
+    elif len(pwd) < 6:
+        raise HTTPException(status_code=400, detail="Mật khẩu mới phải có ít nhất 6 ký tự")
+
+    target.password_hash = hash_password(pwd)
+    target.must_change_password = bool(req.require_change) if target.id != user.id else False
+    if target.id != user.id:
+        revoke_sessions(target.id)
+
+    email_sent = False
+    email_error = ""
+    if req.send_email and (target.email or "").strip():
+        try:
+            _send_email_smtp(
+                target.email.strip(),
+                "[PRO-POOR MCNV] Thông báo đặt lại mật khẩu tài khoản",
+                f"""<div style="font-family:Arial,sans-serif;max-width:540px;line-height:1.65;color:#0F172A;">
+                <h3 style="color:#1B5E20;margin-top:0;">PRO-POOR MCNV — Đặt lại mật khẩu tài khoản</h3>
+                <p>Xin chào <b>{target.full_name}</b>,</p>
+                <p>Quản trị viên (<b>{user.full_name}</b>) vừa đặt lại mật khẩu truy cập hệ thống PRO-POOR MCNV cho tài khoản của bạn:</p>
+                <div style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:8px;padding:12px 14px;margin:10px 0;">
+                  <div><b>Tài khoản đăng nhập:</b> <code>{target.username}</code></div>
+                  <div><b>Mật khẩu mới:</b> <code style="font-size:16px;color:#1B5E20;font-weight:700;">{pwd}</code></div>
+                  <div><b>Đường dẫn đăng nhập:</b> <a href="https://propoorqt.vn/login">https://propoorqt.vn/login</a></div>
+                </div>
+                <p style="font-size:12.5px;color:#475569;">Vui lòng đăng nhập và đổi lại mật khẩu cá nhân để đảm bảo an toàn thông tin.</p>
+                </div>""",
+            )
+            email_sent = True
+        except Exception as exc:
+            email_error = str(exc)
+
+    phone_digits = re.sub(r"\D+", "", target.phone or "")
+    zalo_url = f"https://zalo.me/{phone_digits}" if len(phone_digits) >= 9 else ""
+    zalo_message = (
+        f"[PRO-POOR MCNV] Thông báo đặt lại mật khẩu tài khoản\n"
+        f"- Họ tên: {target.full_name}\n"
+        f"- Tài khoản đăng nhập: {target.username}\n"
+        f"- Mật khẩu mới: {pwd}\n"
+        f"- Đường dẫn đăng nhập: https://propoorqt.vn/login\n"
+        f"(Vui lòng đăng nhập và đổi lại mật khẩu cá nhân để bảo mật.)"
+    )
+
+    audit(
+        db, user, "RESET_PASSWORD", "users", target.id,
+        f"Admin {user.username} đặt lại mật khẩu cho {target.username} (email_sent={email_sent})",
+    )
+    db.commit()
+    return {
+        "ok": True,
+        "user_id": target.id,
+        "username": target.username,
+        "full_name": target.full_name,
+        "email": target.email or "",
+        "phone": target.phone or "",
+        "new_password": pwd,
+        "email_sent": email_sent,
+        "email_error": email_error,
+        "zalo_url": zalo_url,
+        "zalo_message": zalo_message,
+    }
 
 
 @app.post("/api/users/{user_id}/avatar")

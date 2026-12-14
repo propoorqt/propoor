@@ -2609,6 +2609,7 @@ async function renderUsers() {
         <button class="btn ghost sm" title="${vi ? "Xem chi tiết hồ sơ" : "View Detail"}" onclick="openUserDetail(${u.id})">👁️</button>
         <button class="btn ghost sm" title="${vi ? "Kết nối công việc liên quan" : "Related Work"}" onclick="openRelatedWorkForUser(${u.id})">🔗</button>
         ${canEdit ? `<button class="btn ghost sm" title="${vi ? "Chỉnh sửa / Phân quyền" : "Edit / Permissions"}" onclick="openUserForm(${u.id})">🔐</button>` : ""}
+        ${isAdm ? `<button class="btn ghost sm" title="${vi ? "Reset mật khẩu (gửi Email / Zalo)" : "Reset Password (Email / Zalo)"}" onclick="openAdminResetPasswordModal(${u.id})">🔑</button>` : ""}
         ${isAdm && !isSelf ? `<button class="btn ${u.is_active ? "ghost" : ""} sm" title="${u.is_active ? (vi ? "Ngừng hoạt động" : "Deactivate") : (vi ? "Duyệt & Kích hoạt" : "Approve & Activate")}" onclick="toggleUserActive(${u.id}, ${!u.is_active})">${u.is_active ? "⏸️" : (vi ? "✅ Duyệt" : "✅ Approve")}</button>` : ""}
         ${isAdm && !isSelf ? `<button class="btn danger sm" title="${vi ? "Xóa" : "Delete"}" onclick="deleteUser(${u.id}, '${esc(u.username)}')">🗑️</button>` : ""}
       </td>
@@ -2854,6 +2855,7 @@ async function openUserDetail(id) {
                 </label>
                 <button type="button" class="btn ghost sm" onclick="quickEditUserPhone(${u.id})">📞 Cập nhật SĐT</button>
                 <button type="button" class="btn sm" onclick="document.getElementById('modal-pp-dynamic')?.remove();openUserForm(${u.id})">✏️ Chỉnh sửa đầy đủ</button>
+                ${isSuperAdminUser() ? `<button type="button" class="btn ghost sm" style="border-color:#B45309;color:#B45309;" onclick="document.getElementById('modal-pp-dynamic')?.remove();openAdminResetPasswordModal(${u.id})">🔑 Reset mật khẩu (Email/Zalo)</button>` : ""}
               </div>
             ` : ""}
           </div>
@@ -2911,6 +2913,130 @@ async function openUserDetail(id) {
     }
   } catch (_) {}
 }
+
+window.openAdminResetPasswordModal = function (userId) {
+  if (!isSuperAdminUser()) {
+    toast("Chỉ Admin mới có quyền reset mật khẩu thành viên", true);
+    return;
+  }
+  const u = (S.users || []).find(x => x.id === userId);
+  if (!u) return;
+  const old = document.getElementById("modal-pp-dynamic");
+  if (old) old.remove();
+  const hasEmail = !!(u.email && u.email.trim());
+  const html = `
+    <div class="modal-backdrop on" id="modal-pp-dynamic" onclick="if(event.target===this)this.remove()">
+      <div class="modal-box" style="max-width:520px;">
+        <div class="modal-head">
+          <h3>🔑 Reset mật khẩu — ${esc(u.full_name)}</h3>
+          <button type="button" class="x-btn" onclick="document.getElementById('modal-pp-dynamic')?.remove()">✕</button>
+        </div>
+        <div id="admin-reset-body">
+          <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:13px;line-height:1.6;">
+            <div><b>Tài khoản:</b> <code>${esc(u.username)}</code></div>
+            <div><b>Email đăng ký:</b> ${hasEmail ? `<b style="color:#1B5E20;">${esc(u.email)}</b>` : `<span class="muted">Chưa có email</span>`}</div>
+            <div><b>SĐT / Zalo:</b> ${u.phone ? `<b style="color:#1B5E20;">${esc(u.phone)}</b>` : `<span class="muted">Chưa có SĐT</span>`}</div>
+          </div>
+          <form onsubmit="submitAdminResetPassword(event, ${u.id})">
+            <div class="form-grid">
+              <div class="full">
+                <label class="fl">Mật khẩu mới (để trống sẽ tự sinh ngẫu nhiên)</label>
+                <div style="display:flex;gap:6px;">
+                  <input type="text" id="arp-pwd" placeholder="VD: Mcnv@2026 (hoặc để trống tự tạo)" style="flex:1;">
+                  <button type="button" class="btn ghost sm" onclick="document.getElementById('arp-pwd').value='Mcnv@'+(1000+Math.floor(Math.random()*9000))">🎲 Tự sinh</button>
+                </div>
+              </div>
+              <div class="full">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;">
+                  <input type="checkbox" id="arp-send-email" ${hasEmail ? "checked" : "disabled"} style="width:16px;height:16px;">
+                  <span>📧 Tự động gửi mật khẩu mới về Email đăng ký ${hasEmail ? `(${esc(u.email)})` : "(tài khoản chưa có email)"}</span>
+                </label>
+              </div>
+              <div class="full">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;">
+                  <input type="checkbox" id="arp-req-change" checked style="width:16px;height:16px;">
+                  <span>🔒 Yêu cầu thành viên đổi mật khẩu ở lần đăng nhập tiếp theo</span>
+                </label>
+              </div>
+            </div>
+            <div class="form-actions" style="margin-top:14px;">
+              <button type="button" class="btn ghost" onclick="document.getElementById('modal-pp-dynamic')?.remove()">Hủy</button>
+              <button type="submit" class="btn" id="arp-submit-btn">🔑 Xác nhận Reset mật khẩu</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>`;
+  document.body.insertAdjacentHTML("beforeend", html);
+};
+
+window.copyAdminResetText = async function (elId, okMsg) {
+  const el = document.getElementById(elId);
+  const txt = el ? (el.value || el.textContent || "") : "";
+  if (!txt) return;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(txt);
+    } else if (el && el.select) {
+      el.select();
+      document.execCommand("copy");
+    }
+    toast(okMsg || "Đã sao chép!");
+  } catch (_) {
+    if (el && el.select) {
+      el.select();
+      document.execCommand("copy");
+      toast(okMsg || "Đã sao chép!");
+    }
+  }
+};
+
+window.submitAdminResetPassword = async function (e, userId) {
+  e.preventDefault();
+  const btn = document.getElementById("arp-submit-btn");
+  if (btn) { btn.disabled = true; btn.textContent = "Đang xử lý..."; }
+  try {
+    const res = await api(`/api/users/${userId}/admin-reset-password`, {
+      method: "POST",
+      body: {
+        new_password: val("arp-pwd").trim(),
+        send_email: chk("arp-send-email"),
+        require_change: chk("arp-req-change"),
+      },
+    });
+    const bodyEl = document.getElementById("admin-reset-body");
+    if (!bodyEl) return;
+    const emailNotice = res.email_sent
+      ? `<div style="background:#F0FDF4;border:1px solid #86EFAC;color:#166534;padding:8px 10px;border-radius:8px;font-size:12.5px;margin-bottom:10px;">✅ Đã gửi email mật khẩu mới tới <b>${esc(res.email)}</b>.</div>`
+      : (res.email_error
+          ? `<div style="background:#FFFBEB;border:1px solid #FCD34D;color:#92400E;padding:8px 10px;border-radius:8px;font-size:12.5px;margin-bottom:10px;">⚠️ Đã reset mật khẩu thành công nhưng gửi email chưa thành công (${esc(res.email_error)}). Vui lòng gửi qua Zalo bên dưới.</div>`
+          : `<div style="background:#F8FAFC;border:1px solid #CBD5E1;color:#334155;padding:8px 10px;border-radius:8px;font-size:12.5px;margin-bottom:10px;">ℹ️ Đã reset mật khẩu thành công (không gửi email). Hãy copy tin nhắn bên dưới gửi qua Zalo cho thành viên.</div>`);
+    bodyEl.innerHTML = `
+      ${emailNotice}
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:8px;padding:10px 12px;margin-bottom:10px;">
+        <div>
+          <div class="muted" style="font-size:11.5px;">Mật khẩu mới của <code>${esc(res.username)}</code></div>
+          <div id="arp-new-pwd-txt" style="font-size:18px;font-weight:800;color:#1B5E20;letter-spacing:0.5px;">${esc(res.new_password)}</div>
+        </div>
+        <button type="button" class="btn ghost sm" onclick="copyAdminResetText('arp-new-pwd-txt','Đã copy mật khẩu mới!')">📋 Copy mật khẩu</button>
+      </div>
+      <div style="margin-bottom:10px;">
+        <label class="fl">💬 Đoạn tin nhắn sẵn gửi qua Zalo cho thành viên</label>
+        <textarea id="arp-zalo-msg" rows="6" readonly style="width:100%;font-family:inherit;font-size:13px;padding:8px 10px;border:1px solid #CBD5E1;border-radius:8px;background:#F8FAFC;">${esc(res.zalo_message)}</textarea>
+      </div>
+      <div class="form-actions" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn sm" onclick="copyAdminResetText('arp-zalo-msg','Đã copy đoạn tin nhắn Zalo!')">📋 Copy tin nhắn Zalo</button>
+          ${res.zalo_url ? `<a class="btn ghost sm" style="border-color:#0068FF;color:#0068FF;" href="${esc(res.zalo_url)}" target="_blank" rel="noopener" onclick="copyAdminResetText('arp-zalo-msg','Đã copy tin nhắn — dán vào Zalo để gửi!')">💬 Mở Zalo (${esc(res.phone)})</a>` : ""}
+        </div>
+        <button type="button" class="btn ghost" onclick="document.getElementById('modal-pp-dynamic')?.remove()">Đóng</button>
+      </div>`;
+    toast(`Đã reset mật khẩu cho ${res.username}`);
+  } catch (err) {
+    if (btn) { btn.disabled = false; btn.textContent = "🔑 Xác nhận Reset mật khẩu"; }
+    toast(err.message, true);
+  }
+};
 
 window.uploadUserAvatarQuick = async function (userId, input) {
   const file = input && input.files && input.files[0];
@@ -3742,7 +3868,7 @@ window.setApkUpdateFreq = function (val) {
   toast(getLang() === "vi" ? "Đã lưu lịch kiểm tra cập nhật" : "Update schedule saved");
 };
 
-const APP_WEB_VERSION = 164;
+const APP_WEB_VERSION = 165;
 
 window.checkSoftwareUpdate = async function (silent) {
   if (typeof closeRibbonDropdown === "function") closeRibbonDropdown();

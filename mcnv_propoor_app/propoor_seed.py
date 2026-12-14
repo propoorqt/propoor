@@ -84,7 +84,8 @@ INDICATORS_DATA = [
 
 COORDINATION_DATA = [
     ("Lộc Vũ Trung", "MCNV", "Quản trị & Điều phối hệ thống (Phân quyền)", "0912345678", "trung.locvu@mcnv-propoor.vn", "", "", "", True, "Người phân quyền hệ thống"),
-    ("Mr Tùng", "MCNV", "Quản lý & Điều phối dự án (Phân quyền)", "", "", "", "", "", True, "Người phân quyền hệ thống"),
+    ("Nguyễn Thanh Tùng", "MCNV", "Điều phối viên dự án", "", "thanhtung@mcnv.vn", "", "", "", True, "Người phân quyền hệ thống"),
+    ("Nguyễn Thị Lan Phương", "MCNV", "Quản lý tài chính", "0916840098", "lanphuong@mcnv.vn", "", "", "", False, "Quản lý tài chính MCNV — Văn phòng Đông Hà, tỉnh Quảng Trị"),
     ("Trần Ngọc Lân", "Sở Ngoại vụ tỉnh QT", "Thành viên Tổ điều phối", "0913485885", "", "045069003875", "3800913485885", "Agribank", False, "Tổ điều phối PRO-POOR"),
     ("Thái Hữu Liêu", "Sở Ngoại vụ tỉnh QT", "Thành viên Tổ điều phối", "0905086686", "", "045077007814", "5400016669", "BIDV", False, "Tổ điều phối PRO-POOR"),
     ("Đinh Phúc", "UBND xã Hướng Lập", "Thành viên Tổ điều phối", "0915014089", "", "045075005783", "0915014089", "MB", False, "Tổ điều phối PRO-POOR"),
