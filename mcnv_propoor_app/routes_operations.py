@@ -62,7 +62,7 @@ def _allowed_tht_team_ids(db: Session, user):
     return allowed
 
 DEFAULT_THT_TEAMS = [
-    ("THT-01", "Tổ vườn ươm keo giống", "Tổ vườn ươm keo giống", "HP", "HP04", "Tổ dân cư Hồ, Thôn Hồ Mới", 16.6982, 106.5912, "Hợp đồng hợp tác THT Vườn ươm keo giống Hồ (25/09/2026 – 31/12/2028) • Quy mô: 1.000 m², 08 thành viên thuộc 04 hộ gia đình • Ngành 02104: Ươm giống cây lâm nghiệp • Ban điều hành: Hồ Văn Chương (Tổ trưởng), Hồ Văn Chiến (Tổ phó), Hồ Thị Chàn (Thư ký - Thủ quỹ) • Tổng vốn góp: 309.000.000 đ (300M quyền sử dụng đất + 9M tiền mặt) + Dự kiến tài trợ: 150.000.000 đ."),
+    ("THT-01", "Tổ vườn ươm keo giống", "Tổ vườn ươm keo giống", "HP", "HP04", "Hồ - thôn Hồ Mới", 16.6982, 106.5912, "Hợp đồng hợp tác THT Vườn ươm keo giống Hồ (25/09/2026 – 31/12/2028) • Quy mô: 1.000 m², 08 thành viên thuộc 04 hộ gia đình • Ngành 02104: Ươm giống cây lâm nghiệp • Ban điều hành: Hồ Văn Chương (Tổ trưởng), Hồ Văn Chiến (Tổ phó), Hồ Thị Chàn (Thư ký - Thủ quỹ) • Tổng vốn góp: 309.000.000 đ (300M quyền sử dụng đất + 9M tiền mặt) + Dự kiến tài trợ: 150.000.000 đ."),
     ("THT-02", "Tổ hợp tác sản xuất nông nghiệp Ka Tiêng", "Trồng trọt (Lạc, Ngô, Đậu)", "HL", "HL01", "Ka Tiêng, Thôn Tà Rùng, xã Hướng Lập", 16.8615, 106.5642, "Thành lập 07/12/2026 (07/12/2026 – 31/12/2028) • Tổ trưởng: Hồ Thị Viên (SĐT: 0363650879) • 27 thành viên (27 hộ gia đình, 1 người/hộ) • Mô hình trồng lạc, ngô, đậu"),
     ("THT-03", "Tổ sản xuất măng", "Tổ sản xuất măng", "HL", "HL01", "Thôn Ka Tiêng - Tà Rùng", 16.8421, 106.5610, "Khai thác, sơ chế & tiêu thụ măng rừng bền vững"),
     ("THT-04", "Tổ sản xuất phân bón từ cà phê phụ phẩm nông nghiệp", "Tổ sản xuất phân bón từ cà phê phụ phẩm nông nghiệp", "HP", "HP08", "Thôn Chênh Vênh", 16.6845, 106.6120, "Ủ phân hữu cơ vi sinh từ vỏ cà phê và phụ phẩm nông nghiệp"),
@@ -101,7 +101,7 @@ def ensure_tht_teams(db: Session):
             changed = True
         if "1.000 m²" not in (t1.notes or ""):
             t1.notes = DEFAULT_THT_TEAMS[0][8]
-            t1.village_name = "Tổ dân cư Hồ, Thôn Hồ Mới"
+            t1.village_name = "Hồ - thôn Hồ Mới"
             changed = True
         hh_tht = db.query(Household).filter(Household.target_group_code == "THT", Household.archived_at.is_(None)).first()
         if hh_tht:

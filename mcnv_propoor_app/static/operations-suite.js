@@ -779,7 +779,7 @@
             <div><b>${en ? "Full Name:" : "Họ và tên:"}</b> ${esc(m.full_name)} <span class="badge ok">${esc(m.relation)}</span></div>
             <div><b>${en ? "Date of Birth:" : "Ngày sinh:"}</b> ${esc(parseDob(m.role_in_model))} • <b>${en ? "Gender:" : "Giới tính:"}</b> ${esc(m.gender || "")} • <b>Dân tộc:</b> Vân Kiều</div>
             <div><b>${en ? "National ID (CCCD):" : "Số định danh cá nhân (CCCD):"}</b> <code>${esc(parseCccd(m.role_in_model))}</code></div>
-            <div><b>${en ? "Residence:" : "Nơi thường trú / hiện tại:"}</b> Tổ dân cư Hồ, Thôn Hồ Mới, Xã Hướng Phùng, Quảng Trị</div>
+            <div><b>${en ? "Residence:" : "Nơi thường trú / hiện tại:"}</b> Hồ - thôn Hồ Mới, Xã Hướng Phùng, Quảng Trị</div>
             <div><b>${en ? "Phone:" : "Số điện thoại:"}</b> ${esc(m.phone || "Đang cập nhật")} • <b>Cam kết góp vốn:</b> 25/09/2026</div>
             <div style="margin-top:6px;padding-top:6px;border-top:1px solid #E2E8F0;"><b>${en ? "Role & Activities (Contract):" : "Nội dung hoạt động & Nhiệm vụ theo Hợp đồng:"}</b><br>${esc(duty)}</div>
           </div>
