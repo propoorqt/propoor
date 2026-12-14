@@ -114,7 +114,7 @@ function renderPortal() {
           <div class="pp-portal-title">${esc(title)}</div>
           <div class="pp-portal-stats">
             <div><b>${ppFmt(b.entity_count)}</b><span>${esc(unit)}</span></div>
-            <div><b>${esc(mc.num)}</b><span>${esc(mc.unit)}</span></div>
+            <div class="clickable" title="${vi ? "Bấm để xem Bảng Ngân sách chuyên đề" : "Click to open Budget Ledger"}" onclick="event.stopPropagation();openBudgetFiltered('${esc(b.code)}','')"><b>${esc(mc.num)}</b><span>${esc(mc.unit)}</span></div>
           </div>
         </div>
       </div>`;
@@ -332,6 +332,32 @@ async function openBlockView(code, viewId) {
   await go(viewId);
 }
 
+async function openBudgetFiltered(blockCode, sourceFilter) {
+  PP.activeBlock = blockCode || "ALL";
+  PP.budgetSourceFilter = sourceFilter || "";
+  const sel = $("f-block");
+  if (sel) sel.value = PP.activeBlock === "ALL" ? "" : PP.activeBlock;
+  await go("propoor_budget");
+  setTimeout(() => {
+    const tbl = document.getElementById("pp-budget-table-card");
+    if (tbl) tbl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, 120);
+}
+window.openBudgetFiltered = openBudgetFiltered;
+
+async function openHoPlansByBatch(batchCode) {
+  PP.activeBlock = "HO";
+  const sel = $("f-block");
+  if (sel) sel.value = "HO";
+  if (typeof HO_P !== "undefined") {
+    HO_P.category = "ALL";
+    HO_P.village = "ALL";
+    HO_P.cycle = batchCode === "ACT-2026-02" ? "Đợt 1 - 2026" : (batchCode === "ACT-2026-03" ? "Chu kỳ 1 (2026-2029)" : "ALL");
+  }
+  await go("ho_plans");
+}
+window.openHoPlansByBatch = openHoPlansByBatch;
+
 async function openMapForBlock(code) {
   await openBlockView(code, "map");
 }
@@ -387,13 +413,15 @@ async function renderPropoorIndicators() {
   const blkHhs = blkFilter ? (S.hh || []).filter(h => (h.target_group_code || "HO") === blkFilter) : [];
   const hoBlk = (rep.blocks || []).find(b => b.code === "HO");
   const dispEntities = blkFilter ? (repBlk ? repBlk.total_entities : blkHhs.length) : (hoBlk ? hoBlk.total_entities : (tot.entities || 0));
-  const dispMcnv = blkFilter ? (repBlk ? repBlk.mcnv_vnd : blkHhs.reduce((s, h) => s + (Number(h.support_amount_vnd) || 0), 0)) : (tot.budget_mcnv_vnd || 0);
-  const dispCounterpart = blkFilter ? blkHhs.reduce((s, h) => s + (Number(h.counterpart_vnd) || 0), 0) : (tot.budget_counterpart_vnd || 0);
+  const dispMcnv = blkFilter ? (repBlk ? (repBlk.mcnv_vnd || 0) : blkHhs.reduce((s, h) => s + (Number(h.support_amount_vnd) || 0), 0)) : (tot.budget_mcnv_vnd || 0);
+  const dispCounterpart = blkFilter ? (repBlk && repBlk.counterpart_vnd != null ? repBlk.counterpart_vnd : blkHhs.reduce((s, h) => s + (Number(h.counterpart_vnd ?? h.counterpart_total_vnd) || 0), 0)) : (tot.budget_counterpart_vnd || 0);
+  const dispTotalBudget = dispMcnv + dispCounterpart;
   const dispActs = blkFilter ? (PP.activities || []).filter(a => a.target_group_code === blkFilter).length : (tot.activities || 0);
   const visPeriodic = blkFilter
     ? PP.periodic.filter(p => (p.cha_id || "").includes(`-${blkFilter}-`))
     : PP.periodic;
   const cur = ppCurUnit();
+  const targetBudgetBlk = blkFilter || "ALL";
 
   host.innerHTML = `
     <div class="page-head">
@@ -405,9 +433,9 @@ async function renderPropoorIndicators() {
 
     <div class="kpi-grid" style="margin-bottom:14px;">
       <div class="kpi clickable" onclick="go('${can("view") ? "households" : "propoor_indicators"}')"><div class="lbl">${vi ? "Tổng thành viên" : "Total Members"}</div><div class="val">${ppFmt(dispEntities)}</div></div>
-      <div class="kpi clickable" onclick="go('propoor_leaders')"><div class="lbl">${vi ? "Thôn chuẩn sau sáp nhập" : "Merged Villages"}</div><div class="val">${ppFmt(tot.villages)}</div></div>
-      <div class="kpi clickable" onclick="go('propoor_budget')"><div class="lbl">${vi ? `Ngân sách MCNV (${cur})` : `MCNV Budget (${cur})`}</div><div class="val">${ppMoney(dispMcnv)}</div></div>
-      <div class="kpi clickable" onclick="go('propoor_budget')"><div class="lbl">${vi ? `Vốn đối ứng (${cur})` : `Counterpart (${cur})`}</div><div class="val">${ppMoney(dispCounterpart)}</div></div>
+      <div class="kpi clickable" onclick="openBudgetFiltered('${esc(targetBudgetBlk)}','')"><div class="lbl">${vi ? `Tổng kinh phí (${cur})` : `Total Budget (${cur})`}</div><div class="val">${ppMoney(dispTotalBudget)}</div></div>
+      <div class="kpi clickable" onclick="openBudgetFiltered('${esc(targetBudgetBlk)}','MCNV')"><div class="lbl">${vi ? `Ngân sách MCNV (${cur})` : `MCNV Budget (${cur})`}</div><div class="val" style="color:#107C41;">${ppMoney(dispMcnv)}</div></div>
+      <div class="kpi clickable" onclick="openBudgetFiltered('${esc(targetBudgetBlk)}','Hộ/THT đối ứng')"><div class="lbl">${vi ? `Vốn đối ứng (${cur})` : `Counterpart (${cur})`}</div><div class="val" style="color:#B45309;">${ppMoney(dispCounterpart)}</div></div>
       <div class="kpi clickable" onclick="go('propoor_plan')"><div class="lbl">${vi ? "Hoạt động / Chỉ số" : "Activities / Indicators"}</div><div class="val">${dispActs} / ${tot.indicators || 0}</div></div>
     </div>
 
@@ -421,6 +449,8 @@ async function renderPropoorIndicators() {
           <th>${vi ? "Hướng Phùng" : "Huong Phung"}</th>
           <th>${vi ? "Hướng Lập" : "Huong Lap"}</th>
           <th>${vi ? `Kinh phí MCNV (${cur})` : `MCNV Budget (${cur})`}</th>
+          <th>${vi ? `Vốn đối ứng (${cur})` : `Counterpart (${cur})`}</th>
+          <th>${vi ? `Tổng kinh phí (${cur})` : `Total (${cur})`}</th>
           <th>${vi ? "Thao tác" : "Action"}</th>
         </tr></thead>
         <tbody>
@@ -430,7 +460,9 @@ async function renderPropoorIndicators() {
             <td style="text-align:right" class="clickable" onclick="selectPropoorBlock('${esc(b.code)}')"><b>${ppFmt(b.total_entities)}</b> ${b.unit_label ? `<span class="muted" style="font-size:11.5px;">${esc(b.unit_label)}</span>` : ""}</td>
             <td style="text-align:right" class="clickable" onclick="openBlockCommune('${esc(b.code)}','HP')">${ppFmt(b.hp_count)}</td>
             <td style="text-align:right" class="clickable" onclick="openBlockCommune('${esc(b.code)}','HL')">${ppFmt(b.hl_count)}</td>
-            <td style="text-align:right" class="clickable" onclick="openBlockView('${esc(b.code)}','propoor_budget')">${ppMoney(b.mcnv_vnd)}</td>
+            <td style="text-align:right;color:#107C41;font-weight:700;" class="clickable" onclick="openBudgetFiltered('${esc(b.code)}','MCNV')">${ppMoney(b.mcnv_vnd)}</td>
+            <td style="text-align:right;color:#B45309;" class="clickable" onclick="openBudgetFiltered('${esc(b.code)}','Hộ/THT đối ứng')">${ppMoney(b.counterpart_vnd || 0)}</td>
+            <td style="text-align:right;font-weight:700;" class="clickable" onclick="openBudgetFiltered('${esc(b.code)}','')">${ppMoney(b.total_invest_vnd ?? ((b.mcnv_vnd || 0) + (b.counterpart_vnd || 0)))}</td>
             <td style="white-space:nowrap;">
               <button class="btn ghost sm" onclick="selectPropoorBlock('${esc(b.code)}')">${vi ? "Danh sách" : "List"}</button>
               <button class="btn ghost sm" onclick="openMapForBlock('${esc(b.code)}')">${vi ? "Bản đồ" : "Map"}</button>
@@ -1152,9 +1184,13 @@ async function renderPropoorBudget() {
   const cashContribVnd = isEmptyTht ? 0 : (blkFilter === "THT" || !blkFilter ? 9000000 : 0);
   const sources = [...new Set(rawItems.map(b => b.source).filter(Boolean))];
   const items = srcFilter ? rawItems.filter(b => b.source === srcFilter) : rawItems;
+  const rawTotalPlan = rawItems.reduce((acc, b) => acc + (b.planned_vnd || 0), 0);
+  const rawMcnvPlan = rawItems.filter(b => b.source === "MCNV").reduce((acc, b) => acc + (b.planned_vnd || 0), 0);
+  const rawCpPlan = rawItems.filter(b => b.source !== "MCNV").reduce((acc, b) => acc + (b.planned_vnd || 0), 0);
   const totPlan = items.reduce((acc, b) => acc + (b.planned_vnd || 0), 0);
   const totDisb = items.reduce((acc, b) => acc + (b.disbursed_vnd || 0), 0);
   const cur = ppCurUnit();
+  const activeStyle = "border:2px solid #1B5E20;background:#F0FDF4;";
   host.innerHTML = `
     <div class="page-head">
       <h2>${blkFilter ? `[${esc(blkFilter)}] ` : ""}${vi ? "Bảng Ngân sách Dự án Pro Poor" : "Pro Poor Project Budget Ledger"}</h2>
@@ -1167,13 +1203,14 @@ async function renderPropoorBudget() {
       </div>
     </div>
     <div class="kpi-grid" style="margin-bottom:14px;">
-      <div class="kpi"><div class="lbl">${vi ? `Tổng dự toán tài trợ (${cur})` : `Total Planned (${cur})`}</div><div class="val">${ppMoney(totPlan)}</div></div>
-      <div class="kpi"><div class="lbl">${vi ? `Đã giải ngân / Phân bổ (${cur})` : `Disbursed (${cur})`}</div><div class="val">${ppMoney(totDisb)}</div></div>
-      <div class="kpi"><div class="lbl">${vi ? `Vốn đóng góp TV (${cur})` : `Member Contrib (${cur})`}</div><div class="val" style="color:#107C41;">${ppMoney(contribVnd)}</div></div>
-      <div class="kpi"><div class="lbl">${vi ? `Tiền mặt TV góp (${cur})` : `Member Cash (${cur})`}</div><div class="val">${ppMoney(cashContribVnd)}</div></div>
-      <div class="kpi"><div class="lbl">${vi ? `Còn lại (${cur})` : `Remaining (${cur})`}</div><div class="val">${ppMoney(totPlan - totDisb)}</div></div>
+      <div class="kpi clickable" style="${!srcFilter ? activeStyle : ""}" onclick="PP.budgetSourceFilter='';renderPropoorBudget()"><div class="lbl">${vi ? `Tổng kinh phí (${cur})` : `Total Budget (${cur})`}</div><div class="val">${ppMoney(rawTotalPlan)}</div></div>
+      <div class="kpi clickable" style="${srcFilter === "MCNV" ? activeStyle : ""}" onclick="PP.budgetSourceFilter='MCNV';renderPropoorBudget()"><div class="lbl">${vi ? `Ngân sách MCNV hỗ trợ (${cur})` : `MCNV Support (${cur})`}</div><div class="val" style="color:#107C41;">${ppMoney(rawMcnvPlan)}</div></div>
+      <div class="kpi clickable" style="${srcFilter === "Hộ/THT đối ứng" ? activeStyle : ""}" onclick="PP.budgetSourceFilter='Hộ/THT đối ứng';renderPropoorBudget()"><div class="lbl">${vi ? `Vốn đối ứng Hộ/THT (${cur})` : `Counterpart (${cur})`}</div><div class="val" style="color:#B45309;">${ppMoney(rawCpPlan)}</div></div>
+      <div class="kpi clickable" onclick="document.getElementById('pp-budget-table-card')?.scrollIntoView({behavior:'smooth'})"><div class="lbl">${vi ? `Đã giải ngân / Phân bổ (${cur})` : `Disbursed (${cur})`}</div><div class="val">${ppMoney(totDisb)}</div></div>
+      <div class="kpi clickable" onclick="document.getElementById('pp-budget-table-card')?.scrollIntoView({behavior:'smooth'})"><div class="lbl">${vi ? `Còn lại (${cur})` : `Remaining (${cur})`}</div><div class="val">${ppMoney(totPlan - totDisb)}</div></div>
+      ${(blkFilter === "THT" && !isEmptyTht) ? `<div class="kpi clickable" onclick="OPS.thtSection='staff';go('propoor_ops')"><div class="lbl">${vi ? `Vốn góp TV THT (${cur})` : `THT Equity (${cur})`}</div><div class="val" style="color:#107C41;">${ppMoney(contribVnd)}</div></div>` : ""}
     </div>
-    <div class="card"><div class="tbl-wrap"><table>
+    <div class="card" id="pp-budget-table-card"><div class="tbl-wrap"><table>
       <thead><tr>
         <th>${vi ? "Đợt / Mã" : "Batch"}</th><th>${vi ? "Khối" : "Block"}</th><th>${vi ? "Hạng mục" : "Category"}</th>
         <th>${vi ? "Nguồn vốn" : "Source"}</th><th>${vi ? `Dự toán (${cur})` : `Planned (${cur})`}</th>
@@ -1181,20 +1218,35 @@ async function renderPropoorBudget() {
         ${can("edit") ? `<th>${esc(t("common_actions"))}</th>` : ""}
       </tr></thead>
       <tbody>
-        ${items.map(b => `<tr>
-          <td><b class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="openBlockView('${esc(b.target_group_code)}','propoor_plan')">${esc(b.dot_ho_tro)}</b></td>
+        ${items.map(b => {
+          const isHoBatch = b.target_group_code === "HO" && (b.dot_ho_tro === "ACT-2026-02" || b.dot_ho_tro === "ACT-2026-03");
+          const srcColor = b.source === "MCNV" ? "#107C41" : "#B45309";
+          return `<tr>
+          <td><b class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="${isHoBatch ? `openHoPlansByBatch('${esc(b.dot_ho_tro)}')` : `openBlockView('${esc(b.target_group_code)}','propoor_plan')`}">${esc(b.dot_ho_tro || "—")}</b></td>
           <td><span class="badge clickable" onclick="selectPropoorBlock('${esc(b.target_group_code)}')">${esc(b.target_group_code)}</span></td>
-          <td>${esc(b.category)}</td>
-          <td>${esc(b.source)}</td>
-          <td style="text-align:right">${ppMoney(b.planned_vnd)}</td>
+          <td>
+            ${esc(b.category)}
+            ${isHoBatch ? `<div><a href="javascript:void(0)" style="font-size:11.5px;color:#1B5E20;font-weight:700;" onclick="openHoPlansByBatch('${esc(b.dot_ho_tro)}')">👥 ${vi ? (b.dot_ho_tro === "ACT-2026-02" ? "Xem chi tiết 3 hộ Đợt 1 →" : "Xem chi tiết 42 hộ Đợt 2 →") : "View household breakdown →"}</a></div>` : ""}
+          </td>
+          <td><span class="badge" style="color:${srcColor};">${esc(b.source)}</span></td>
+          <td style="text-align:right;font-weight:700;color:${srcColor};">${ppMoney(b.planned_vnd)}</td>
           <td style="text-align:right"><b>${ppMoney(b.disbursed_vnd)}</b></td>
           <td>${esc(b.notes)}</td>
           ${can("edit") ? `<td style="white-space:nowrap;">
             <button class="btn ghost sm" onclick="openBudgetForm(${b.id})">${vi ? "Sửa" : "Edit"}</button>
             ${can("delete") ? `<button class="btn ghost sm" onclick="deleteBudget(${b.id})">${vi ? "Xóa" : "Del"}</button>` : ""}
           </td>` : ""}
-        </tr>`).join("")}
+        </tr>`;
+        }).join("")}
       </tbody>
+      <tfoot>
+        <tr style="background:#F8FAFC;font-weight:800;">
+          <td colspan="4" style="text-align:right;">${vi ? "TỔNG CỘNG (theo bộ lọc):" : "TOTAL (filtered):"}</td>
+          <td style="text-align:right;color:#1B5E20;">${ppMoney(totPlan)}</td>
+          <td style="text-align:right;color:#1B5E20;">${ppMoney(totDisb)}</td>
+          <td colspan="${can("edit") ? 2 : 1}"></td>
+        </tr>
+      </tfoot>
     </table></div></div>
   `;
 }

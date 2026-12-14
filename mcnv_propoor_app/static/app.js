@@ -601,7 +601,7 @@ async function loadDash() {
     }
     const blkSidSet = new Set(blkHhs.map(h => h.smart_id));
     const md = {}, sd = {}, vMap = {};
-    let verified = 0, woman = 0, monitored = 0, notMon = 0, delayed = 0, risk = 0, unloc = 0, bud = 0, deliv = 0;
+    let verified = 0, woman = 0, monitored = 0, notMon = 0, delayed = 0, risk = 0, unloc = 0, bud = 0, deliv = 0, cpTot = 0;
     const vMeta = (S.meta && S.meta.villages) ? S.meta.villages : [];
     blkHhs.forEach(h => {
       if (h.verified) verified++;
@@ -612,6 +612,7 @@ async function loadDash() {
       if (h.lat == null || h.lng == null) unloc++;
       bud += Number(h.support_amount_vnd || 0);
       deliv += Number(h.delivered_vnd || 0);
+      cpTot += Number(h.counterpart_vnd ?? h.counterpart_total_vnd ?? 0);
       const mt = h.model_type || "Khác";
       md[mt] = (md[mt] || 0) + 1;
       const st = h.status || "Khác";
@@ -631,6 +632,12 @@ async function loadDash() {
       verified_households: verified,
       total_budget_m: Math.round(bud / 1e4) / 100,
       total_delivered_m: Math.round(deliv / 1e4) / 100,
+      total_counterpart_m: Math.round(cpTot / 1e4) / 100,
+      total_invest_m: Math.round((bud + cpTot) / 1e4) / 100,
+      total_budget_vnd: Math.round(bud),
+      total_delivered_vnd: Math.round(deliv),
+      total_counterpart_vnd: Math.round(cpTot),
+      total_invest_vnd: Math.round(bud + cpTot),
       woman_headed_pct: blkHhs.length ? Math.round(woman * 1000 / blkHhs.length) / 10 : 0,
       monitored_households: monitored,
       not_monitored_households: notMon,
@@ -660,22 +667,31 @@ async function loadDash() {
   } else if (activeBlk === "THT") {
     cards = [
       card("", `${num(k.total_households)}`, viDash ? "Tổ / Mô hình THT" : "Cooperative Teams", "", can("view") ? "goHouseholds()" : ""),
-      card("", num(k.total_delivered_m), t("kpi_delivered_m"), "", "go('propoor_budget')"),
+      card("", num(k.total_delivered_m), t("kpi_delivered_m"), "", "openBudgetFiltered('THT','MCNV')"),
       card("", k.total_households > 0 ? "9 triệu đ" : "0 đ", viDash ? "Tiền mặt TV đóng góp" : "Member Cash Contrib", "", "OPS.thtSection='staff';go('propoor_ops')"),
       card("", k.total_households > 0 ? "309 triệu đ" : "0 đ", viDash ? "Tổng vốn góp TV (9M + 300M đất)" : "Total Member Equity", "", "OPS.thtSection='staff';go('propoor_ops')"),
       card("", num(k.monitored_households), t("kpi_monitored_hh"), "", can("view") ? "goMeFiltered('monitored')" : ""),
     ];
   } else if (activeBlk) {
+    const fmtVndDash = v => `${num(Math.round(v || 0))} đ`;
+    const mcnvVnd = k.total_budget_vnd != null ? k.total_budget_vnd : Math.round((k.total_budget_m || 0) * 1e6);
+    const cpVnd = k.total_counterpart_vnd != null ? k.total_counterpart_vnd : Math.round((k.total_counterpart_m || 0) * 1e6);
+    const invVnd = k.total_invest_vnd != null ? k.total_invest_vnd : (mcnvVnd + cpVnd);
     cards = [
       card("", `${num(k.total_households)} / ${num(k.target_households)}`, t("kpi_hh_target"), progBar(pct), can("view") ? "goHouseholds()" : ""),
-      card("", num(k.total_delivered_m), t("kpi_delivered_m"), "", "go('reports')"),
-      card("", `${k.woman_headed_pct}%`, t("kpi_woman_pct"), "", can("view") ? "goHouseholds()" : ""),
+      card("", `<span style="color:#107C41;">${fmtVndDash(mcnvVnd)}</span>`, viDash ? "Tiền MCNV hỗ trợ" : "MCNV Support", "", `openBudgetFiltered('${esc(activeBlk)}','MCNV')`),
+      card("", `<span style="color:#B45309;">${fmtVndDash(cpVnd)}</span>`, viDash ? "Vốn đối ứng hộ" : "Counterpart", "", `openBudgetFiltered('${esc(activeBlk)}','Hộ/THT đối ứng')`),
+      card("", fmtVndDash(invVnd), viDash ? "Tổng kinh phí đầu tư" : "Total Investment", "", `openBudgetFiltered('${esc(activeBlk)}','')`),
       card("", num(k.monitored_households), t("kpi_monitored_hh"), "", can("view") ? "goMeFiltered('monitored')" : ""),
     ];
   } else {
+    const fmtVndDash = v => `${num(Math.round(v || 0))} đ`;
+    const mcnvVnd = k.total_budget_vnd != null ? k.total_budget_vnd : Math.round((k.total_budget_m || 0) * 1e6);
+    const cpVnd = k.total_counterpart_vnd != null ? k.total_counterpart_vnd : Math.round((k.total_counterpart_m || 0) * 1e6);
     cards = [
       card("", `${num(k.total_households)} / ${num(k.target_households)}`, t("kpi_hh_target"), progBar(pct), can("view") ? "goHouseholds()" : ""),
-      card("", num(k.total_delivered_m), t("kpi_delivered_m"), "", "go('reports')"),
+      card("", `<span style="color:#107C41;">${fmtVndDash(mcnvVnd)}</span>`, viDash ? "Tiền MCNV hỗ trợ" : "MCNV Support", "", "openBudgetFiltered('ALL','MCNV')"),
+      card("", `<span style="color:#B45309;">${fmtVndDash(cpVnd)}</span>`, viDash ? "Vốn đối ứng hộ" : "Counterpart", "", "openBudgetFiltered('ALL','Hộ/THT đối ứng')"),
       card("", `${k.woman_headed_pct}%`, t("kpi_woman_pct"), "", can("view") ? "goHouseholds()" : ""),
     ];
     if (dashRes && dashRes.block_counts) {
@@ -1531,6 +1547,76 @@ async function openProfile(id) {
     const rk = rel.kpi || {};
     const kv = (k, v) => `<dt>${esc(t(k))}</dt><dd>${v}</dd>`;
     const editable = can("edit") && !d.archived_at;
+    const isViProf = getLang() === "vi";
+    const bs = d.budget_summary || {};
+    const batches = (Array.isArray(d.budget_batches) && d.budget_batches.length)
+      ? d.budget_batches
+      : linkedPlans.map(pl => ({
+          plan_id: pl.id,
+          batch_code: pl.batch_code || "",
+          batch_label: pl.batch_label || pl.cycle_label || "",
+          cycle_label: pl.cycle_label || "",
+          category: pl.category || "",
+          model_title: pl.model_title || "",
+          status: pl.status || "",
+          mcnv_support_vnd: Number(pl.mcnv_support_vnd || 0),
+          counterpart_vnd: Number(pl.counterpart_vnd || 0),
+          total_invest_vnd: Number(pl.total_invest_vnd || (Number(pl.mcnv_support_vnd || 0) + Number(pl.counterpart_vnd || 0))),
+          budget_rows: pl.budget_rows || [],
+          pdf_url: pl.pdf_url || "",
+          doc_url: pl.doc_url || "",
+        }));
+    const hhMcnv = bs.mcnv_support_vnd != null ? Number(bs.mcnv_support_vnd) : Number(d.support_amount_vnd || 0);
+    const hhCp = bs.counterpart_vnd != null ? Number(bs.counterpart_vnd) : Number(d.counterpart_vnd ?? d.counterpart_total_vnd ?? 0);
+    const hhTotal = bs.total_invest_vnd != null ? Number(bs.total_invest_vnd) : (hhMcnv + hhCp);
+    const hhBlk = d.target_group_code || "HO";
+    const scrollBudgetSec = "document.getElementById('prof-budget-batches')?.scrollIntoView({behavior:'smooth',block:'start'})";
+    const renderBatchRowsHtml = b => {
+      const rows = Array.isArray(b.budget_rows) ? b.budget_rows : [];
+      if (!rows.length) {
+        return `<div class="muted" style="font-size:12px;margin-top:4px;">${isViProf ? "Chưa có bảng khoản mục chi tiết cho đợt này." : "No itemized rows for this batch yet."}</div>`;
+      }
+      return `<div class="tbl-wrap" style="margin-top:6px;"><table>
+        <thead><tr>
+          <th>#</th>
+          <th>${isViProf ? "Hạng mục chi" : "Item"}</th>
+          <th>${isViProf ? "ĐVT" : "Unit"}</th>
+          <th class="num">${isViProf ? "SL" : "Qty"}</th>
+          <th>${isViProf ? "Nguồn vốn" : "Source"}</th>
+          <th class="num">${isViProf ? "Thành tiền" : "Amount"}</th>
+        </tr></thead>
+        <tbody>
+          ${rows.map((r, ri) => {
+            const isMcnv = (r.source || "").toLowerCase().includes("mcnv");
+            const srcBadge = isMcnv
+              ? `<span class="badge ok" style="background:#DCFCE7;color:#166534;">${esc(r.source || "MCNV")}</span>`
+              : `<span class="badge warn" style="background:#FEF3C7;color:#92400E;">${esc(r.source || "Hộ đối ứng")}</span>`;
+            return `<tr>
+              <td>${esc(r.stt || (ri + 1))}</td>
+              <td><b>${esc(r.item || "")}</b></td>
+              <td>${esc(r.unit || "")}</td>
+              <td class="num">${esc(r.qty || "")}</td>
+              <td>${srcBadge}</td>
+              <td class="num" style="font-weight:700;color:${isMcnv ? "#107C41" : "#B45309"};">${esc(r.total || "0")} đ</td>
+            </tr>`;
+          }).join("")}
+        </tbody>
+        <tfoot>
+          <tr style="background:#F0FDF4;">
+            <td colspan="5" style="text-align:right;font-weight:700;color:#166534;">${isViProf ? "Cộng tiền MCNV hỗ trợ:" : "Subtotal MCNV:"}</td>
+            <td class="num" style="font-weight:800;color:#107C41;">${num(b.mcnv_support_vnd)} đ</td>
+          </tr>
+          <tr style="background:#FFFBEB;">
+            <td colspan="5" style="text-align:right;font-weight:700;color:#92400E;">${isViProf ? "Cộng vốn đối ứng hộ:" : "Subtotal Counterpart:"}</td>
+            <td class="num" style="font-weight:800;color:#B45309;">${num(b.counterpart_vnd)} đ</td>
+          </tr>
+          <tr style="background:#F8FAFC;">
+            <td colspan="5" style="text-align:right;font-weight:800;">${isViProf ? "Tổng kinh phí đợt:" : "Batch Total:"}</td>
+            <td class="num" style="font-weight:800;">${num(b.total_invest_vnd)} đ</td>
+          </tr>
+        </tfoot>
+      </table></div>`;
+    };
     $("prof-body").innerHTML = `
       ${d.archived_at ? `<div class="notice bad">${esc(t("ar_banner"))}: ${esc(d.archive_reason)} (${esc(d.archived_at)})
         <button class="btn ghost sm" onclick="unarchiveHousehold(${d.id})">${esc(t("ar_undo"))}</button></div>` : ""}
@@ -1543,16 +1629,25 @@ async function openProfile(id) {
         ${editable ? `<button class="btn sm" onclick="openHhForm(${d.id})">${esc(t("btn_edit"))}</button>
         <button class="btn ghost sm" onclick="relocate(${d.id})">${esc(t("prof_relocate"))}</button>` : ""}
         <button class="btn ghost sm" onclick="closeProfile();focusHH(${d.id})">${esc(t("btn_on_map"))}</button>
-        <button class="btn ghost sm" onclick="printHouseholdSummaryPdf(${d.id})">🖨️ ${getLang() === "vi" ? "In Hồ sơ Tổng hợp" : "Print Summary"}</button>
+        <button class="btn ghost sm" onclick="printHouseholdSummaryPdf(${d.id})">🖨️ ${isViProf ? "In Hồ sơ Tổng hợp" : "Print Summary"}</button>
         <button class="btn ghost sm" onclick="openHistory(${d.id})">${esc(t("hs_button"))}</button>
         ${can("delete") && !d.archived_at ? `<button class="btn danger sm" onclick="archiveHousehold(${d.id})">${esc(t("ar_button"))}</button>` : ""}
       </div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:6px;margin-bottom:10px;">
-        <div class="kpi" style="padding:8px;"><div class="kpi-val" style="font-size:14px;color:#107C41;">${num(d.support_amount_vnd)} đ</div><div class="kpi-lbl" style="font-size:11px;">Kinh phí MCNV</div></div>
-        <div class="kpi" style="padding:8px;"><div class="kpi-val" style="font-size:14px;color:#B45309;">${num(rk.fin_balance || 0)} đ</div><div class="kpi-lbl" style="font-size:11px;">Tồn quỹ Tài chính hộ</div></div>
-        <div class="kpi" style="padding:8px;"><div class="kpi-val" style="font-size:14px;">${rk.asset_count || 0} (${num(rk.asset_value_vnd || 0)} đ)</div><div class="kpi-lbl" style="font-size:11px;">Tài sản hộ</div></div>
-        <div class="kpi" style="padding:8px;"><div class="kpi-val" style="font-size:14px;">${rk.training_count || 0} / ${rk.diary_count || 0}</div><div class="kpi-lbl" style="font-size:11px;">Tập huấn / Nhật ký</div></div>
-        <div class="kpi" style="padding:8px;"><div class="kpi-val" style="font-size:14px;">${(d.rounds || []).length} đợt</div><div class="kpi-lbl" style="font-size:11px;">Giám sát M&E</div></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;margin-bottom:10px;">
+        <div class="kpi clickable" style="padding:8px;border-left:3px solid #0F172A;" onclick="${scrollBudgetSec}" title="${isViProf ? "Bấm xem chi tiết theo từng đợt" : "View breakdown by batch"}">
+          <div class="kpi-val" style="font-size:14px;color:#0F172A;">${num(hhTotal)} đ</div>
+          <div class="kpi-lbl" style="font-size:11px;">${isViProf ? "Tổng kinh phí" : "Total Budget"}</div>
+        </div>
+        <div class="kpi clickable" style="padding:8px;border-left:3px solid #107C41;" onclick="${scrollBudgetSec}" title="${isViProf ? "Bấm xem chi tiết tiền MCNV hỗ trợ" : "View MCNV support"}">
+          <div class="kpi-val" style="font-size:14px;color:#107C41;">${num(hhMcnv)} đ</div>
+          <div class="kpi-lbl" style="font-size:11px;">${isViProf ? "Tiền MCNV hỗ trợ" : "MCNV Support"}</div>
+        </div>
+        <div class="kpi clickable" style="padding:8px;border-left:3px solid #B45309;" onclick="${scrollBudgetSec}" title="${isViProf ? "Bấm xem chi tiết vốn đối ứng" : "View counterpart"}">
+          <div class="kpi-val" style="font-size:14px;color:#B45309;">${num(hhCp)} đ</div>
+          <div class="kpi-lbl" style="font-size:11px;">${isViProf ? "Vốn đối ứng hộ" : "Counterpart"}</div>
+        </div>
+        <div class="kpi" style="padding:8px;"><div class="kpi-val" style="font-size:14px;">${rk.training_count || 0} / ${rk.diary_count || 0}</div><div class="kpi-lbl" style="font-size:11px;">${isViProf ? "Tập huấn / Nhật ký" : "Trainings / Logs"}</div></div>
+        <div class="kpi" style="padding:8px;"><div class="kpi-val" style="font-size:14px;">${(d.rounds || []).length} ${isViProf ? "đợt" : "rounds"}</div><div class="kpi-lbl" style="font-size:11px;">${isViProf ? "Giám sát M&E" : "M&E Visits"}</div></div>
       </div>
       <div class="psec"><h4>${esc(t("prof_sec_id"))}</h4><dl class="kv">
         ${kv("th_commune", esc(nm(d, "commune")))}${kv("th_village", esc(nm(d, "village")))}
@@ -1564,29 +1659,70 @@ async function openProfile(id) {
         ${kv("prof_ethnicity", esc(tv(d.ethnicity)))}${kv("prof_members", d.member_count)}
         ${kv("prof_poverty", esc(tv(d.poverty_status)))}${kv("prof_phone", esc(d.phone))}
       </dl></div>
-      <div class="psec green"><h4>${esc(t("prof_sec_support"))}</h4><dl class="kv">
-        ${kv("th_activity", esc(nm(d, "activity")))}${kv("money_budget", `<span style="color:var(--g)">${num(d.support_amount_vnd)} VND</span>`)}${kv("money_delivered", `<span style="color:var(--g)">${num(d.delivered_vnd)} VND</span>`)}
-        ${kv("prof_disb", esc(tv(d.livelihood.disbursement_status)))}${kv("prof_counterpart", esc(d.livelihood.counterpart_description))}
-        ${kv("th_status", esc(tv(d.status)))}
-      </dl></div>
-      <div class="psec green"><h4>📋 ${getLang() === "vi" ? "Kế hoạch Sản xuất & Ngân sách chi tiết (Số hóa)" : "Digitized Production Plan & Budget"}
-        ${editable && typeof openHoPlanFormForHousehold === "function" ? `<button class="btn ghost sm" style="float:right" onclick="openHoPlanFormForHousehold(${d.id})">+ ${getLang() === "vi" ? "Lập Kế hoạch & Dự toán" : "Add Plan & Budget"}</button>` : ""}
-      </h4>
-        ${linkedPlans.length ? linkedPlans.map(pl => `
-          <div class="rcard">
-            <div class="rhead"><b>${esc(pl.category)}</b> <span class="badge">${esc(pl.cycle_label)}</span></div>
-            <div style="font-size:12.5px;margin:4px 0;"><b>${esc(pl.model_title)}</b></div>
-            <div style="font-size:12px;color:#334155;">MCNV: <b style="color:#107C41;">${num(pl.mcnv_support_vnd)} đ</b> • Đối ứng: <b>${num(pl.counterpart_vnd)} đ</b> • Tổng: <b>${num(pl.total_invest_vnd)} đ</b></div>
-            ${pl.current_income ? `<div style="font-size:12px;color:#334155;margin-top:2px;">💵 Thu nhập hiện tại: <b>${esc(pl.current_income)}</b></div>` : ""}
-            ${pl.expected_income_text ? `<div style="font-size:12px;color:#1B5E20;margin-top:2px;">📈 ${esc(pl.expected_income_text)}</div>` : ""}
-            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
-              <button type="button" class="btn sm" onclick="var pl=(window._profileLinkedPlans||{})[${pl.id}];if(pl&&typeof HO_P!=='undefined'){if(!HO_P.items.some(x=>x.id===pl.id))HO_P.items.push(pl);}if(typeof openHoPlanDetail==='function'){openHoPlanDetail(${pl.id});}else{go('ho_plans');}">🔍 ${getLang() === "vi" ? "Chi tiết Kế hoạch & Dự toán" : "Full Plan & Budget"}</button>
-              ${editable && typeof openHoPlanForm === "function" ? `<button type="button" class="btn ghost sm" onclick="var pl=(window._profileLinkedPlans||{})[${pl.id}];if(pl&&typeof HO_P!=='undefined'){if(!HO_P.items.some(x=>x.id===pl.id))HO_P.items.push(pl);}openHoPlanForm(${pl.id})">✏️ ${getLang() === "vi" ? "Sửa Dự toán & Rủi ro" : "Edit Plan"}</button>` : ""}
-              ${pl.pdf_url ? `<button type="button" class="btn ghost sm" onclick="if(typeof openPdfViewerModal==='function'){openPdfViewerModal('${esc(encodeURI(pl.pdf_url))}','${esc(pl.model_title || pl.woman_name || "Kế hoạch PDF").replace(/'/g, "\\'")}');}else{window.open('${esc(encodeURI(pl.pdf_url))}','_blank');}">📄 PDF</button>` : ""}
-              ${pl.doc_url ? `<a class="btn ghost sm" href="${esc(pl.doc_url)}" target="_blank" rel="noopener">📝 Word</a>` : ""}
-            </div>
+      <div class="psec green" id="prof-budget-batches">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+          <h4 style="margin:0;">💰 ${isViProf ? "Ngân sách Hỗ trợ & Vốn Đối ứng theo từng Đợt" : "Support & Counterpart Budget by Batch"}</h4>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn ghost sm" onclick="closeProfile();if(typeof openBudgetFiltered==='function')openBudgetFiltered('${esc(hhBlk)}','');else go('propoor_budget');">📊 ${isViProf ? "Bảng Ngân sách Khối" : "Block Budget Ledger"}</button>
+            ${editable && typeof openHoPlanFormForHousehold === "function" ? `<button type="button" class="btn sm" onclick="openHoPlanFormForHousehold(${d.id})">+ ${isViProf ? "Thêm Đợt / Kế hoạch" : "Add Batch / Plan"}</button>` : ""}
           </div>
-        `).join("") : `<div class="muted">${getLang() === "vi" ? "Chưa có kế hoạch sản xuất & dự toán chi phí. Bấm «+ Lập Kế hoạch & Dự toán» để nhập theo mô hình." : "No production plan yet."}</div>`}
+        </div>
+        ${batches.length ? `
+          <div class="tbl-wrap" style="margin-bottom:10px;"><table>
+            <thead><tr>
+              <th>${isViProf ? "Đợt hỗ trợ" : "Batch"}</th>
+              <th>${isViProf ? "Mô hình" : "Model"}</th>
+              <th class="num">${isViProf ? "Tiền MCNV hỗ trợ" : "MCNV Support"}</th>
+              <th class="num">${isViProf ? "Vốn đối ứng" : "Counterpart"}</th>
+              <th class="num">${isViProf ? "Tổng kinh phí" : "Total Budget"}</th>
+              <th>${isViProf ? "Trạng thái" : "Status"}</th>
+            </tr></thead>
+            <tbody>
+              ${batches.map(b => `<tr>
+                <td><span class="badge ok">${esc(b.batch_label || b.cycle_label || "—")}</span></td>
+                <td><b>${esc(b.category || d.model_type || "")}</b><div class="muted" style="font-size:11.5px;">${esc(b.model_title || "")}</div></td>
+                <td class="num" style="color:#107C41;font-weight:700;">${num(b.mcnv_support_vnd)} đ</td>
+                <td class="num" style="color:#B45309;font-weight:700;">${num(b.counterpart_vnd)} đ</td>
+                <td class="num" style="font-weight:800;">${num(b.total_invest_vnd)} đ</td>
+                <td><span class="badge">${esc(b.status || tv(d.status))}</span></td>
+              </tr>`).join("")}
+            </tbody>
+            <tfoot>
+              <tr style="background:#F8FAFC;font-weight:800;">
+                <td colspan="2" style="text-align:right;">${isViProf ? "TỔNG CỘNG HỘ:" : "HOUSEHOLD TOTAL:"}</td>
+                <td class="num" style="color:#107C41;">${num(hhMcnv)} đ</td>
+                <td class="num" style="color:#B45309;">${num(hhCp)} đ</td>
+                <td class="num" style="color:#0F172A;">${num(hhTotal)} đ</td>
+                <td></td>
+              </tr>
+            </tfoot>
+          </table></div>
+          ${batches.map(b => {
+            const pl = b.plan_id ? (window._profileLinkedPlans || {})[b.plan_id] : null;
+            return `<div class="rcard" style="margin-bottom:8px;">
+              <div class="rhead">
+                <b>📌 ${esc(b.batch_label || b.cycle_label)} — ${esc(b.category || d.model_type)}</b>
+                <span class="badge">${esc(b.status || "")}</span>
+              </div>
+              ${b.model_title ? `<div style="font-size:12.5px;margin:4px 0;"><b>${esc(b.model_title)}</b></div>` : ""}
+              ${pl && pl.current_income ? `<div style="font-size:12px;color:#334155;">💵 ${isViProf ? "Thu nhập hiện tại:" : "Current income:"} <b>${esc(pl.current_income)}</b></div>` : ""}
+              ${pl && pl.expected_income_text ? `<div style="font-size:12px;color:#1B5E20;">📈 ${esc(pl.expected_income_text)}</div>` : ""}
+              ${renderBatchRowsHtml(b)}
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+                ${b.plan_id ? `<button type="button" class="btn sm" onclick="var pl=(window._profileLinkedPlans||{})[${b.plan_id}];if(pl&&typeof HO_P!=='undefined'){if(!HO_P.items.some(x=>x.id===pl.id))HO_P.items.push(pl);}if(typeof openHoPlanDetail==='function'){openHoPlanDetail(${b.plan_id});}else{go('ho_plans');}">🔍 ${isViProf ? "Xem toàn văn Kế hoạch & Rủi ro" : "Full Plan & Risks"}</button>` : ""}
+                ${b.plan_id && editable && typeof openHoPlanForm === "function" ? `<button type="button" class="btn ghost sm" onclick="var pl=(window._profileLinkedPlans||{})[${b.plan_id}];if(pl&&typeof HO_P!=='undefined'){if(!HO_P.items.some(x=>x.id===pl.id))HO_P.items.push(pl);}openHoPlanForm(${b.plan_id})">✏️ ${isViProf ? "Sửa Dự toán đợt này" : "Edit Batch Budget"}</button>` : ""}
+                ${b.pdf_url ? `<button type="button" class="btn ghost sm" onclick="if(typeof openPdfViewerModal==='function'){openPdfViewerModal('${esc(encodeURI(b.pdf_url))}','${esc(b.model_title || d.beneficiary_woman_name || "Kế hoạch PDF").replace(/'/g, "\\'")}');}else{window.open('${esc(encodeURI(b.pdf_url))}','_blank');}">📄 PDF</button>` : ""}
+                ${b.doc_url ? `<a class="btn ghost sm" href="${esc(b.doc_url)}" target="_blank" rel="noopener">📝 Word</a>` : ""}
+              </div>
+            </div>`;
+          }).join("")}
+        ` : `<dl class="kv">
+          ${kv("th_activity", esc(nm(d, "activity")))}
+          ${kv("money_budget", `<span style="color:#107C41;font-weight:700;">${num(hhMcnv)} đ</span>`)}
+          <dt>${isViProf ? "Vốn đối ứng" : "Counterpart"}</dt><dd><span style="color:#B45309;font-weight:700;">${num(hhCp)} đ</span> ${d.livelihood.counterpart_description ? `(${esc(d.livelihood.counterpart_description)})` : ""}</dd>
+          <dt>${isViProf ? "Tổng kinh phí" : "Total Budget"}</dt><dd><b>${num(hhTotal)} đ</b></dd>
+          ${kv("th_status", esc(tv(d.status)))}
+        </dl>`}
       </div>
       ${d.key_person_name || d.key_person_phone ? `<div class="psec"><h4>${esc(t("prof_sec_keyperson"))}</h4><dl class="kv">
         ${kv("fm_key_name", esc(d.key_person_name))}${kv("fm_key_phone", esc(d.key_person_phone))}

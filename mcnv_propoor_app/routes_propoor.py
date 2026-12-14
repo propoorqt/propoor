@@ -45,9 +45,18 @@ def list_blocks(db: Session = Depends(get_db), user=Depends(get_current_user)):
     groups = db.query(TargetGroup).order_by(TargetGroup.sort_order).all()
     households = db.query(Household).filter(Household.archived_at.is_(None)).all()
     models_all = db.query(LivelihoodModel).all()
+    budget_items = db.query(BudgetItem).all()
     budget_by_hh = {}
     for m in models_all:
         budget_by_hh[m.household_id] = budget_by_hh.get(m.household_id, 0) + (m.support_amount_vnd or 0)
+    bi_mcnv_by_grp = {}
+    bi_cp_by_grp = {}
+    for b in budget_items:
+        gc = b.target_group_code or "HO"
+        if b.source == "MCNV":
+            bi_mcnv_by_grp[gc] = bi_mcnv_by_grp.get(gc, 0) + (b.planned_vnd or 0)
+        else:
+            bi_cp_by_grp[gc] = bi_cp_by_grp.get(gc, 0) + (b.planned_vnd or 0)
 
     from models import CooperativeTeam
     tht_teams_cnt = db.query(CooperativeTeam).count()
@@ -57,7 +66,10 @@ def list_blocks(db: Session = Depends(get_db), user=Depends(get_current_user)):
         if blks and g.code not in blks:
             continue
         ghh = [h for h in households if (h.target_group_code or "HO") == g.code]
-        total_vnd = sum(budget_by_hh.get(h.id, 0) for h in ghh)
+        hh_mcnv = sum(budget_by_hh.get(h.id, 0) for h in ghh)
+        hh_cp = sum(int(round(sum(p.counterpart_vnd or 0 for p in h.support_packages))) for h in ghh)
+        mcnv_vnd = hh_mcnv if g.code == "HO" else (bi_mcnv_by_grp.get(g.code, 0) or hh_mcnv)
+        cp_vnd = hh_cp if g.code == "HO" else (bi_cp_by_grp.get(g.code, 0) or hh_cp)
         ent_cnt = max(len(ghh), tht_teams_cnt) if g.code == "THT" else len(ghh)
         out.append({
             "code": g.code,
@@ -70,7 +82,9 @@ def list_blocks(db: Session = Depends(get_db), user=Depends(get_current_user)):
             "unit_en": g.unit_en,
             "image_url": g.image_url,
             "entity_count": ent_cnt,
-            "budget_vnd": total_vnd,
+            "budget_vnd": mcnv_vnd,
+            "counterpart_vnd": cp_vnd,
+            "total_invest_vnd": mcnv_vnd + cp_vnd,
         })
     return {"blocks": out}
 
@@ -89,6 +103,14 @@ def consolidated_report(db: Session = Depends(get_db), user=Depends(get_current_
     budget_by_hh = {}
     for m in models_all:
         budget_by_hh[m.household_id] = budget_by_hh.get(m.household_id, 0) + (m.support_amount_vnd or 0)
+    bi_mcnv_by_grp = {}
+    bi_cp_by_grp = {}
+    for b in budget_items:
+        gc = b.target_group_code or "HO"
+        if b.source == "MCNV":
+            bi_mcnv_by_grp[gc] = bi_mcnv_by_grp.get(gc, 0) + (b.planned_vnd or 0)
+        else:
+            bi_cp_by_grp[gc] = bi_cp_by_grp.get(gc, 0) + (b.planned_vnd or 0)
 
     from models import CooperativeTeam
     tht_teams = db.query(CooperativeTeam).all()
@@ -97,7 +119,10 @@ def consolidated_report(db: Session = Depends(get_db), user=Depends(get_current_
         ghh = [h for h in households if (h.target_group_code or "HO") == g.code]
         hp_cnt = sum(1 for h in ghh if h.village and h.village.commune and h.village.commune.code == "HP")
         hl_cnt = sum(1 for h in ghh if h.village and h.village.commune and h.village.commune.code == "HL")
-        mcnv_vnd = sum(budget_by_hh.get(h.id, 0) for h in ghh)
+        hh_mcnv = sum(budget_by_hh.get(h.id, 0) for h in ghh)
+        hh_cp = sum(int(round(sum(p.counterpart_vnd or 0 for p in h.support_packages))) for h in ghh)
+        mcnv_vnd = hh_mcnv if g.code == "HO" else (bi_mcnv_by_grp.get(g.code, 0) or hh_mcnv)
+        cp_vnd = hh_cp if g.code == "HO" else (bi_cp_by_grp.get(g.code, 0) or hh_cp)
         ent_cnt = len(ghh)
         unit_lbl = "hộ"
         if g.code == "THT":
@@ -137,6 +162,8 @@ def consolidated_report(db: Session = Depends(get_db), user=Depends(get_current_
             "hp_count": hp_cnt,
             "hl_count": hl_cnt,
             "mcnv_vnd": mcnv_vnd,
+            "counterpart_vnd": cp_vnd,
+            "total_invest_vnd": mcnv_vnd + cp_vnd,
         })
 
     total_mcnv = sum(b.planned_vnd for b in budget_items if b.source == "MCNV")
@@ -152,6 +179,7 @@ def consolidated_report(db: Session = Depends(get_db), user=Depends(get_current_
             "activities_completed": sum(1 for a in activities if a.status == "completed"),
             "budget_mcnv_vnd": total_mcnv,
             "budget_counterpart_vnd": total_counterpart,
+            "budget_total_vnd": total_mcnv + total_counterpart,
             "budget_disbursed_vnd": total_disbursed,
             "periodic_records": len(periodic),
         },
@@ -713,11 +741,19 @@ def list_budget(db: Session = Depends(get_db), user=Depends(get_current_user)):
     rows = q.order_by(BudgetItem.id.desc()).all()
     total_planned = sum(r.planned_vnd or 0 for r in rows)
     total_disbursed = sum(r.disbursed_vnd or 0 for r in rows)
+    total_mcnv_planned = sum(r.planned_vnd or 0 for r in rows if r.source == "MCNV")
+    total_mcnv_disbursed = sum(r.disbursed_vnd or 0 for r in rows if r.source == "MCNV")
+    total_cp_planned = sum(r.planned_vnd or 0 for r in rows if r.source != "MCNV")
+    total_cp_disbursed = sum(r.disbursed_vnd or 0 for r in rows if r.source != "MCNV")
     return {
         "summary": {
             "total_planned": total_planned,
             "total_disbursed": total_disbursed,
             "remaining": total_planned - total_disbursed,
+            "total_mcnv_planned": total_mcnv_planned,
+            "total_mcnv_disbursed": total_mcnv_disbursed,
+            "total_counterpart_planned": total_cp_planned,
+            "total_counterpart_disbursed": total_cp_disbursed,
         },
         "items": [
             {

@@ -956,6 +956,8 @@ def household_dict(h: Household) -> dict:
         # money actually handed over (support packages), kept apart from the approved budget
         "delivered_vnd": int(round(sum((p.support_cash_vnd or 0) + (p.support_inkind_value_vnd or 0) for p in h.support_packages))),
         "counterpart_total_vnd": int(round(sum(p.counterpart_vnd or 0 for p in h.support_packages))),
+        "counterpart_vnd": int(round(sum(p.counterpart_vnd or 0 for p in h.support_packages))),
+        "total_invest_vnd": int(round((lm.support_amount_vnd if lm else 0) + sum(p.counterpart_vnd or 0 for p in h.support_packages))),
         "commune_code": h.village.commune.code,
         "commune_vi": h.village.commune.name_vi,
         "commune_en": h.village.commune.name_en,
@@ -1134,6 +1136,8 @@ def dashboard_summary(
     woman_headed = sum(1 for h in items if h["is_woman_headed"])
     total_budget = sum(h["support_amount_vnd"] for h in items)
     total_delivered = sum(h["delivered_vnd"] for h in items)
+    total_counterpart = sum(h["counterpart_vnd"] for h in items)
+    total_invest = total_budget + total_counterpart
 
     model_counts = {}  # dynamic livelihood model groups, e.g. "Nuôi lợn" — no longer a fixed H/T/N set
     status_counts = {}
@@ -1178,6 +1182,12 @@ def dashboard_summary(
             "unlocated_households": sum(1 for h in items if h["lat"] is None or h["lng"] is None),
             "total_budget_m": round(total_budget / 1_000_000, 2),
             "total_delivered_m": round(total_delivered / 1_000_000, 2),
+            "total_counterpart_m": round(total_counterpart / 1_000_000, 2),
+            "total_invest_m": round(total_invest / 1_000_000, 2),
+            "total_budget_vnd": int(round(total_budget)),
+            "total_delivered_vnd": int(round(total_delivered)),
+            "total_counterpart_vnd": int(round(total_counterpart)),
+            "total_invest_vnd": int(round(total_invest)),
             "woman_headed_pct": round(woman_headed / total * 100, 1) if total else 0,
             "monitored_households": monitored,
             "not_monitored_households": total - monitored,
@@ -1255,6 +1265,79 @@ def detail_dict(db: Session, h: Household) -> dict:
     data["rounds"] = [round_dict(r, names) for r in rounds]
     data["gis_features"] = [gis_dict(g) for g in h.gis_features if not g.deleted_at]
     data["support_packages"] = [support_package_dict(p) for p in h.support_packages]
+
+    # Single-source per-batch budget breakdown for Household Detail View
+    from models import HouseholdProductionPlan
+    from routes_ho_plans import batch_code_for_cycle, batch_display_label
+    plans = (
+        db.query(HouseholdProductionPlan)
+        .filter(HouseholdProductionPlan.household_id == h.id)
+        .order_by(HouseholdProductionPlan.id.asc())
+        .all()
+    )
+    budget_batches = []
+    if plans:
+        for p in plans:
+            mcnv_v = int(p.mcnv_support_vnd or 0)
+            cp_v = int(p.counterpart_vnd or 0)
+            tot_v = mcnv_v + cp_v
+            try:
+                b_rows = json.loads(p.budget_rows_json or "[]")
+            except Exception:
+                b_rows = []
+            budget_batches.append({
+                "plan_id": p.id,
+                "batch_code": batch_code_for_cycle(p.cycle_label),
+                "batch_label": batch_display_label(p.cycle_label),
+                "cycle_label": p.cycle_label or "",
+                "category": p.category or "",
+                "model_title": p.model_title or "",
+                "status": p.status or "",
+                "mcnv_support_vnd": mcnv_v,
+                "counterpart_vnd": cp_v,
+                "total_invest_vnd": tot_v,
+                "budget_rows": b_rows,
+                "pdf_url": p.pdf_url or "",
+                "doc_url": p.doc_url or "",
+            })
+        sum_mcnv = sum(b["mcnv_support_vnd"] for b in budget_batches)
+        sum_cp = sum(b["counterpart_vnd"] for b in budget_batches)
+        sum_tot = sum_mcnv + sum_cp
+    else:
+        for idx_p, pkg in enumerate(h.support_packages, start=1):
+            mcnv_v = int(round((pkg.support_cash_vnd or 0) + (pkg.support_inkind_value_vnd or 0)))
+            cp_v = int(round(pkg.counterpart_vnd or 0))
+            budget_batches.append({
+                "plan_id": None,
+                "batch_code": f"PKG-{pkg.id}",
+                "batch_label": f"Đợt {idx_p}" + (f" ({pkg.disbursed_at})" if pkg.disbursed_at else ""),
+                "cycle_label": pkg.disbursed_at or f"Đợt {idx_p}",
+                "category": h.model_type or "",
+                "model_title": (lm.activity_name_vi if lm else "") or (pkg.support_inkind_desc or ""),
+                "status": pkg.disbursement_status or "",
+                "mcnv_support_vnd": mcnv_v,
+                "counterpart_vnd": cp_v,
+                "total_invest_vnd": mcnv_v + cp_v,
+                "budget_rows": [],
+                "pdf_url": "",
+                "doc_url": "",
+            })
+        sum_mcnv = sum(b["mcnv_support_vnd"] for b in budget_batches) if budget_batches else int(data.get("support_amount_vnd") or 0)
+        sum_cp = sum(b["counterpart_vnd"] for b in budget_batches) if budget_batches else int(data.get("counterpart_total_vnd") or 0)
+        sum_tot = sum_mcnv + sum_cp
+
+    data["budget_batches"] = budget_batches
+    data["budget_summary"] = {
+        "mcnv_support_vnd": sum_mcnv,
+        "counterpart_vnd": sum_cp,
+        "total_invest_vnd": sum_tot,
+        "delivered_vnd": int(data.get("delivered_vnd") or 0),
+        "batch_count": len(budget_batches),
+    }
+    data["support_amount_vnd"] = sum_mcnv
+    data["counterpart_vnd"] = sum_cp
+    data["counterpart_total_vnd"] = sum_cp
+    data["total_invest_vnd"] = sum_tot
     return data
 
 

@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import re
 from typing import Optional
 
 import openpyxl
@@ -12,13 +13,166 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from auth import get_current_user, require, scope_commune
+from auth import audit, get_current_user, require, scope_commune
 from database import get_db
-from models import Household, HouseholdProductionPlan
+from models import (
+    BudgetItem,
+    Household,
+    HouseholdProductionPlan,
+    LivelihoodModel,
+    MePeriodicRecord,
+    ProjectActivity,
+    SupportPackage,
+)
 
 router = APIRouter(prefix="/api/ho-plans", tags=["ho-plans"])
 
 DATA_JSON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data_ho_plans.json")
+
+
+def _parse_vnd_int(val) -> int:
+    if val is None:
+        return 0
+    if isinstance(val, (int, float)):
+        return int(round(val))
+    digits = re.sub(r"[^0-9]", "", str(val))
+    return int(digits) if digits else 0
+
+
+def compute_plan_totals(budget_rows: Optional[list[dict]], fallback_mcnv: int = 0, fallback_cp: int = 0) -> tuple[int, int, int]:
+    """Derive MCNV, counterpart, and total VND from itemized budget_rows when present."""
+    if budget_rows:
+        mcnv = 0
+        cp = 0
+        has_row_value = False
+        for row in budget_rows:
+            if not isinstance(row, dict):
+                continue
+            amt = _parse_vnd_int(row.get("total"))
+            if amt <= 0:
+                continue
+            has_row_value = True
+            src = (row.get("source") or "").strip().lower()
+            if "mcnv" in src:
+                mcnv += amt
+            elif "đối ứng" in src or "doi ung" in src or "hộ" in src or "ho" in src or "tht" in src:
+                cp += amt
+            else:
+                mcnv += amt
+        if has_row_value:
+            return mcnv, cp, mcnv + cp
+    mcnv_v = max(0, int(fallback_mcnv or 0))
+    cp_v = max(0, int(fallback_cp or 0))
+    return mcnv_v, cp_v, mcnv_v + cp_v
+
+
+def batch_code_for_cycle(cycle_label: Optional[str]) -> str:
+    lbl = (cycle_label or "").strip().lower()
+    if "đợt 1" in lbl or "dot 1" in lbl or "batch 1" in lbl:
+        return "ACT-2026-02"
+    return "ACT-2026-03"
+
+
+def batch_display_label(cycle_label: Optional[str]) -> str:
+    code = batch_code_for_cycle(cycle_label)
+    lbl = (cycle_label or "").strip()
+    if code == "ACT-2026-02":
+        return lbl or "Đợt 1 - 2026"
+    if lbl and "đợt 2" not in lbl.lower():
+        return f"Đợt 2 — {lbl}"
+    return lbl or "Đợt 2 (Chu kỳ 1)"
+
+
+def _fmt_vnd_vi(n: int) -> str:
+    return f"{int(round(n or 0)):,}".replace(",", ".")
+
+
+def sync_ho_budget_rollups(db: Session, household_ids: Optional[set[int]] = None) -> dict:
+    """Single source of truth rollup:
+    HouseholdProductionPlan (per-batch household details)
+      -> LivelihoodModel, SupportPackage, MePeriodicRecord (CS-C02)
+      -> BudgetItem & ProjectActivity for ACT-2026-02 (Đợt 1) and ACT-2026-03 (Đợt 2).
+    """
+    all_plans = db.query(HouseholdProductionPlan).order_by(HouseholdProductionPlan.id.asc()).all()
+    if not all_plans:
+        return {"batches": {}, "total_mcnv": 0, "total_counterpart": 0, "total_invest": 0}
+
+    by_hh: dict[int, list[HouseholdProductionPlan]] = {}
+    batches: dict[str, dict] = {
+        "ACT-2026-02": {"mcnv": 0, "counterpart": 0, "total": 0, "count": 0},
+        "ACT-2026-03": {"mcnv": 0, "counterpart": 0, "total": 0, "count": 0},
+    }
+
+    for p in all_plans:
+        mcnv = int(p.mcnv_support_vnd or 0)
+        cp = int(p.counterpart_vnd or 0)
+        tot = mcnv + cp
+        if p.total_invest_vnd != tot:
+            p.total_invest_vnd = tot
+        if p.household_id:
+            by_hh.setdefault(p.household_id, []).append(p)
+        bcode = batch_code_for_cycle(p.cycle_label)
+        batches[bcode]["mcnv"] += mcnv
+        batches[bcode]["counterpart"] += cp
+        batches[bcode]["total"] += tot
+        batches[bcode]["count"] += 1
+
+    target_hh_ids = set(household_ids) if household_ids is not None else set(by_hh.keys())
+    for hh_id in target_hh_ids:
+        plans = by_hh.get(hh_id, [])
+        mcnv_sum = sum(int(p.mcnv_support_vnd or 0) for p in plans)
+        cp_sum = sum(int(p.counterpart_vnd or 0) for p in plans)
+
+        lm = db.query(LivelihoodModel).filter(LivelihoodModel.household_id == hh_id).first()
+        if lm:
+            lm.support_amount_vnd = mcnv_sum
+
+        pkgs = db.query(SupportPackage).filter(SupportPackage.household_id == hh_id).order_by(SupportPackage.id.asc()).all()
+        if pkgs:
+            pkgs[0].support_cash_vnd = float(mcnv_sum)
+            pkgs[0].counterpart_vnd = float(cp_sum)
+            for extra_pkg in pkgs[1:]:
+                extra_pkg.support_cash_vnd = 0.0
+                extra_pkg.counterpart_vnd = 0.0
+
+        rec = db.query(MePeriodicRecord).filter(
+            MePeriodicRecord.household_id == hh_id,
+            MePeriodicRecord.indicator_code == "CS-C02",
+        ).first()
+        if rec:
+            rec.value_num = float(mcnv_sum)
+
+    for bcode, stats in batches.items():
+        mcnv = stats["mcnv"]
+        cp = stats["counterpart"]
+        tot = stats["total"]
+        for bi in db.query(BudgetItem).filter(BudgetItem.dot_ho_tro == bcode).all():
+            if bi.source == "MCNV":
+                bi.planned_vnd = mcnv
+                bi.disbursed_vnd = mcnv
+            else:
+                bi.planned_vnd = cp
+                bi.disbursed_vnd = cp
+        act = db.query(ProjectActivity).filter(ProjectActivity.code == bcode).first()
+        if act:
+            act.budget_planned = tot
+            act.budget_actual = mcnv
+            if bcode == "ACT-2026-02":
+                act.notes = f"MCNV: {_fmt_vnd_vi(mcnv)}đ | Đối ứng: {_fmt_vnd_vi(cp)}đ"
+            else:
+                act.notes = (
+                    f"MCNV: {_fmt_vnd_vi(mcnv)}đ (tổng từ {stats['count']} kế hoạch hộ; "
+                    f"đã gồm vắc-xin/thú y trong kế hoạch hộ, chưa gồm vận chuyển/chi chung) | Đối ứng: {_fmt_vnd_vi(cp)}đ"
+                )
+
+    total_mcnv = sum(v["mcnv"] for v in batches.values())
+    total_cp = sum(v["counterpart"] for v in batches.values())
+    return {
+        "batches": batches,
+        "total_mcnv": total_mcnv,
+        "total_counterpart": total_cp,
+        "total_invest": total_mcnv + total_cp,
+    }
 
 
 def ensure_ho_plans(db: Session):
@@ -101,6 +255,8 @@ def _plan_dict(p: HouseholdProductionPlan, hh_map: dict = None) -> dict:
         "doc_url": p.doc_url,
         "pdf_url": p.pdf_url,
         "cycle_label": p.cycle_label,
+        "batch_code": batch_code_for_cycle(p.cycle_label),
+        "batch_label": batch_display_label(p.cycle_label),
         "status": p.status,
     }
 
@@ -170,6 +326,16 @@ def list_ho_plans(
         by_cat[c]["counterpart"] += p.counterpart_vnd or 0
         by_cat[c]["total"] += p.total_invest_vnd or 0
 
+    by_cycle = {}
+    for p in all_rows:
+        cy = p.cycle_label or "Khác"
+        if cy not in by_cycle:
+            by_cycle[cy] = {"batch_code": batch_code_for_cycle(cy), "batch_label": batch_display_label(cy), "count": 0, "mcnv": 0, "counterpart": 0, "total": 0}
+        by_cycle[cy]["count"] += 1
+        by_cycle[cy]["mcnv"] += p.mcnv_support_vnd or 0
+        by_cycle[cy]["counterpart"] += p.counterpart_vnd or 0
+        by_cycle[cy]["total"] += p.total_invest_vnd or 0
+
     filtered = all_rows
     if category and category != "ALL":
         filtered = [p for p in filtered if p.category == category]
@@ -193,6 +359,7 @@ def list_ho_plans(
             "with_pdf": sum(1 for p in filtered if p.pdf_url),
             "with_doc": sum(1 for p in filtered if p.doc_url),
             "by_category": by_cat,
+            "by_cycle": by_cycle,
             "villages": villages,
             "cycles": cycles,
         },
@@ -228,7 +395,7 @@ def get_ho_plan_templates(db: Session = Depends(get_db), user=Depends(get_curren
 @router.post("")
 def create_ho_plan(payload: HoPlanIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
     require(user, "create", "edit")
-    tot = payload.total_invest_vnd or (payload.mcnv_support_vnd + payload.counterpart_vnd)
+    mcnv_vnd, cp_vnd, tot = compute_plan_totals(payload.budget_rows, payload.mcnv_support_vnd, payload.counterpart_vnd)
     p = HouseholdProductionPlan(
         household_id=payload.household_id,
         category=payload.category,
@@ -247,8 +414,8 @@ def create_ho_plan(payload: HoPlanIn, db: Session = Depends(get_db), user=Depend
         objective=payload.objective,
         advantages=payload.advantages,
         difficulties=payload.difficulties,
-        mcnv_support_vnd=payload.mcnv_support_vnd,
-        counterpart_vnd=payload.counterpart_vnd,
+        mcnv_support_vnd=mcnv_vnd,
+        counterpart_vnd=cp_vnd,
         total_invest_vnd=tot,
         year1_vnd=payload.year1_vnd or tot,
         year2_vnd=payload.year2_vnd,
@@ -262,9 +429,15 @@ def create_ho_plan(payload: HoPlanIn, db: Session = Depends(get_db), user=Depend
         created_by=user.id,
     )
     db.add(p)
+    db.flush()
+    rollup = sync_ho_budget_rollups(db, {p.household_id} if p.household_id else set())
+    audit(
+        db, user, "CREATE", "household_production_plans", p.id,
+        f"Thêm kế hoạch hộ {p.woman_name} ({p.cycle_label}): MCNV={_fmt_vnd_vi(mcnv_vnd)}đ, Đối ứng={_fmt_vnd_vi(cp_vnd)}đ, Tổng={_fmt_vnd_vi(tot)}đ",
+    )
     db.commit()
     db.refresh(p)
-    return {"id": p.id}
+    return {"id": p.id, "rollup": rollup}
 
 
 @router.put("/{plan_id}")
@@ -273,22 +446,42 @@ def update_ho_plan(plan_id: int, payload: HoPlanIn, db: Session = Depends(get_db
     p = db.query(HouseholdProductionPlan).filter(HouseholdProductionPlan.id == plan_id).first()
     if not p:
         raise HTTPException(404, "Không tìm thấy kế hoạch")
+    before_summary = (
+        f"MCNV={_fmt_vnd_vi(p.mcnv_support_vnd)}đ, Đối ứng={_fmt_vnd_vi(p.counterpart_vnd)}đ, "
+        f"Tổng={_fmt_vnd_vi(p.total_invest_vnd)}đ, Đợt={p.cycle_label}"
+    )
+    affected_hh = {p.household_id} if p.household_id else set()
     data = payload.dict()
     b_rows = data.pop("budget_rows", None)
     r_rows = data.pop("risk_rows", None)
     hh_id = data.pop("household_id", None)
     if hh_id is not None:
         p.household_id = hh_id
+        affected_hh.add(hh_id)
     for k, v in data.items():
         setattr(p, k, v)
     if b_rows is not None:
         p.budget_rows_json = json.dumps(b_rows, ensure_ascii=False)
+        effective_rows = b_rows
+    else:
+        effective_rows = json.loads(p.budget_rows_json or "[]")
     if r_rows is not None:
         p.risk_rows_json = json.dumps(r_rows, ensure_ascii=False)
-    if not p.total_invest_vnd:
-        p.total_invest_vnd = (p.mcnv_support_vnd or 0) + (p.counterpart_vnd or 0)
+    mcnv_vnd, cp_vnd, tot = compute_plan_totals(effective_rows, p.mcnv_support_vnd, p.counterpart_vnd)
+    p.mcnv_support_vnd = mcnv_vnd
+    p.counterpart_vnd = cp_vnd
+    p.total_invest_vnd = tot
+    rollup = sync_ho_budget_rollups(db, affected_hh)
+    after_summary = (
+        f"MCNV={_fmt_vnd_vi(p.mcnv_support_vnd)}đ, Đối ứng={_fmt_vnd_vi(p.counterpart_vnd)}đ, "
+        f"Tổng={_fmt_vnd_vi(p.total_invest_vnd)}đ, Đợt={p.cycle_label}"
+    )
+    audit(
+        db, user, "UPDATE", "household_production_plans", p.id,
+        f"Cập nhật kế hoạch hộ {p.woman_name}: [{before_summary}] -> [{after_summary}]",
+    )
     db.commit()
-    return {"ok": True}
+    return {"ok": True, "rollup": rollup}
 
 
 @router.delete("/{plan_id}")
@@ -297,9 +490,14 @@ def delete_ho_plan(plan_id: int, db: Session = Depends(get_db), user=Depends(get
     p = db.query(HouseholdProductionPlan).filter(HouseholdProductionPlan.id == plan_id).first()
     if not p:
         raise HTTPException(404, "Không tìm thấy kế hoạch")
+    hh_id = p.household_id
+    summary = f"Xóa kế hoạch hộ {p.woman_name} ({p.cycle_label}): MCNV={_fmt_vnd_vi(p.mcnv_support_vnd)}đ, Đối ứng={_fmt_vnd_vi(p.counterpart_vnd)}đ"
     db.delete(p)
+    db.flush()
+    rollup = sync_ho_budget_rollups(db, {hh_id} if hh_id else set())
+    audit(db, user, "DELETE", "household_production_plans", plan_id, summary)
     db.commit()
-    return {"ok": True}
+    return {"ok": True, "rollup": rollup}
 
 
 @router.get("/export-excel")

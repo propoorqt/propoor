@@ -74,21 +74,21 @@
       </div>
 
       <div class="kpi-grid" style="margin-bottom:10px;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;">
-        <div class="kpi">
+        <div class="kpi clickable" onclick="HO_P.category='ALL';HO_P.cycle='ALL';HO_P.village='ALL';renderHoPlans()">
           <div class="kpi-val">${s.total_filtered || 0} <span style="font-size:12.5px;color:#475569;font-weight:600;">(${s.total_labor || 0} ${isVi ? "LĐ" : "labor"})</span></div>
           <div class="kpi-lbl">${isVi ? "Tổng mô hình hộ / Lao động" : "Household Plans / Labor"}</div>
         </div>
-        <div class="kpi">
+        <div class="kpi clickable" onclick="openBudgetFiltered('HO','MCNV')" title="${isVi ? "Bấm để mở Bảng Ngân sách MCNV (khối HO)" : "Open MCNV Budget Ledger"}">
           <div class="kpi-val" style="color:#107C41;">${money(s.mcnv_vnd)}</div>
-          <div class="kpi-lbl">${isVi ? "Ngân sách MCNV hỗ trợ" : "MCNV Support Budget"}</div>
+          <div class="kpi-lbl">${isVi ? "Ngân sách MCNV hỗ trợ →" : "MCNV Support Budget →"}</div>
         </div>
-        <div class="kpi">
+        <div class="kpi clickable" onclick="openBudgetFiltered('HO','Hộ/THT đối ứng')" title="${isVi ? "Bấm để mở Bảng Ngân sách Đối ứng (khối HO)" : "Open Counterpart Budget Ledger"}">
           <div class="kpi-val" style="color:#B45309;">${money(s.counterpart_vnd)}</div>
-          <div class="kpi-lbl">${isVi ? "Vốn đối ứng Hộ gia đình" : "Household Counterpart"}</div>
+          <div class="kpi-lbl">${isVi ? "Vốn đối ứng Hộ gia đình →" : "Household Counterpart →"}</div>
         </div>
-        <div class="kpi">
+        <div class="kpi clickable" onclick="openBudgetFiltered('HO','')" title="${isVi ? "Bấm để mở Bảng Ngân sách Tổng (khối HO)" : "Open Full Budget Ledger"}">
           <div class="kpi-val">${money(s.total_invest_vnd)}</div>
-          <div class="kpi-lbl">${isVi ? "Tổng đầu tư / Hồ sơ gốc" : "Total Investment"} (${s.with_doc || 0} Doc, ${s.with_pdf || 0} PDF)</div>
+          <div class="kpi-lbl">${isVi ? "Tổng kinh phí đầu tư →" : "Total Investment →"} (${s.with_doc || 0} Doc, ${s.with_pdf || 0} PDF)</div>
         </div>
       </div>
 
@@ -172,9 +172,9 @@
           </div>
 
           <div class="kpi-grid" style="margin-bottom:12px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;">
-            <div class="kpi"><div class="kpi-val" style="color:#107C41;">${money(p.mcnv_support_vnd)}</div><div class="kpi-lbl">${isVi ? "MCNV hỗ trợ" : "MCNV Support"}</div></div>
-            <div class="kpi"><div class="kpi-val" style="color:#B45309;">${money(p.counterpart_vnd)}</div><div class="kpi-lbl">${isVi ? "Hộ đối ứng" : "Counterpart"}</div></div>
-            <div class="kpi"><div class="kpi-val">${money(p.total_invest_vnd)}</div><div class="kpi-lbl">${isVi ? "Tổng đầu tư 3 năm" : "Total Investment"}</div></div>
+            <div class="kpi clickable" onclick="closeDynModal();openBudgetFiltered('HO','')" title="${isVi ? "Xem Bảng Ngân sách khối HO" : "Open HO Budget Ledger"}"><div class="kpi-val" style="color:#0F172A;">${money(p.total_invest_vnd)}</div><div class="kpi-lbl">${isVi ? "Tổng kinh phí →" : "Total Budget →"}</div></div>
+            <div class="kpi clickable" onclick="closeDynModal();openBudgetFiltered('HO','MCNV')" title="${isVi ? "Xem Bảng Ngân sách MCNV" : "Open MCNV Budget"}"><div class="kpi-val" style="color:#107C41;">${money(p.mcnv_support_vnd)}</div><div class="kpi-lbl">${isVi ? "Tiền MCNV hỗ trợ →" : "MCNV Support →"}</div></div>
+            <div class="kpi clickable" onclick="closeDynModal();openBudgetFiltered('HO','Hộ/THT đối ứng')" title="${isVi ? "Xem Bảng Ngân sách Đối ứng" : "Open Counterpart Budget"}"><div class="kpi-val" style="color:#B45309;">${money(p.counterpart_vnd)}</div><div class="kpi-lbl">${isVi ? "Vốn đối ứng hộ →" : "Counterpart →"}</div></div>
             <div class="kpi"><div class="kpi-val">${p.members_count || 4} / ${p.labor_count || 2}</div><div class="kpi-lbl">${isVi ? "Nhân khẩu / Lao động" : "Members / Labor"}</div></div>
           </div>
 
@@ -206,11 +206,19 @@
               <div class="tbl-wrap"><table>
                 <thead><tr><th>#</th><th>${isVi ? "Hạng mục" : "Item"}</th><th>${isVi ? "ĐVT" : "Unit"}</th><th class="num">${isVi ? "SL" : "Qty"}</th><th>${isVi ? "Nguồn" : "Source"}</th><th class="num">${isVi ? "Thành tiền" : "Total"}</th></tr></thead>
                 <tbody>
-                  ${bRows.map(b => `<tr>
+                  ${bRows.map(b => {
+                    const isMcnvRow = (b.source || "").toLowerCase().includes("mcnv");
+                    return `<tr>
                     <td>${esc(b.stt)}</td><td><b>${esc(b.item)}</b></td><td>${esc(b.unit)}</td>
-                    <td class="num">${esc(b.qty)}</td><td><span class="badge">${esc(b.source)}</span></td><td class="num"><b>${esc(b.total)}</b></td>
-                  </tr>`).join("")}
+                    <td class="num">${esc(b.qty)}</td><td><span class="badge ${isMcnvRow ? "ok" : "warn"}">${esc(b.source)}</span></td><td class="num" style="color:${isMcnvRow ? "#107C41" : "#B45309"};"><b>${esc(b.total)}</b></td>
+                  </tr>`;
+                  }).join("")}
                 </tbody>
+                <tfoot>
+                  <tr style="background:#F0FDF4;"><td colspan="5" style="text-align:right;font-weight:700;color:#166534;">${isVi ? "Cộng tiền MCNV hỗ trợ:" : "Subtotal MCNV:"}</td><td class="num" style="font-weight:800;color:#107C41;">${money(p.mcnv_support_vnd)}</td></tr>
+                  <tr style="background:#FFFBEB;"><td colspan="5" style="text-align:right;font-weight:700;color:#92400E;">${isVi ? "Cộng vốn đối ứng hộ:" : "Subtotal Counterpart:"}</td><td class="num" style="font-weight:800;color:#B45309;">${money(p.counterpart_vnd)}</td></tr>
+                  <tr style="background:#F8FAFC;"><td colspan="5" style="text-align:right;font-weight:800;">${isVi ? "Tổng kinh phí đợt:" : "Total Budget:"}</td><td class="num" style="font-weight:800;">${money(p.total_invest_vnd)}</td></tr>
+                </tfoot>
               </table></div>` : `<div class="muted" style="font-size:12.5px;">${isVi ? "Chưa có bảng dự toán chi tiết. Bấm «Sửa Dự toán» để nhập hoặc nạp mẫu theo mô hình." : "No budget items yet."}</div>`}
           </div>
 
@@ -590,7 +598,9 @@
       else await api("/api/ho-plans", { method: "POST", body });
       closeDynModal();
       toast(t("saved_ok"));
-      if (document.getElementById("view-ho_plans")?.classList.contains("on")) {
+      if (typeof loadHouseholds === "function") await loadHouseholds().catch(() => {});
+      if (typeof loadBlocksBar === "function") await loadBlocksBar().catch(() => {});
+      if (document.getElementById("v-ho_plans")?.classList.contains("on") || document.getElementById("view-ho_plans")?.classList.contains("on")) {
         await renderHoPlans();
       }
       if (typeof S !== "undefined" && S.profileId && hhIdVal && Number(S.profileId) === Number(hhIdVal) && typeof openProfile === "function") {
@@ -607,6 +617,8 @@
       await api(`/api/ho-plans/${id}`, { method: "DELETE" });
       closeDynModal();
       toast(vi() ? "Đã xóa" : "Deleted");
+      if (typeof loadHouseholds === "function") await loadHouseholds().catch(() => {});
+      if (typeof loadBlocksBar === "function") await loadBlocksBar().catch(() => {});
       await renderHoPlans();
     } catch (err) {
       toast(err.message, true);
