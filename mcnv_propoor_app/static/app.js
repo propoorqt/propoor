@@ -1929,7 +1929,9 @@ function openRoundForm(hhId, roundNumber) {
   S.roundHhId = hhId;
   const vi = getLang() === "vi";
   const rounds = roundForDisplay();
-  const nextN = Math.min(4, (rounds.length ? Math.max(...rounds.map(r => r.round_number)) : 0) + 1);
+  const hhObj = S.hhById[hhId];
+  const maxDone = rounds.length ? Math.max(...rounds.map(r => r.round_number)) : Number(hhObj?.rounds_done || 0);
+  const nextN = Math.min(4, maxDone + 1);
   const phaseLbl = vi
     ? { 1: "Đợt 1 (Đầu kỳ)", 2: "Đợt 2 (Giữa kỳ)", 3: "Đợt 3 (Theo dõi)", 4: "Đợt 4 (Cuối kỳ)" }
     : { 1: "Round 1 (Baseline)", 2: "Round 2 (Midline)", 3: "Round 3 (Follow-up)", 4: "Round 4 (Endline)" };
@@ -2391,18 +2393,193 @@ function renderMe() {
   if ($("me-count")) {
     $("me-count").textContent = rows.length === base.length ? `(${rows.length})` : `(${rows.length}/${base.length})`;
   }
-  $("me-body").innerHTML = rows.length ? rows.map(h => `<tr class="clickable" onclick="openProfile(${h.id})">
+  const isViMe = getLang() === "vi";
+  $("me-body").innerHTML = rows.length ? rows.map(h => {
+    const statusHtml = issueBadges(h) || (h.monitored
+      ? `<span class="badge b-ok">${esc(isViMe ? "Đang theo dõi" : "Monitored")}</span>`
+      : `<span class="badge b-mute">${esc(t("f_mon_not"))}</span>`);
+    return `<tr class="clickable" onclick="openProfile(${h.id})">
     <td><b>${esc(h.smart_id)}</b></td><td>${esc(nm(h, "village"))}</td><td>${esc(h.head_name)}</td>
     <td class="ctr">${h.rounds_done} ${esc(t("me_of4"))}</td><td>${esc(h.last_round_date || "–")}</td>
     <td style="min-width:110px">${h.monitored ? h.progress + "%" + progBar(h.progress) : "–"}</td>
-    <td>${esc(tv(h.health_status))}</td><td>${issueBadges(h) || (h.monitored ? "" : `<span class="badge b-mute">${esc(t("f_mon_not"))}</span>`)}${h.overdue ? ` <span class="badge b-bad">${esc(t("badge_overdue"))}</span>` : ""}</td>
+    <td>${esc(tv(h.health_status))}</td>
+    <td class="clickable" onclick="event.stopPropagation();openMeQuickActionModal(${h.id})" title="${esc(isViMe ? "Bấm để thực hiện giám sát ngay, thăm vườn hoặc xem hoạt động kế hoạch liên quan" : "Click to start monitoring, garden visit, or related planned activities")}">
+      <div style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;cursor:pointer;padding:2px 4px;border-radius:6px;transition:background .15s;" onmouseover="this.style.background='#F0FDF4'" onmouseout="this.style.background=''">
+        ${statusHtml}${h.overdue ? ` <span class="badge b-bad">${esc(t("badge_overdue"))}</span>` : ""}<span style="font-size:11px;color:#1B5E20;font-weight:800;">→</span>
+      </div>
+    </td>
     <td>${esc(tv(h.needs_support))}</td>
     <td style="white-space:nowrap;" onclick="event.stopPropagation()">
       ${can("edit", "create") ? `<button type="button" class="btn ghost sm" onclick="openRoundForm(${h.id})">+ Thăm hộ</button>` : `<button type="button" class="btn ghost sm" onclick="openProfile(${h.id})">🔍 Xem</button>`}
-    </td></tr>`).join("") : `<tr><td colspan="10" class="empty">${esc(t("common_none"))}</td></tr>`;
+    </td></tr>`;
+  }).join("") : `<tr><td colspan="10" class="empty">${esc(t("common_none"))}</td></tr>`;
   if ($("btn-me-add-round")) $("btn-me-add-round").style.display = can("edit", "create") ? "" : "none";
   if ($("btn-me-add-act")) $("btn-me-add-act").style.display = can("edit", "create") ? "" : "none";
 }
+
+window.openMeQuickActionModal = async function (hhId) {
+  const h = S.hhById[hhId];
+  if (!h) return;
+  const vi = getLang() === "vi";
+  const grp = h.target_group_code || "HO";
+  const editable = can("edit", "create") && !h.archived_at;
+  const nextRound = Math.min(4, Number(h.rounds_done || 0) + 1);
+  const closeMeQa = "document.getElementById('modal-me-quick')?.remove();";
+
+  let gardenTitle = vi ? "Thăm vườn / Nhật ký sản xuất" : "Garden Visit / Production Log";
+  let gardenSub = vi ? "Ghi nhận thăm vườn, chuồng trại, diễn biến mô hình" : "Record garden/farm visit & livelihood progress";
+  let gardenClick = `${closeMeQa}openHhChildProdModal(${h.id},'production')`;
+  if (grp === "THT") {
+    gardenTitle = vi ? "Thăm vườn ươm / Nhật ký THT" : "Nursery Visit / THT Log";
+    gardenSub = vi ? "Mở sổ sản xuất, vườn ươm & vật tư Tổ hợp tác" : "Open THT nursery & production notebook";
+    gardenClick = `${closeMeQa}if(typeof OPS!=='undefined')OPS.thtSection='prod';go('propoor_ops')`;
+  } else if (grp === "MN") {
+    gardenTitle = vi ? "Thăm vườn rau sạch Mầm non" : "Kindergarten Clean Garden";
+    gardenSub = vi ? "Ghi nhận chăm sóc & thu hoạch vườn rau trường" : "Record school clean garden log";
+    gardenClick = `${closeMeQa}if(typeof MN!=='undefined'){MN.filterSchool='${h.id}';MN.tab='garden';}go('mn_milk')`;
+  }
+
+  const extraChips = [];
+  if (editable && (grp === "HO" || grp === "NT")) {
+    extraChips.push(`<button type="button" class="btn ghost sm" onclick="${closeMeQa}openHhChildProdModal(${h.id},'training')">🎓 ${vi ? "+ Tập huấn kỹ thuật" : "+ Training"}</button>`);
+    extraChips.push(`<button type="button" class="btn ghost sm" onclick="${closeMeQa}openHhChildProdModal(${h.id},'fixed_asset')">🚜 ${vi ? "+ Tài sản / Vật tư" : "+ Asset / Input"}</button>`);
+  } else if (editable && grp === "MN") {
+    extraChips.push(`<button type="button" class="btn ghost sm" onclick="${closeMeQa}if(typeof MN!=='undefined'){MN.filterSchool='${h.id}';MN.tab='milk';}go('mn_milk')">🥛 ${vi ? "Ghi nhận Nấu sữa hạt" : "Nut Milk Log"}</button>`);
+  }
+  extraChips.push(`<button type="button" class="btn ghost sm" onclick="${closeMeQa}openProfile(${h.id})">👤 ${vi ? "Hồ sơ & Dự toán hộ" : "Profile & Budget"}</button>`);
+  extraChips.push(`<button type="button" class="btn ghost sm" onclick="${closeMeQa}focusHH(${h.id})">📍 ${vi ? "Xem trên Bản đồ" : "View on Map"}</button>`);
+
+  const statusChips = `${issueBadges(h) || (h.monitored
+    ? `<span class="badge b-ok">${esc(vi ? "Đang theo dõi" : "Monitored")}</span>`
+    : `<span class="badge b-mute">${esc(t("f_mon_not"))}</span>`)}${h.overdue ? ` <span class="badge b-bad">${esc(t("badge_overdue"))}</span>` : ""}`;
+
+  document.getElementById("modal-me-quick")?.remove();
+  const html = `
+    <div class="modal-backdrop on" id="modal-me-quick" onclick="if(event.target===this)this.remove()">
+      <div class="modal-box" style="max-width:660px;width:95vw;max-height:92vh;overflow-y:auto;">
+        <div class="modal-head">
+          <h3>⚡ ${vi ? "Thực hiện Giám sát & Hoạt động Thực địa" : "Quick Field Monitoring & Actions"}</h3>
+          <button type="button" class="x-btn" onclick="document.getElementById('modal-me-quick')?.remove()">✕</button>
+        </div>
+
+        <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px;margin-bottom:12px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div>
+              <b style="color:#1B5E20;font-size:15px;">${esc(h.smart_id)}</b>
+              <span style="font-weight:700;margin-left:6px;">${esc(h.beneficiary_woman_name || h.head_name)}</span>
+              ${h.beneficiary_woman_name && h.head_name && h.beneficiary_woman_name !== h.head_name ? `<span class="muted" style="font-size:12px;"> (${vi ? "Chủ hộ" : "Head"}: ${esc(h.head_name)})</span>` : ""}
+            </div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">${statusChips}</div>
+          </div>
+          <div class="muted" style="font-size:12.5px;margin-top:4px;">
+            📍 ${esc(nm(h, "village"))} • ${esc(h.model_type || "")} • ${vi ? "Đã thăm:" : "Visits:"} <b>${h.rounds_done || 0}/4</b>${h.monitored ? ` • ${vi ? "Tiến độ:" : "Progress:"} <b>${h.progress || 0}%</b>` : ""}
+          </div>
+        </div>
+
+        ${editable ? `
+        <div style="margin-bottom:12px;">
+          <div style="font-weight:700;font-size:13px;color:#1B5E20;margin-bottom:6px;">1. ${vi ? "Thực hiện ngay tại hiện trường" : "Immediate Field Actions"}</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;">
+            <button type="button" class="btn" style="display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:10px 12px;gap:3px;height:auto;" onclick="${closeMeQa}openRoundForm(${h.id}, ${nextRound})">
+              <span style="font-size:13.5px;font-weight:700;">📊 ${vi ? `Giám sát Đợt ${nextRound}/4 ngay` : `Start Round ${nextRound}/4 Visit`}</span>
+              <span style="font-size:11.5px;opacity:.9;font-weight:400;">${vi ? "Cập nhật tiến độ %, tình trạng & GPS" : "Update progress %, status & GPS"}</span>
+            </button>
+            <button type="button" class="btn ghost" style="display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:10px 12px;gap:3px;height:auto;border-color:#107C41;color:#166534;background:#F0FDF4;" onclick="${gardenClick}">
+              <span style="font-size:13.5px;font-weight:700;">🌱 ${esc(gardenTitle)}</span>
+              <span style="font-size:11.5px;color:#334155;font-weight:400;">${esc(gardenSub)}</span>
+            </button>
+            <button type="button" class="btn ghost" style="display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:10px 12px;gap:3px;height:auto;" onclick="${closeMeQa}openMediaForm(${h.id})">
+              <span style="font-size:13.5px;font-weight:700;">📷 ${vi ? "Chụp / Tải ảnh hiện trường" : "Capture Field Photo (GPS)"}</span>
+              <span style="font-size:11.5px;color:#64748B;font-weight:400;">${vi ? "Đính kèm ảnh có tọa độ GPS cho hộ" : "Attach GPS-watermarked photo"}</span>
+            </button>
+          </div>
+        </div>` : `<div class="muted" style="font-size:12.5px;margin-bottom:10px;">👁️ ${vi ? "Tài khoản chế độ chỉ xem — bạn có thể mở hồ sơ, kế hoạch hộ và chi tiết các hoạt động liên quan bên dưới." : "Read-only mode — you can inspect profile, household plan, and related planned activities below."}</div>`}
+
+        <div id="me-qa-plan-slot" style="margin-bottom:10px;"></div>
+
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+          ${extraChips.join("")}
+        </div>
+
+        <div style="border-top:1px solid #E2E8F0;padding-top:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+            <b style="font-size:13px;color:#1B5E20;">2. ${vi ? "Hoạt động theo Kế hoạch liên quan" : "Related Planned Activities"}</b>
+            <button type="button" class="btn ghost sm" onclick="${closeMeQa}openBlockView('${esc(grp)}','propoor_plan')">📅 ${vi ? "Xem toàn bộ Kế hoạch →" : "All Workplan →"}</button>
+          </div>
+          <div id="me-qa-acts-slot"><div class="muted" style="font-size:12.5px;">${esc(t("common_loading"))}</div></div>
+        </div>
+      </div>
+    </div>`;
+  document.body.insertAdjacentHTML("beforeend", html);
+
+  try {
+    const tasks = [];
+    if (typeof PP !== "undefined") {
+      if (!Array.isArray(PP.activities) || !PP.activities.length) {
+        tasks.push(api("/api/propoor/activities").then(r => { PP.activities = r.activities || r.items || []; }).catch(() => {}));
+      }
+      if (!Array.isArray(PP.indicators) || !PP.indicators.length) {
+        tasks.push(api("/api/propoor/indicators").then(r => { PP.indicators = r.indicators || r.items || []; }).catch(() => {}));
+      }
+    }
+    let linkedPlans = [];
+    if (grp === "HO") {
+      tasks.push(api(`/api/ho-plans?household_id=${h.id}`).then(r => { linkedPlans = r.items || []; }).catch(() => {}));
+    }
+    await Promise.all(tasks);
+    if (!document.getElementById("modal-me-quick")) return;
+
+    const planSlot = document.getElementById("me-qa-plan-slot");
+    if (planSlot && linkedPlans.length) {
+      if (window.HO_P && Array.isArray(window.HO_P.items)) {
+        linkedPlans.forEach(lp => {
+          if (!window.HO_P.items.some(x => x.id === lp.id)) window.HO_P.items.push(lp);
+        });
+      }
+      planSlot.innerHTML = linkedPlans.map(lp => `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:8px;padding:7px 10px;font-size:12.5px;">
+          <div>
+            <b>📋 ${vi ? "Kế hoạch Hộ:" : "Household Plan:"}</b> ${esc(lp.model_title || lp.category)}
+            <span class="muted">(${esc(lp.cycle_label || "")} • MCNV ${num(lp.mcnv_support_vnd)} đ)</span>
+          </div>
+          <button type="button" class="btn ghost sm" onclick="${closeMeQa}if(typeof openHoPlanDetail==='function'){openHoPlanDetail(${lp.id});}else{openBlockView('HO','ho_plans');}">${vi ? "Mở Kế hoạch Hộ →" : "Open Plan →"}</button>
+        </div>`).join("");
+    }
+
+    const actsSlot = document.getElementById("me-qa-acts-slot");
+    if (actsSlot) {
+      const allActs = (typeof PP !== "undefined" && Array.isArray(PP.activities)) ? PP.activities : [];
+      const relActs = allActs
+        .filter(a => a.target_group_code === grp || a.target_group_code === "ALL")
+        .sort((a, b) => {
+          const sa = (a.target_group_code === grp ? 2 : 0) + (a.commune_code === h.commune_code ? 1 : 0);
+          const sb = (b.target_group_code === grp ? 2 : 0) + (b.commune_code === h.commune_code ? 1 : 0);
+          return sb - sa;
+        })
+        .slice(0, 6);
+      if (!relActs.length) {
+        actsSlot.innerHTML = `<div class="muted" style="font-size:12.5px;">${vi ? "Chưa có hoạt động kế hoạch nào cho chuyên đề này." : "No planned activities found for this group."}</div>`;
+      } else {
+        actsSlot.innerHTML = `<div style="display:flex;flex-direction:column;gap:6px;">
+          ${relActs.map(a => `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 10px;border:1px solid #E2E8F0;border-radius:8px;background:#fff;">
+              <div style="min-width:200px;flex:1;">
+                <div style="font-size:13px;"><b>${esc(a.code)}</b> — ${esc(vi ? a.title_vi : (a.title_en || a.title_vi))}</div>
+                <div class="muted" style="font-size:11.5px;">📅 ${esc(a.start_date || "—")} → ${esc(a.end_date || "—")} • <span class="badge">${esc(a.status || "")}</span></div>
+              </div>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                ${editable ? `<button type="button" class="btn sm" onclick="${closeMeQa}if(typeof openActivityEvalForm==='function')openActivityEvalForm(${a.id});">📊 ${vi ? "Giám sát HĐ" : "Evaluate"}</button>` : ""}
+                <button type="button" class="btn ghost sm" onclick="${closeMeQa}if(typeof openPlanDetailModal==='function')openPlanDetailModal(${a.id});">🔍 ${vi ? "Chi tiết" : "Detail"}</button>
+              </div>
+            </div>`).join("")}
+        </div>`;
+      }
+    }
+  } catch (e) {
+    const actsSlot = document.getElementById("me-qa-acts-slot");
+    if (actsSlot) actsSlot.innerHTML = `<div class="muted">${esc(e.message)}</div>`;
+  }
+};
 
 function openMeQuickRound() {
   const activeBlk = (typeof PP !== "undefined" && PP.activeBlock && PP.activeBlock !== "ALL") ? PP.activeBlock : "";
@@ -3868,7 +4045,7 @@ window.setApkUpdateFreq = function (val) {
   toast(getLang() === "vi" ? "Đã lưu lịch kiểm tra cập nhật" : "Update schedule saved");
 };
 
-const APP_WEB_VERSION = 165;
+const APP_WEB_VERSION = 166;
 
 window.checkSoftwareUpdate = async function (silent) {
   if (typeof closeRibbonDropdown === "function") closeRibbonDropdown();
