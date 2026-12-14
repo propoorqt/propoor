@@ -300,6 +300,7 @@ async function go(id) {
   document.body.classList.toggle("map-full", id === "map");
   document.body.classList.toggle("in-portal", id === "portal");
   document.body.classList.toggle("in-workspace", id !== "portal");
+  if (typeof syncLiveClockPosition === "function") syncLiveClockPosition(id === "portal");
   document.body.classList.remove("sb-open");
   $("mobile-nav").classList.remove("on");
   renderNav();
@@ -4045,7 +4046,7 @@ window.setApkUpdateFreq = function (val) {
   toast(getLang() === "vi" ? "Đã lưu lịch kiểm tra cập nhật" : "Update schedule saved");
 };
 
-const APP_WEB_VERSION = 166;
+const APP_WEB_VERSION = 167;
 
 window.checkSoftwareUpdate = async function (silent) {
   if (typeof closeRibbonDropdown === "function") closeRibbonDropdown();

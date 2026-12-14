@@ -151,13 +151,31 @@ function renderPortal() {
     canV("propoor_photos") ? `<button class="btn" onclick="openProjectWide('propoor_photos')">📷 ${vi ? "Thư viện ảnh" : "Photo Gallery"} (${photoCnt})</button>` : "",
   ].filter(Boolean).join("");
 
+  const clk = $("pp-live-clock");
+  const tabsRow = $("pp-tabs-row");
+  if (clk && tabsRow && clk.parentElement !== tabsRow) tabsRow.appendChild(clk);
+
   host.innerHTML = `
     <div class="pp-portal-bg">
+      <div id="pp-portal-clock-slot" class="pp-portal-clock-slot"></div>
       <div class="pp-portal-grid ${colCls}">${cards}${settingsCard}</div>
       <div class="pp-portal-actions" id="pp-portal-actions">${actionBtns}</div>
     </div>
   `;
+  if (typeof syncLiveClockPosition === "function") syncLiveClockPosition(true);
 }
+
+window.syncLiveClockPosition = function (isPortal) {
+  const clk = $("pp-live-clock");
+  if (!clk) return;
+  if (isPortal) {
+    const slot = $("pp-portal-clock-slot");
+    if (slot && clk.parentElement !== slot) slot.appendChild(clk);
+  } else {
+    const tabsRow = $("pp-tabs-row");
+    if (tabsRow && clk.parentElement !== tabsRow) tabsRow.appendChild(clk);
+  }
+};
 
 function toggleMobileDashboardMenu() {
   const el = $("pp-portal-actions");

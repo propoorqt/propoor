@@ -21,7 +21,7 @@
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.css" />
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.Default.css" />
   <script src="/static/vendor/leaflet.markercluster.js"></script>
-  <script src="/static/i18n.js?v=20261214-166"></script>
+  <script src="/static/i18n.js?v=20261214-167"></script>
   <style>
     :root {
       --g: #1B5E20;
@@ -2304,15 +2304,111 @@
     }
     @media (min-width: 769px) {
       body.in-portal main { position: relative; }
-      body.in-portal .pp-tabs-row {
-        position: absolute;
-        top: 12px;
-        right: 20px;
-        background: transparent;
-        border-bottom: none;
-        padding: 0;
-        z-index: 6;
-      }
+      body.in-portal .pp-tabs-row { display: none !important; }
+    }
+    .pp-portal-clock-slot {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      width: 100%;
+      margin-bottom: 18px;
+      position: relative;
+      z-index: 20;
+    }
+    .pp-portal-clock-slot:empty { display: none; }
+    body.in-portal .pp-portal-clock-slot .pp-live-clock { margin-left: 0; }
+    body.in-portal .pp-portal-clock-slot .pp-clock-pill {
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.96);
+      border-bottom: 3px solid #1B5E20;
+      border-radius: 999px;
+      padding: 7px 22px;
+      gap: 14px;
+      box-shadow: 0 10px 26px rgba(15, 23, 42, 0.22), 0 2px 6px rgba(27, 94, 32, 0.16);
+    }
+    body.in-portal .pp-portal-clock-slot .pp-clock-time {
+      font-size: 20px;
+      letter-spacing: 0.8px;
+      padding-right: 14px;
+      border-right: 1px solid #CBD5E1;
+    }
+    body.in-portal .pp-portal-clock-slot .pp-clock-date {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #1E293B;
+    }
+    body.in-portal .pp-portal-clock-slot .pp-cal-pop {
+      right: auto;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 2300;
+    }
+    /* Pro Executive Topbar Typography & Balance */
+    .topbar.pp-pro-topbar {
+      background: linear-gradient(90deg, #14532D 0%, #1B5E20 48%, #166534 100%);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.16);
+      height: auto;
+      min-height: 88px;
+      padding: 9px 24px;
+      gap: 16px;
+    }
+    .pp-pro-topbar .brand {
+      flex: 0 0 auto;
+      min-width: 0;
+    }
+    .pp-pro-topbar .brand-center {
+      flex: 1;
+      min-width: 0;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 0 10px;
+      cursor: pointer;
+    }
+    .pp-pro-topbar .brand-title {
+      font-size: clamp(20px, 1.65vw, 24px);
+      font-weight: 900;
+      letter-spacing: 2px;
+      line-height: 1.1;
+      color: #FFFFFF;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
+    }
+    .pp-pro-topbar .pp-full-title-top {
+      font-size: clamp(14.5px, 1.15vw, 17px);
+      font-weight: 700;
+      color: #FFFFFF;
+      line-height: 1.32;
+      letter-spacing: 0.15px;
+      max-width: 1020px;
+      text-wrap: balance;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+    }
+    .pp-pro-topbar .brand-sub-pill {
+      display: inline-flex;
+      align-items: center;
+      font-size: clamp(12.5px, 0.95vw, 13.5px);
+      font-weight: 700;
+      color: #DCFCE7;
+      background: rgba(255, 255, 255, 0.13);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      border-radius: 999px;
+      padding: 2px 14px;
+      letter-spacing: 0.35px;
+      margin-top: 2px;
+      line-height: 1.3;
+    }
+    .pp-pro-topbar .brand-spacer {
+      flex: 0 1 110px;
+      min-width: 40px;
+    }
+    @media (min-width: 1440px) {
+      .pp-pro-topbar .brand-spacer { flex: 0 0 230px; }
     }
     body.map-full .pp-tabs-row { display: none !important; }
     .pp-block-tabs {
@@ -2428,7 +2524,7 @@
       }
       .pp-mob-bottom button .ico { font-size: 16px; line-height: 1; }
       .pp-mob-bottom button.active { color: #1B5E20; background: #F0FDF4; }
-      .pp-live-clock, .pp-ticker-bar, .pp-footer, body.in-portal .pp-tabs-row { display: none !important; }
+      .pp-live-clock, .pp-portal-clock-slot, .pp-ticker-bar, .pp-footer, body.in-portal .pp-tabs-row { display: none !important; }
       body.in-workspace .pp-tabs-row { display: none !important; }
       body.in-workspace.mob-menu-open .pp-tabs-row {
         display: block !important;
@@ -2548,8 +2644,8 @@
       .brand img { height: 26px !important; padding: 2px 5px !important; }
       .pp-dofa-badge { min-height: 26px !important; padding: 2px 6px !important; }
       .pp-dofa-badge span { font-size: 10.5px !important; line-height: 1.1 !important; }
-      .brand-center { padding: 0 2px !important; text-align: right !important; }
-      .brand-title { font-size: 14.5px !important; white-space: nowrap; }
+      .brand-center { padding: 0 2px !important; text-align: right !important; align-items: flex-end !important; }
+      .brand-title { font-size: 14.5px !important; letter-spacing: 0.4px !important; white-space: nowrap; }
       .pp-full-title-top, .brand-center small, .brand-spacer { display: none !important; }
       .subbar { padding: 5px 10px !important; gap: 6px !important; }
       .user-badge, .top-right .ribbon-tile-wrap, #btn-settings, #btn-auth-action { display: none !important; }
@@ -2773,30 +2869,29 @@
 </head>
 
 <body>
-  <header class="topbar" style="justify-content:space-between;height:auto;min-height:76px;padding:8px 20px;">
-    <div class="brand" style="min-width:220px;">
+  <header class="topbar pp-pro-topbar">
+    <div class="brand">
       <button class="btn-top" id="nav-toggle" onclick="toggleNav()">☰</button>
       <img src="/static/mcnv_logo.png" alt="MCNV"
         onclick="if(typeof openPortal==='function')openPortal();else go('portal');"
         title="Về Trang chủ / Back to Home"
-        style="height:48px;background:#fff;padding:4px 10px;border-radius:6px;object-fit:contain;cursor:pointer;">
+        style="height:52px;background:#fff;padding:4px 10px;border-radius:7px;object-fit:contain;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.14);">
       <div class="pp-dofa-badge"
         onclick="if(typeof openPortal==='function')openPortal();else go('portal');"
         title="Về Trang chủ / Back to Home"
-        style="display:inline-flex;flex-direction:column;justify-content:center;min-height:48px;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.38);padding:4px 14px;border-radius:6px;line-height:1.2;color:#FFFFFF;cursor:pointer;">
+        style="display:inline-flex;flex-direction:column;justify-content:center;min-height:52px;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.38);padding:4px 14px;border-radius:7px;line-height:1.22;color:#FFFFFF;cursor:pointer;">
         <span data-i18n="partner_dofa_l1" style="font-size:14.5px;font-weight:800;white-space:nowrap;">Sở Ngoại vụ</span>
         <span data-i18n="partner_dofa_l2" style="font-size:14.5px;font-weight:800;white-space:nowrap;">Tỉnh Quảng Trị</span>
       </div>
     </div>
     <div class="brand-center"
       onclick="if(typeof openPortal==='function')openPortal();else go('portal');"
-      title="Về Trang chủ / Back to Home"
-      style="text-align:center;flex:1;padding:0 12px;cursor:pointer;">
-      <div class="brand-title" data-i18n="brand_title" style="font-size:20px;font-weight:800;letter-spacing:0.6px;line-height:1.15;">PRO-POOR</div>
-      <div class="pp-full-title-top" data-i18n="project_full_name" style="font-size:12.5px;font-weight:600;opacity:0.96;line-height:1.25;margin-top:2px;"></div>
-      <small data-i18n="brand_sub" style="font-size:11.5px;opacity:0.85;"></small>
+      title="Về Trang chủ / Back to Home">
+      <div class="brand-title" data-i18n="brand_title">PRO-POOR</div>
+      <div class="pp-full-title-top" data-i18n="project_full_name"></div>
+      <small class="brand-sub-pill" data-i18n="brand_sub"></small>
     </div>
-    <div class="brand-spacer" style="min-width:120px;text-align:right;"></div>
+    <div class="brand-spacer"></div>
   </header>
 
   <div class="ribbon" id="ribbon" style="justify-content:center;gap:16px;padding:10px 24px;"></div>
@@ -3693,15 +3788,15 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261214-166" />
-  <script src="/static/app.js?v=20261214-166"></script>
-  <script src="/static/calculator-money.js?v=20261214-166"></script>
-  <script src="/static/validation-alerts.js?v=20261214-166"></script>
-  <script src="/static/photo-logs.js?v=20261214-166"></script>
-  <script src="/static/operations-suite.js?v=20261214-166"></script>
-  <script src="/static/propoor-blocks.js?v=20261214-166"></script>
-  <script src="/static/mn-kindergarten.js?v=20261214-166"></script>
-  <script src="/static/ho-plans.js?v=20261214-166"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261214-167" />
+  <script src="/static/app.js?v=20261214-167"></script>
+  <script src="/static/calculator-money.js?v=20261214-167"></script>
+  <script src="/static/validation-alerts.js?v=20261214-167"></script>
+  <script src="/static/photo-logs.js?v=20261214-167"></script>
+  <script src="/static/operations-suite.js?v=20261214-167"></script>
+  <script src="/static/propoor-blocks.js?v=20261214-167"></script>
+  <script src="/static/mn-kindergarten.js?v=20261214-167"></script>
+  <script src="/static/ho-plans.js?v=20261214-167"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>
