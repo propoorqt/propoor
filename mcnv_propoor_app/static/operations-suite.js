@@ -520,7 +520,7 @@
                     const pct = totalMemberContrib > 0 ? Math.round(contrib * 1000 / totalMemberContrib) / 10 : 0;
                     const dob = parseDob(m.role_in_model) || (m.birth_year || "");
                     const inKind = parseAssetNote(m.role_in_model);
-                    return `<tr class="clickable" onclick="openThtMemberModal(${idx})" title="${en ? "View member details" : "Xem chi tiết nhân sự"}">
+                    return `<tr class="clickable" data-search="${esc([parseCccd(m.role_in_model), m.role_in_model].filter(Boolean).join(" "))}" onclick="openThtMemberModal(${idx})" title="${en ? "View member details" : "Xem chi tiết nhân sự"}">
                       <td>${idx + 1}</td>
                       <td><b style="color:#1B5E20;text-decoration:underline;">${esc(m.full_name)}</b></td>
                       <td>${esc(dob)}</td>

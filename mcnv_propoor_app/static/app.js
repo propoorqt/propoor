@@ -1459,7 +1459,7 @@ function renderHouseholds() {
         const thtRow0 = rows[0];
         if (thtRow0) {
           thtTopActions.style.display = "inline-flex";
-          thtTopActions.innerHTML = `<button type="button" class="btn sm" onclick="openProfile(${thtRow0.id})">📋 Hồ sơ Tổ &amp; M&amp;E</button><button type="button" class="btn ghost sm" onclick="focusHH(${thtRow0.id})">🗺️ Bản đồ</button>`;
+          thtTopActions.innerHTML = `<button type="button" class="btn ghost sm" onclick="focusHH(${thtRow0.id})">🗺️ Bản đồ</button>`;
         } else {
           thtTopActions.style.display = "none";
           thtTopActions.innerHTML = "";
@@ -1494,7 +1494,7 @@ function renderHouseholds() {
         thtMemHost.innerHTML = `
           <div class="card" style="padding:8px;">
             <div class="tbl-wrap"><table class="pp-mob-cards" data-excel-slot="hl-tht-filter-slot">
-              <thead><tr><th>#</th><th>Hộ gia đình / Chức danh</th><th>Họ và tên</th><th>Ngày sinh</th><th>Giới tính</th><th>CCCD</th><th class="num">Tiền mặt góp (VNĐ)</th><th class="num">%</th><th>Hiện vật / Lao động</th></tr></thead>
+              <thead><tr><th>#</th><th>Họ và tên</th><th>Ngày sinh</th><th>Giới tính</th><th class="num">Tiền mặt góp (VNĐ)</th><th class="num">%</th><th>Hiện vật / Lao động</th></tr></thead>
               <tbody>
                 ${mems.map((m, idx) => {
                   const dob = parseDob(m.role_in_model) || (m.birth_year || "—");
@@ -1502,13 +1502,13 @@ function renderHouseholds() {
                   const inKind = parseInKind(m.role_in_model);
                   const cash = parseCash(m.role_in_model);
                   const pct = totCash > 0 ? Math.round(cash * 1000 / totCash) / 10 : 0;
-                  return `<tr class="clickable" onclick="if(typeof openThtMemberModal==='function'&&OPS._thtContext){openThtMemberModal(${idx});}else{OPS.thtSection='staff';go('propoor_ops');}">
+                  const relStr = String(m.relation || "").trim();
+                  const isLeaderRole = relStr && !/^thành viên(\s+tht)?$/i.test(relStr);
+                  return `<tr class="clickable" data-search="${esc([relStr, cccd, m.role_in_model].filter(Boolean).join(" "))}" onclick="if(typeof openThtMemberModal==='function'&&OPS._thtContext){openThtMemberModal(${idx});}else{OPS.thtSection='staff';go('propoor_ops');}">
                     <td>${idx + 1}</td>
-                    <td data-lbl="Hộ / Chức danh"><span class="badge">${esc(m.relation)}</span></td>
-                    <td data-lbl="Họ và tên"><b>${esc(m.full_name)}</b></td>
+                    <td data-lbl="Họ và tên"><b>${esc(m.full_name)}</b>${isLeaderRole ? ` <span class="badge ok" style="font-size:10.5px;margin-left:4px;">${esc(relStr)}</span>` : ""}</td>
                     <td data-lbl="Ngày sinh">${esc(dob)}</td>
                     <td data-lbl="Giới tính">${esc(m.gender || "—")}</td>
-                    <td data-lbl="CCCD"><code>${esc(cccd)}</code></td>
                     <td class="num" data-lbl="Tiền mặt góp"><b style="color:#107C41;">${num(cash)} đ</b></td>
                     <td class="num" data-lbl="Tỷ lệ">${pct}%</td>
                     <td data-lbl="Hiện vật / LĐ">${esc(inKind)}</td>
@@ -3464,7 +3464,7 @@ function enhanceSingleTable(tbl) {
     const rows = [...tbody.querySelectorAll("tr")];
     rows.forEach(r => {
       if (!q) { r.style.display = ""; return; }
-      const txt = fold(r.innerText || r.textContent || "");
+      const txt = fold((r.innerText || r.textContent || "") + " " + (r.dataset.search || ""));
       r.style.display = txt.includes(q) ? "" : "none";
     });
     const { total, vis } = countRows();
@@ -4046,7 +4046,7 @@ window.setApkUpdateFreq = function (val) {
   toast(getLang() === "vi" ? "Đã lưu lịch kiểm tra cập nhật" : "Update schedule saved");
 };
 
-const APP_WEB_VERSION = 168;
+const APP_WEB_VERSION = 169;
 
 window.checkSoftwareUpdate = async function (silent) {
   if (typeof closeRibbonDropdown === "function") closeRibbonDropdown();

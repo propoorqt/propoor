@@ -126,8 +126,8 @@
           <thead><tr>
             <th>#</th>
             <th>${isVi ? "Mã Thành viên" : "Code ID"}</th>
-            <th>${isVi ? "Phụ nữ hưởng lợi / Chủ hộ" : "Beneficiary / Head"}</th>
-            <th>${isVi ? "Thôn / Xã" : "Village / Commune"}</th>
+            <th>${isVi ? "Phụ nữ hưởng lợi" : "Beneficiary Woman"}</th>
+            <th>${isVi ? "Thôn" : "Village"}</th>
             <th>${isVi ? "Loại hình" : "Model Type"}</th>
             <th>${isVi ? "Thu nhập hiện tại" : "Current Income"}</th>
             <th class="num">${isVi ? "MCNV hỗ trợ" : "MCNV Support"}</th>
@@ -137,16 +137,13 @@
           </tr></thead>
           <tbody>
             ${HO_P.items.map((p, idx) => `
-              <tr class="clickable" onclick="openHoPlanDetail(${p.id})" title="${isVi ? "Bấm để xem chi tiết & in PDF" : "Click to view details & print PDF"}">
+              <tr class="clickable" data-search="${esc([p.head_name, p.phone, p.commune_name, p.cycle_label, p.model_title].filter(Boolean).join(" "))}" onclick="openHoPlanDetail(${p.id})" title="${isVi ? "Bấm để xem chi tiết & in PDF" : "Click to view details & print PDF"}">
                 <td>${idx + 1}</td>
                 <td onclick="if(${p.household_id ? "true" : "false"}){event.stopPropagation();openProfile(${p.household_id});}">
                   ${p.smart_id ? `<b class="badge ok" style="cursor:pointer;">${esc(p.smart_id)}</b>` : "—"}
                 </td>
-                <td>
-                  <b style="color:#1B5E20;text-decoration:underline;">${esc(p.woman_name)}</b>
-                  <div class="muted" style="font-size:11.5px;">${p.head_name ? `${isVi ? "Chủ hộ:" : "Head:"} ${esc(p.head_name)}` : ""}${p.phone ? ` • ${esc(p.phone)}` : ""}</div>
-                </td>
-                <td><b>${esc(p.village_name || "—")}</b><div class="muted" style="font-size:11.5px;">${esc(p.commune_name)}</div></td>
+                <td><b style="color:#1B5E20;text-decoration:underline;">${esc(p.woman_name)}</b></td>
+                <td>${esc(p.village_name || "—")}</td>
                 <td><span class="badge">${esc(p.category)}</span></td>
                 <td><span style="font-size:12px;">${esc(p.current_income || "—")}</span></td>
                 <td class="num"><b style="color:#107C41;">${money(p.mcnv_support_vnd)}</b></td>
