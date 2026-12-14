@@ -883,7 +883,7 @@ def reset_password(req: ResetPasswordIn, db: Session = Depends(get_db)):
 
 
 def _current_web_version(default: int = 164) -> int:
-    sw_path = os.path.join(BASE_DIR, "static", "sw.js")
+    sw_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "sw.js")
     try:
         with open(sw_path, "r", encoding="utf-8") as f:
             m = re.search(r"mcnv-shell-v(\d+)", f.read())
