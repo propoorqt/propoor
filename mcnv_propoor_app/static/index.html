@@ -21,7 +21,7 @@
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.css" />
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.Default.css" />
   <script src="/static/vendor/leaflet.markercluster.js"></script>
-  <script src="/static/i18n.js?v=20261214-170"></script>
+  <script src="/static/i18n.js?v=20261214-171"></script>
   <style>
     :root {
       --g: #1B5E20;
@@ -2372,12 +2372,11 @@
       cursor: pointer;
     }
     .pp-pro-topbar .brand-top-line {
-      display: inline-flex;
+      position: relative;
+      display: flex;
       align-items: center;
       justify-content: center;
-      gap: 12px;
-      flex-wrap: nowrap;
-      max-width: 100%;
+      width: 100%;
     }
     .pp-pro-topbar .brand-title {
       font-size: clamp(20px, 1.6vw, 25px);
@@ -2410,18 +2409,30 @@
       }
     }
     .pp-pro-topbar .brand-sub-pill {
+      position: absolute;
+      right: 0;
+      top: 50%;
+      transform: translateY(-50%);
       display: inline-flex;
       align-items: center;
-      font-size: clamp(12.5px, 0.92vw, 14px);
+      gap: 5px;
+      font-size: clamp(12px, 0.9vw, 13.5px);
       font-weight: 700;
       color: #DCFCE7;
       background: rgba(255, 255, 255, 0.14);
-      border: 1px solid rgba(255, 255, 255, 0.26);
+      border: 1px solid rgba(255, 255, 255, 0.34);
       border-radius: 999px;
-      padding: 2px 13px;
-      letter-spacing: 0.35px;
+      padding: 3px 13px;
+      letter-spacing: 0.3px;
       line-height: 1.3;
       white-space: nowrap;
+      cursor: pointer;
+      transition: background .15s, border-color .15s, color .15s;
+    }
+    .pp-pro-topbar .brand-sub-pill:hover {
+      background: rgba(255, 255, 255, 0.26);
+      border-color: #FFFFFF;
+      color: #FFFFFF;
     }
     .pp-pro-topbar .brand-spacer {
       display: none;
@@ -2571,10 +2582,21 @@
       table.users-tbl th:nth-child(7), table.users-tbl td:nth-child(7) {
         position: static !important; box-shadow: none !important;
       }
-      body { font-size: 15px !important; }
-      main { padding: 4px !important; }
-      .view.on { padding: 4px 2px !important; }
-      .card { padding: 8px 9px !important; margin-bottom: 8px !important; border-radius: 6px !important; }
+      body { font-size: 14.5px !important; }
+      main { padding: 2px 3px !important; }
+      .view.on { padding: 2px 1px !important; }
+      .card { padding: 6px 6px !important; margin-bottom: 6px !important; border-radius: 6px !important; }
+      .card .card, .psec .card, .psec .rcard, #prof-budget-batches > div { padding: 6px 6px !important; margin-bottom: 6px !important; }
+      .prof-head { padding: 8px 10px !important; }
+      .prof-body { padding: 6px 5px 20px !important; }
+      .psec { padding: 7px 6px !important; margin-bottom: 6px !important; border-radius: 6px !important; }
+      .rcard { padding: 6px 7px !important; margin-bottom: 6px !important; }
+      .kv { grid-template-columns: 102px 1fr !important; gap: 3px 6px !important; font-size: 13px !important; }
+      .modal-backdrop { padding: 4px !important; }
+      .modal-box { width: 100% !important; max-width: 100% !important; max-height: 95vh !important; padding: 10px 8px !important; border-radius: 8px !important; }
+      .modal-box .card, .modal-box .psec { padding: 6px 6px !important; margin-bottom: 6px !important; }
+      .modal-head { padding-bottom: 6px !important; margin-bottom: 8px !important; }
+      .modal-head h3 { font-size: 15px !important; line-height: 1.25 !important; }
       .page-head { gap: 6px !important; margin-bottom: 8px !important; }
       .page-head h2 { font-size: 16px !important; line-height: 1.25; }
       .filters {
@@ -2665,14 +2687,14 @@
       .pp-dofa-badge span { font-size: 10.5px !important; line-height: 1.1 !important; }
       .brand-center { padding: 0 2px !important; text-align: right !important; align-items: flex-end !important; }
       .brand-title { font-size: 14.5px !important; letter-spacing: 0.4px !important; white-space: nowrap; }
-      .pp-full-title-top, .brand-center small, .brand-spacer { display: none !important; }
+      .pp-full-title-top, .brand-center small, .brand-sub-pill, .brand-spacer { display: none !important; }
       .subbar { padding: 5px 10px !important; gap: 6px !important; }
       .user-badge, .top-right .ribbon-tile-wrap, #btn-settings, #btn-auth-action { display: none !important; }
       .pp-sb-mob-actions { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
 
       body.in-portal .pp-portal-bg {
         min-height: calc(100vh - 138px);
-        padding: 12px 12px 16px;
+        padding: 8px 6px 14px;
         justify-content: flex-start;
         background: #DDF0E3;
       }
@@ -2908,7 +2930,9 @@
       title="Về Trang chủ / Back to Home">
       <div class="brand-top-line">
         <span class="brand-title" data-i18n="brand_title">PRO-POOR</span>
-        <small class="brand-sub-pill" data-i18n="brand_sub"></small>
+        <button type="button" class="brand-sub-pill"
+          onclick="event.stopPropagation();if(typeof openMapForBlock==='function'){openMapForBlock((typeof PP!=='undefined'&&PP.activeBlock)||'ALL');}else{go('map');}"
+          title="Mở Bản đồ WebGIS dự án / Open Project WebGIS Map">📍 <span data-i18n="brand_sub">Hướng Phùng &amp; Hướng Lập • Quảng Trị</span></button>
       </div>
       <div class="pp-full-title-top" data-i18n="project_full_name"></div>
     </div>
@@ -3809,15 +3833,15 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261214-170" />
-  <script src="/static/app.js?v=20261214-170"></script>
-  <script src="/static/calculator-money.js?v=20261214-170"></script>
-  <script src="/static/validation-alerts.js?v=20261214-170"></script>
-  <script src="/static/photo-logs.js?v=20261214-170"></script>
-  <script src="/static/operations-suite.js?v=20261214-170"></script>
-  <script src="/static/propoor-blocks.js?v=20261214-170"></script>
-  <script src="/static/mn-kindergarten.js?v=20261214-170"></script>
-  <script src="/static/ho-plans.js?v=20261214-170"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261214-171" />
+  <script src="/static/app.js?v=20261214-171"></script>
+  <script src="/static/calculator-money.js?v=20261214-171"></script>
+  <script src="/static/validation-alerts.js?v=20261214-171"></script>
+  <script src="/static/photo-logs.js?v=20261214-171"></script>
+  <script src="/static/operations-suite.js?v=20261214-171"></script>
+  <script src="/static/propoor-blocks.js?v=20261214-171"></script>
+  <script src="/static/mn-kindergarten.js?v=20261214-171"></script>
+  <script src="/static/ho-plans.js?v=20261214-171"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>

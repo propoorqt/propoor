@@ -4046,7 +4046,7 @@ window.setApkUpdateFreq = function (val) {
   toast(getLang() === "vi" ? "Đã lưu lịch kiểm tra cập nhật" : "Update schedule saved");
 };
 
-const APP_WEB_VERSION = 170;
+const APP_WEB_VERSION = 171;
 
 window.checkSoftwareUpdate = async function (silent) {
   if (typeof closeRibbonDropdown === "function") closeRibbonDropdown();
