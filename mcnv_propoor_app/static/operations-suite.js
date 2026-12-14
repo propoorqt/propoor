@@ -522,7 +522,7 @@
                     const inKind = parseAssetNote(m.role_in_model);
                     return `<tr class="clickable" onclick="openThtMemberModal(${idx})" title="${en ? "View member details" : "Xem chi tiết nhân sự"}">
                       <td>${idx + 1}</td>
-                      <td><b style="color:#1B5E20;text-decoration:underline;">${esc(m.full_name)}</b><div class="muted" style="font-size:11px;">${esc(parseCccd(m.role_in_model) ? "CCCD: " + parseCccd(m.role_in_model) : "")}</div></td>
+                      <td><b style="color:#1B5E20;text-decoration:underline;">${esc(m.full_name)}</b></td>
                       <td>${esc(dob)}</td>
                       <td>${esc(m.gender || "")}</td>
                       <td><span class="badge ${m.relation && !/^Thành viên/i.test(m.relation) ? "ok" : ""}">${esc(m.relation)}</span></td>
