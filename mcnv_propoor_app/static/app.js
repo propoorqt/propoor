@@ -2332,25 +2332,38 @@ function renderMe() {
     return matchHH(h, { commune: val("me-commune") });
   });
   const count = test => base.filter(test).length;
-  const card = (cls, v, l, filterKey) => `<div class="kpi ${cls} clickable" onclick="setMeKpiFilter('${filterKey}')"><div class="kpi-val">${v}</div><div class="kpi-lbl">${esc(l)}</div></div>`;
   const not = count(h => !h.monitored), delayed = count(h => h.delayed), risk = count(h => h.risk_flag);
-  $("me-kpis").innerHTML = card("", `${base.length - not} / ${base.length}`, t("kpi_monitored_hh"), "monitored") + card(not ? "warn" : "", not, t("kpi_not_monitored"), "not") +
-    card(delayed ? "warn" : "", delayed, t("kpi_delayed"), "delayed") + card(risk ? "bad" : "", risk, t("kpi_risk_alerts"), "risk");
-
-  // computed from the same rows as the table, so the numbers always reconcile with what is listed
   const overdue = count(h => h.overdue), onTime = count(h => h.monitored && h.next_due_date && !h.overdue);
-  const noDue = count(h => h.monitored && !h.next_due_date);
-  $("me-officer-kpis").innerHTML = card("", onTime, t("kpi_me_on_time"), "on_time") + card(overdue ? "bad" : "", overdue, t("kpi_me_overdue"), "overdue") +
-    card(noDue ? "warn" : "", noDue, t("kpi_me_no_schedule"), "no_due") + card(risk ? "bad" : "", risk, t("kpi_me_risk_flagged"), "risk");
-
   const f = val("me-filter");
   if (f) S.meExtraFilter = "";
+  const activeKey = S.meExtraFilter || f || "";
+  const pill = (key, lbl, valTxt, color) => {
+    const isAct = activeKey === key;
+    const st = isAct
+      ? `background:#1B5E20;color:#fff;border-color:#1B5E20;`
+      : `background:#fff;color:#0F172A;border:1px solid #CBD5E1;`;
+    const valSt = isAct ? `color:#fff;` : `color:${color || "#107C41"};`;
+    return `<button type="button" class="btn ghost sm" style="${st}padding:4px 9px;font-size:12.5px;font-weight:600;gap:5px;" onclick="setMeKpiFilter('${isAct ? "" : key}')"><span>${esc(lbl)}:</span><b style="${valSt}">${valTxt}</b></button>`;
+  };
+  $("me-kpis").innerHTML = [
+    pill("monitored", t("kpi_monitored_hh"), `${base.length - not}/${base.length}`, "#107C41"),
+    pill("not", t("kpi_not_monitored"), `${not}`, not ? "#B45309" : "#475569"),
+    pill("on_time", t("kpi_me_on_time"), `${onTime}`, "#107C41"),
+    pill("overdue", t("kpi_me_overdue"), `${overdue}`, overdue ? "#DC2626" : "#475569"),
+    pill("delayed", t("kpi_delayed"), `${delayed}`, delayed ? "#B45309" : "#475569"),
+    pill("risk", t("kpi_risk_alerts"), `${risk}`, risk ? "#DC2626" : "#475569"),
+  ].join("");
+  if ($("me-officer-kpis")) $("me-officer-kpis").innerHTML = "";
+
   const rows = base.filter(h => {
     if (S.meExtraFilter === "on_time") return h.monitored && h.next_due_date && !h.overdue;
     if (S.meExtraFilter === "overdue") return !!h.overdue;
     if (S.meExtraFilter === "no_due") return h.monitored && !h.next_due_date;
     return matchHH(h, { mon: f });
   });
+  if ($("me-count")) {
+    $("me-count").textContent = rows.length === base.length ? `(${rows.length})` : `(${rows.length}/${base.length})`;
+  }
   $("me-body").innerHTML = rows.length ? rows.map(h => `<tr class="clickable" onclick="openProfile(${h.id})">
     <td><b>${esc(h.smart_id)}</b></td><td>${esc(nm(h, "village"))}</td><td>${esc(h.head_name)}</td>
     <td class="ctr">${h.rounds_done} ${esc(t("me_of4"))}</td><td>${esc(h.last_round_date || "–")}</td>

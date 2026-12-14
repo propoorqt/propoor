@@ -383,7 +383,7 @@ Object.assign(I18N.vi, {
   // reports
   rep_title: "Báo cáo & Xuất dữ liệu", rep_summary: "Tổng hợp theo thôn", rep_export_title: "Xuất danh sách hộ (CSV)",
   rep_export_desc: "Danh sách đầy đủ trong phạm vi được phân quyền, mở được bằng Excel. Có chứa thông tin cá nhân, mỗi lần xuất được ghi vào nhật ký.",
-  rep_export_btn: "Tải danh sách hộ (CSV)", rep_export_xlsx_btn: "Tải báo cáo Excel (công thức động)",
+  rep_export_btn: "Tải danh sách hộ (CSV)", rep_export_xlsx_btn: "Tải báo cáo Excel",
   rep_no_export: "Vai trò của bạn chỉ xem báo cáo tổng hợp, không có quyền xuất dữ liệu cá nhân.",
   rep_excel_note: "Báo cáo Excel gồm sheet Tổng hợp (công thức SUM/COUNTIF/SUMIF, tự cập nhật) và sheet Dữ liệu hộ.",
   // admin
@@ -500,7 +500,7 @@ Object.assign(I18N.en, {
   rnd_saved: "Monitoring round saved", rnd_overwrite_hint: "This round already has data; saving will overwrite it",
   rep_title: "Reports & Data Export", rep_summary: "Summary by village", rep_export_title: "Export household list (CSV)",
   rep_export_desc: "Full list within your permitted scope, opens in Excel. Contains personal data; every export is written to the audit log.",
-  rep_export_btn: "Download household list (CSV)", rep_export_xlsx_btn: "Download Excel report (live formulas)",
+  rep_export_btn: "Download household list (CSV)", rep_export_xlsx_btn: "Download Excel report",
   rep_no_export: "Your role can view aggregate reports only and cannot export personal data.",
   rep_excel_note: "The Excel report has a Summary sheet (SUM/COUNTIF/SUMIF formulas, auto-updating) and a Household data sheet.",
   usr_title: "Users & Permissions", usr_add: "+ Add user", usr_roles: "Permission matrix by role",
