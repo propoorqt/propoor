@@ -1397,7 +1397,10 @@ function renderHouseholds() {
   const catBadge = S.modelCatFilter
     ? ` <span class="badge b-ok" style="margin-left:8px">${esc(catLabels[S.modelCatFilter] || S.modelCatFilter)} <button type="button" onclick="S.modelCatFilter='';renderHouseholds()" style="border:none;background:none;color:inherit;font-weight:800;margin-left:4px;cursor:pointer">✕</button></span>`
     : "";
-  $("hl-count").innerHTML = `${rows.length} / ${S.hh.length}${catBadge}`;
+  const blkTotal = activeBlk
+    ? S.hh.filter(h => (h.target_group_code || "HO") === activeBlk).length
+    : S.hh.length;
+  $("hl-count").innerHTML = `${rows.length === blkTotal ? `(${rows.length})` : `(${rows.length}/${blkTotal})`}${catBadge}`;
   $("hl-body").innerHTML = rows.length ? rows.map(h => {
     const phThumb = h.photo_url ? `<img src="${esc(h.photo_url)}" alt="" style="width:30px;height:30px;border-radius:6px;object-fit:cover;border:1px solid #CBD5E1;flex-shrink:0;">` : `<span style="font-size:16px;">🏡</span>`;
     const grp = h.target_group_code || "HO";
@@ -3086,11 +3089,11 @@ function enhanceSingleTable(tbl) {
     return { total: all.length, vis: vis.length };
   };
   const vi = getLang() === "vi";
+  const hideCnt = !!(slotEl && slotEl.getAttribute("data-hide-count") === "1");
   bar.innerHTML = `
-    ${slotEl ? "" : `<span class="excel-fx">fx</span>`}
     <input type="search" class="excel-search" placeholder="${vi ? "🔍 Lọc nhanh dữ liệu trong bảng..." : "🔍 Quick filter table..."}">
     <div class="excel-meta">
-      <span class="excel-count"></span>
+      <span class="excel-count"${hideCnt ? ' style="display:none"' : ""}></span>
       <button type="button" class="btn ghost sm excel-mob-toggle" title="${vi ? "Đổi chế độ Thẻ / Bảng" : "Switch Card / Table view"}">${vi ? "📊 Bảng" : "📊 Table"}</button>
       <button type="button" class="btn ghost sm excel-clear" style="display:none">${vi ? "↺ Xóa lọc" : "↺ Clear"}</button>
     </div>
@@ -3122,7 +3125,9 @@ function enhanceSingleTable(tbl) {
     });
     const { total, vis } = countRows();
     const isVi = getLang() === "vi";
-    cntEl.textContent = q ? `${vis} / ${total} ${isVi ? "dòng" : "rows"}` : `${total} ${isVi ? "dòng" : "rows"}`;
+    if (!hideCnt) {
+      cntEl.textContent = q ? `${vis} / ${total} ${isVi ? "dòng" : "rows"}` : `${total} ${isVi ? "dòng" : "rows"}`;
+    }
     clrBtn.style.display = q ? "" : "none";
     bar.style.display = (!slotEl && !q && total <= 5) ? "none" : "";
   };

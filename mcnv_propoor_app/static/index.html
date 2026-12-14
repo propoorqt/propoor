@@ -21,7 +21,7 @@
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.css" />
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.Default.css" />
   <script src="/static/vendor/leaflet.markercluster.js"></script>
-  <script src="/static/i18n.js?v=20261214-159"></script>
+  <script src="/static/i18n.js?v=20261214-160"></script>
   <style>
     :root {
       --g: #1B5E20;
@@ -3017,13 +3017,13 @@
 
       <!-- HOUSEHOLDS -->
       <section class="view" id="v-households">
-        <div class="page-head">
-          <h2 data-i18n="hh_title"></h2>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <div class="page-head" style="gap:8px;">
+          <h2 style="margin:0;white-space:nowrap;"><span data-i18n="hh_title"></span> <span id="hl-count" style="font-size:15px;font-weight:700;color:#107C41;"></span></h2>
+          <div id="hl-filter-slot" class="excel-inline-slot" data-hide-count="1" style="margin-left:0;flex:1 1 220px;max-width:380px;justify-content:flex-start;"></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-left:auto;">
             <button type="button" class="btn ghost sm" id="mob-hh-filter-btn" onclick="document.querySelector('#v-households .filters')?.classList.toggle('mob-open')">🔽 Bộ lọc</button>
-            <button class="btn ghost" id="btn-archived" onclick="openArchived()" data-i18n="ar_list"></button>
-            <button class="btn ghost" id="btn-export-filtered" onclick="exportFiltered()" data-i18n="btn_export_filtered"></button>
-            <button class="btn" id="btn-add-hh" onclick="openHhForm()" data-i18n="btn_add_hh2"></button>
+            <button class="btn ghost sm" id="btn-export-filtered" onclick="exportFiltered()" data-i18n="btn_export_filtered"></button>
+            <button class="btn sm" id="btn-add-hh" onclick="openHhForm()" data-i18n="btn_add_hh2"></button>
           </div>
         </div>
         <div class="filters">
@@ -3044,10 +3044,10 @@
           <select id="hl-hhstatus" data-all="th_hhstatus" onchange="renderHouseholds()"></select>
           <select id="hl-ver" data-all="f_verified" onchange="renderHouseholds()"></select>
           <select id="hl-gps" data-all="th_gps" onchange="renderHouseholds()"></select>
+          <button class="btn ghost sm" id="btn-archived" onclick="openArchived()" data-i18n="ar_list"></button>
         </div>
-        <div class="muted" id="hl-count" style="margin-bottom:6px"></div>
         <div class="tbl-wrap">
-          <table>
+          <table data-excel-slot="hl-filter-slot">
             <thead>
               <tr>
                 <th data-i18n="th_smart_id"></th>
@@ -3084,12 +3084,15 @@
         </div>
         <div class="kpi-grid" id="me-kpis"></div>
         <div class="kpi-grid" id="me-officer-kpis"></div>
-        <div class="filters" style="max-width:560px">
-          <select id="me-commune" data-all="f_commune" onchange="renderMe()"></select>
-          <select id="me-filter" data-all="f_monitoring" onchange="renderMe()"></select>
+        <div class="pp-toolbar-row">
+          <div class="filters" style="margin:0;max-width:480px;flex:0 1 auto;">
+            <select id="me-commune" data-all="f_commune" onchange="renderMe()"></select>
+            <select id="me-filter" data-all="f_monitoring" onchange="renderMe()"></select>
+          </div>
+          <div id="me-filter-slot" class="excel-inline-slot"></div>
         </div>
         <div class="tbl-wrap">
-          <table>
+          <table data-excel-slot="me-filter-slot">
             <thead>
               <tr>
                 <th data-i18n="th_smart_id"></th>
@@ -3115,9 +3118,12 @@
           <h2 data-i18n="rep_title"></h2>
         </div>
         <div class="card" style="margin-bottom:14px">
-          <h3 data-i18n="rep_summary" style="margin-bottom:8px"></h3>
+          <div class="pp-toolbar-row">
+            <h3 data-i18n="rep_summary" style="margin:0"></h3>
+            <div id="rep-filter-slot" class="excel-inline-slot"></div>
+          </div>
           <div class="tbl-wrap">
-            <table>
+            <table data-excel-slot="rep-filter-slot">
               <thead>
                 <tr>
                   <th data-i18n="th_commune"></th>
@@ -3150,12 +3156,15 @@
           <h2 data-i18n="fr_title"></h2><button class="btn ghost" id="fr-export" onclick="Forms.exportAll()" data-i18n="fr_export"></button>
         </div>
         <div class="btn-row" id="fr-new" style="margin:0 0 12px"></div>
-        <div class="filters" style="max-width:720px">
-          <select id="fr-template" data-all="fr_template" onchange="Forms.render()"></select>
-          <select id="fr-status" data-all="fr_status" onchange="Forms.render()"></select>
+        <div class="pp-toolbar-row">
+          <div class="filters" style="margin:0;max-width:520px;flex:0 1 auto;">
+            <select id="fr-template" data-all="fr_template" onchange="Forms.render()"></select>
+            <select id="fr-status" data-all="fr_status" onchange="Forms.render()"></select>
+          </div>
+          <div id="fr-filter-slot" class="excel-inline-slot"></div>
         </div>
         <div class="tbl-wrap">
-          <table>
+          <table data-excel-slot="fr-filter-slot">
             <thead>
               <tr>
                 <th data-i18n="fr_template"></th>
@@ -3175,11 +3184,12 @@
       <section class="view" id="v-quality">
         <div class="page-head">
           <h2 data-i18n="q_title"></h2>
+          <div id="q-filter-slot" class="excel-inline-slot"></div>
         </div>
-        <p class="muted" style="margin-bottom:10px" data-i18n="q_hint"></p>
-        <div class="btn-row" id="q-filters" style="margin:0 0 12px"></div>
+        <p class="muted" style="margin-bottom:8px" data-i18n="q_hint"></p>
+        <div class="btn-row" id="q-filters" style="margin:0 0 10px"></div>
         <div class="tbl-wrap">
-          <table>
+          <table data-excel-slot="q-filter-slot">
             <thead>
               <tr>
                 <th data-i18n="th_smart_id"></th>
@@ -3681,15 +3691,15 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261214-159" />
-  <script src="/static/app.js?v=20261214-159"></script>
-  <script src="/static/calculator-money.js?v=20261214-159"></script>
-  <script src="/static/validation-alerts.js?v=20261214-159"></script>
-  <script src="/static/photo-logs.js?v=20261214-159"></script>
-  <script src="/static/operations-suite.js?v=20261214-159"></script>
-  <script src="/static/propoor-blocks.js?v=20261214-159"></script>
-  <script src="/static/mn-kindergarten.js?v=20261214-159"></script>
-  <script src="/static/ho-plans.js?v=20261214-159"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261214-160" />
+  <script src="/static/app.js?v=20261214-160"></script>
+  <script src="/static/calculator-money.js?v=20261214-160"></script>
+  <script src="/static/validation-alerts.js?v=20261214-160"></script>
+  <script src="/static/photo-logs.js?v=20261214-160"></script>
+  <script src="/static/operations-suite.js?v=20261214-160"></script>
+  <script src="/static/propoor-blocks.js?v=20261214-160"></script>
+  <script src="/static/mn-kindergarten.js?v=20261214-160"></script>
+  <script src="/static/ho-plans.js?v=20261214-160"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>
