@@ -6,7 +6,8 @@ Idempotent synchronization script for PRO-POOR MCNV Quảng Trị (45 individual
   - Aligns all 42 Batch 2 (Đợt 2) households across households, livelihood_models,
     support_packages, household_production_plans, and me_periodic_records using the
     approved data_45_ho.json & data_ho_plans.json (total MCNV 499,380,003 VND +
-    Counterpart 173,583,000 VND; overall activity ACT-2026-03 MCNV 506,000,000 VND).
+    Counterpart 173,583,000 VND; overall activity ACT-2026-03 MCNV 499,380,003 VND,
+    excluding separate transport/common costs).
   - Fixes the swapped Hồ Thị Xuân production plan links (Batch 1 Hồ Ka Păn vs Batch 2 Hồ Văn Nhục).
   - Updates Hồ Thị Doan (Batch 1, HP05-HO-01, head Hồ Văn Mỳ) to 1,960,000 VND MCNV
     (1 male breeding goat only) and updates Batch 1 totals (9,690,000 VND MCNV).
@@ -293,13 +294,21 @@ def sync_db(db_path: str, app_dir: str) -> None:
             "WHERE dot_ho_tro='ACT-2026-02' AND source!='MCNV'"
         )
         cur.execute(
+            "UPDATE budget_items SET planned_vnd=499380003, disbursed_vnd=499380003 "
+            "WHERE dot_ho_tro='ACT-2026-03' AND source='MCNV'"
+        )
+        cur.execute(
+            "UPDATE budget_items SET planned_vnd=173583000, disbursed_vnd=173583000 "
+            "WHERE dot_ho_tro='ACT-2026-03' AND source!='MCNV'"
+        )
+        cur.execute(
             "UPDATE project_activities SET location_detail='Chênh Vênh - thôn Xa Ry & Ra Ly Rào - thôn Hướng Sơn', "
             "budget_planned=16190000, budget_actual=9690000, notes='MCNV: 9.690.000đ | Đối ứng: 6.500.000đ' "
             "WHERE code='ACT-2026-02'"
         )
         cur.execute(
-            "UPDATE project_activities SET budget_planned=679583000, budget_actual=506000000, "
-            "notes='MCNV: 506.000.000đ (gồm 6.619.997đ thuốc/vắc-xin & vận chuyển chung) | Đối ứng: 173.583.000đ' "
+            "UPDATE project_activities SET budget_planned=672963003, budget_actual=499380003, "
+            "notes='MCNV: 499.380.003đ (đã gồm 8.272.003đ vắc-xin/thú y trong kế hoạch hộ; chưa gồm vận chuyển/chi chung) | Đối ứng: 173.583.000đ' "
             "WHERE code='ACT-2026-03'"
         )
         cur.execute(
@@ -323,12 +332,21 @@ def sync_db(db_path: str, app_dir: str) -> None:
             "FROM household_production_plans"
         ).fetchone()
 
+        after_bi_mcnv = cur.execute(
+            "SELECT COALESCE(SUM(planned_vnd), 0) FROM budget_items WHERE target_group_code='HO' AND source='MCNV'"
+        ).fetchone()[0]
+        after_bi_cp = cur.execute(
+            "SELECT COALESCE(SUM(planned_vnd), 0) FROM budget_items WHERE target_group_code='HO' AND source!='MCNV'"
+        ).fetchone()[0]
+
         assert after_lm == 509070003, f"lm total mismatch: {after_lm}"
         assert round(after_sp_cash) == 509070003, f"sp cash mismatch: {after_sp_cash}"
         assert round(after_sp_cp) == 180083000, f"sp cp mismatch: {after_sp_cp}"
         assert after_pp_mcnv == 509070003, f"pp mcnv mismatch: {after_pp_mcnv}"
         assert after_pp_cp == 180083000, f"pp cp mismatch: {after_pp_cp}"
         assert after_pp_tot == 689153003, f"pp tot mismatch: {after_pp_tot}"
+        assert after_bi_mcnv == 509070003, f"budget_items HO MCNV mismatch: {after_bi_mcnv}"
+        assert after_bi_cp == 180083000, f"budget_items HO CP mismatch: {after_bi_cp}"
 
         # Check zero "tổ dân cư" across all tables
         for (tbl,) in cur.execute("SELECT name FROM sqlite_master WHERE type='table'"):

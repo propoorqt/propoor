@@ -104,7 +104,7 @@ ACTIVITIES_DATA = [
      "Cán bộ dự án, Trưởng thôn Hướng Sơn & Xa Ry", "CS-C02,CS-HO01,CS-HO02", "MCNV + Đối ứng", 16190000, 9690000, "completed", "MCNV: 9.690.000đ | Đối ứng: 6.500.000đ"),
     ("ACT-2026-03", "Hỗ trợ sinh kế hộ cá thể Đợt 2 (42 hộ)", "Individual Household Support Batch 2 (42 HH)",
      "HO", "ALL", "HP04,HP05,HP01,HL01,HL02", "6 điểm thôn tại Hướng Phùng & Hướng Lập", "2026-10-01", "2026-10-31",
-     "Tổ điều phối, Cán bộ hiện trường, 42 hộ hưởng lợi", "CS-C02,CS-C03,CS-HO01,CS-HO02", "MCNV + Đối ứng", 679583000, 506000000, "in_progress", "MCNV: 506.000.000đ (gồm 6.619.997đ thuốc/vắc-xin & vận chuyển chung) | Đối ứng: 173.583.000đ"),
+     "Tổ điều phối, Cán bộ hiện trường, 42 hộ hưởng lợi", "CS-C02,CS-C03,CS-HO01,CS-HO02", "MCNV + Đối ứng", 672963003, 499380003, "in_progress", "MCNV: 499.380.003đ (đã gồm 8.272.003đ vắc-xin/thú y trong kế hoạch hộ; chưa gồm vận chuyển/chi chung) | Đối ứng: 173.583.000đ"),
     ("ACT-2026-04", "Phát triển mô hình Nông trại quy mô nhỏ (2 hộ + 1 hộ theo dõi)", "Smallholder Farm Model Development",
      "NT", "ALL", "HP05,HL01", "Thôn Hướng Sơn & Tà Rùng", "2026-10-01", "2026-12-31",
      "Hồ Văn Ka Rai, Hồ Văn Nghin, Cán bộ kỹ thuật", "CS-NT01,CS-NT02,CS-C04", "MCNV + Đối ứng", 113541000, 39546000, "in_progress", "MCNV: 39.546.000đ | Hộ đối ứng: 73.995.000đ"),
