@@ -21,7 +21,7 @@
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.css" />
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.Default.css" />
   <script src="/static/vendor/leaflet.markercluster.js"></script>
-  <script src="/static/i18n.js?v=20261214-169"></script>
+  <script src="/static/i18n.js?v=20261214-170"></script>
   <style>
     :root {
       --g: #1B5E20;
@@ -2345,15 +2345,15 @@
       transform: translateX(-50%);
       z-index: 2300;
     }
-    /* Pro Executive Topbar Typography & Balance */
+    /* Pro Executive Topbar Typography & Balance — Desktop max 2 bold lines */
     .topbar.pp-pro-topbar {
       background: linear-gradient(90deg, #14532D 0%, #1B5E20 48%, #166534 100%);
       border-bottom: 1px solid rgba(255, 255, 255, 0.18);
       box-shadow: 0 2px 10px rgba(15, 23, 42, 0.16);
       height: auto;
-      min-height: 88px;
-      padding: 9px 24px;
-      gap: 16px;
+      min-height: 76px;
+      padding: 8px 18px;
+      gap: 14px;
     }
     .pp-pro-topbar .brand {
       flex: 0 0 auto;
@@ -2367,48 +2367,67 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 3px;
-      padding: 0 10px;
+      gap: 4px;
+      padding: 0 6px;
       cursor: pointer;
     }
+    .pp-pro-topbar .brand-top-line {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: nowrap;
+      max-width: 100%;
+    }
     .pp-pro-topbar .brand-title {
-      font-size: clamp(20px, 1.65vw, 24px);
+      font-size: clamp(20px, 1.6vw, 25px);
       font-weight: 900;
       letter-spacing: 2px;
-      line-height: 1.1;
+      line-height: 1.08;
       color: #FFFFFF;
       text-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
+      white-space: nowrap;
     }
     .pp-pro-topbar .pp-full-title-top {
-      font-size: clamp(14.5px, 1.15vw, 17px);
-      font-weight: 700;
+      font-size: clamp(13px, 1.02vw, 18px);
+      font-weight: 800;
+      text-transform: uppercase;
       color: #FFFFFF;
-      line-height: 1.32;
-      letter-spacing: 0.15px;
-      max-width: 1020px;
-      text-wrap: balance;
-      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+      line-height: 1.25;
+      letter-spacing: 0.2px;
+      width: 100%;
+      text-align: center;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.20);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    @media (min-width: 769px) and (max-width: 1240px) {
+      .pp-pro-topbar .pp-full-title-top {
+        white-space: normal;
+        font-size: 13px;
+        text-wrap: balance;
+      }
     }
     .pp-pro-topbar .brand-sub-pill {
       display: inline-flex;
       align-items: center;
-      font-size: clamp(12.5px, 0.95vw, 13.5px);
+      font-size: clamp(12.5px, 0.92vw, 14px);
       font-weight: 700;
       color: #DCFCE7;
-      background: rgba(255, 255, 255, 0.13);
-      border: 1px solid rgba(255, 255, 255, 0.24);
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.26);
       border-radius: 999px;
-      padding: 2px 14px;
+      padding: 2px 13px;
       letter-spacing: 0.35px;
-      margin-top: 2px;
       line-height: 1.3;
+      white-space: nowrap;
     }
     .pp-pro-topbar .brand-spacer {
-      flex: 0 1 110px;
-      min-width: 40px;
+      display: none;
     }
-    @media (min-width: 1440px) {
-      .pp-pro-topbar .brand-spacer { flex: 0 0 230px; }
+    @media (min-width: 1680px) {
+      .pp-pro-topbar .brand-spacer { display: block; flex: 0 1 120px; }
     }
     body.map-full .pp-tabs-row { display: none !important; }
     .pp-block-tabs {
@@ -2887,9 +2906,11 @@
     <div class="brand-center"
       onclick="if(typeof openPortal==='function')openPortal();else go('portal');"
       title="Về Trang chủ / Back to Home">
-      <div class="brand-title" data-i18n="brand_title">PRO-POOR</div>
+      <div class="brand-top-line">
+        <span class="brand-title" data-i18n="brand_title">PRO-POOR</span>
+        <small class="brand-sub-pill" data-i18n="brand_sub"></small>
+      </div>
       <div class="pp-full-title-top" data-i18n="project_full_name"></div>
-      <small class="brand-sub-pill" data-i18n="brand_sub"></small>
     </div>
     <div class="brand-spacer"></div>
   </header>
@@ -3788,15 +3809,15 @@
   </div>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261214-169" />
-  <script src="/static/app.js?v=20261214-169"></script>
-  <script src="/static/calculator-money.js?v=20261214-169"></script>
-  <script src="/static/validation-alerts.js?v=20261214-169"></script>
-  <script src="/static/photo-logs.js?v=20261214-169"></script>
-  <script src="/static/operations-suite.js?v=20261214-169"></script>
-  <script src="/static/propoor-blocks.js?v=20261214-169"></script>
-  <script src="/static/mn-kindergarten.js?v=20261214-169"></script>
-  <script src="/static/ho-plans.js?v=20261214-169"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261214-170" />
+  <script src="/static/app.js?v=20261214-170"></script>
+  <script src="/static/calculator-money.js?v=20261214-170"></script>
+  <script src="/static/validation-alerts.js?v=20261214-170"></script>
+  <script src="/static/photo-logs.js?v=20261214-170"></script>
+  <script src="/static/operations-suite.js?v=20261214-170"></script>
+  <script src="/static/propoor-blocks.js?v=20261214-170"></script>
+  <script src="/static/mn-kindergarten.js?v=20261214-170"></script>
+  <script src="/static/ho-plans.js?v=20261214-170"></script>
   <script src="/static/forms.js"></script>
   <script src="/static/safety-ui.js"></script>
   <script src="/static/offline.js"></script>
