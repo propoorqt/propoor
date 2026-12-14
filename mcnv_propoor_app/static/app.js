@@ -1434,13 +1434,30 @@ function renderHouseholds() {
 
   const hlTblWrap = $("hl-body")?.closest(".tbl-wrap");
   if (hlTblWrap) hlTblWrap.style.display = (activeBlk === "THT") ? "none" : "";
+  const hlFilterSlot = $("hl-filter-slot");
+  const thtFilterSlot = $("hl-tht-filter-slot");
+  const thtTopActions = $("hl-tht-top-actions");
+  const btnExpFilt = $("btn-export-filtered");
   const thtMemHost = $("hl-tht-members");
   if (thtMemHost) {
     if (activeBlk === "THT") {
+      if (btnExpFilt) btnExpFilt.style.display = "none";
+      if (hlFilterSlot) hlFilterSlot.style.display = "none";
+      if (thtFilterSlot) thtFilterSlot.style.display = "";
+      if (thtTopActions) {
+        const thtRow0 = rows[0];
+        if (thtRow0) {
+          thtTopActions.style.display = "inline-flex";
+          thtTopActions.innerHTML = `<button type="button" class="btn sm" onclick="openProfile(${thtRow0.id})">📋 Hồ sơ Tổ &amp; M&amp;E</button><button type="button" class="btn ghost sm" onclick="focusHH(${thtRow0.id})">🗺️ Bản đồ</button>`;
+        } else {
+          thtTopActions.style.display = "none";
+          thtTopActions.innerHTML = "";
+        }
+      }
       const mIds = activeTeamObj ? (activeTeamObj.member_households || []) : (rows[0] ? [rows[0].id] : []);
       if (!mIds.length) {
         if (hlTblWrap) hlTblWrap.style.display = "none";
-        $("hl-count").innerHTML = `0 tổ • 0 hộ gia đình (0 thành viên)${catBadge}`;
+        $("hl-count").innerHTML = `(0 thành viên)${catBadge}`;
         thtMemHost.innerHTML = `<div class="card"><div class="empty">${esc(activeTeamObj ? activeTeamObj.name_vi : "Tổ hợp tác này")} hiện chưa có dữ liệu thành viên / hộ tham gia.</div></div>`;
         return;
       }
@@ -1448,9 +1465,10 @@ function renderHouseholds() {
       const memUrl = activeTeamObj ? `/api/ops/members?team_id=${activeTeamObj.id}` : `/api/ops/members?household_id=${mIds[0]}`;
       api(memUrl).then(res => {
         const mems = res.members || [];
-        const thtRow = rows[0];
         if (!mems.length) {
           if (hlTblWrap) hlTblWrap.style.display = "";
+          if (hlFilterSlot) hlFilterSlot.style.display = "";
+          if (thtFilterSlot) thtFilterSlot.style.display = "none";
           thtMemHost.innerHTML = "";
           return;
         }
@@ -1460,22 +1478,10 @@ function renderHouseholds() {
         const parseInKind = txt => /quyền\s*SD\s*đất|đất đai/i.test(String(txt || "")) ? "Quyền SD đất 1.000 m² (10/2026–12/2028) + Lao động" : "Lao động";
         const hhGroups = new Set(mems.map((m, i) => { const mt = String(m.relation || "").match(/(Hộ\s*\d+)/i); return mt ? mt[1] : `mem_${m.id || i}`; })).size;
         const totCash = mems.reduce((s, m) => s + parseCash(m.role_in_model), 0);
-        const masked = mems.some(m => m.private_masked);
-        $("hl-count").innerHTML = `${rows.length} tổ • ${hhGroups} hộ gia đình (${mems.length} thành viên)${catBadge}`;
+        $("hl-count").innerHTML = `(${hhGroups} hộ • ${mems.length} TV)${catBadge}`;
         thtMemHost.innerHTML = `
-          ${thtRow ? `<div class="card" style="margin-bottom:10px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:#F0FDF4;border:1px solid #BBF7D0;">
-            <div style="font-size:13px;"><b>${esc(thtRow.smart_id)}</b> • ${esc(nm(thtRow, "activity"))} (${esc(nm(thtRow, "village"))}) • MCNV: <b style="color:#107C41;">${num(thtRow.support_amount_vnd)} đ</b></div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="btn sm" onclick="openProfile(${thtRow.id})">📋 Hồ sơ Tổ &amp; M&amp;E</button>
-              <button type="button" class="btn ghost sm" onclick="focusHH(${thtRow.id})">🗺️ Bản đồ</button>
-            </div>
-          </div>` : ""}
-          <div class="card">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-              <h3 style="margin:0;color:#1B5E20;">👨‍👩‍👧‍👦 Danh sách Thành viên ${esc(activeTeamObj ? activeTeamObj.name_vi : "Tổ hợp tác")} (${hhGroups} hộ gia đình • ${mems.length} thành viên${masked ? "" : ` • Tổng tiền mặt: ${num(totCash)} đ`})</h3>
-              <button type="button" class="btn ghost sm" onclick="if(typeof setThtSection==='function'){OPS.thtSection='staff';go('propoor_ops');}">📒 Quản lý Nhân sự &amp; Chấm công THT</button>
-            </div>
-            <div class="tbl-wrap"><table class="pp-mob-cards">
+          <div class="card" style="padding:8px;">
+            <div class="tbl-wrap"><table class="pp-mob-cards" data-excel-slot="hl-tht-filter-slot">
               <thead><tr><th>#</th><th>Hộ gia đình / Chức danh</th><th>Họ và tên</th><th>Ngày sinh</th><th>Giới tính</th><th>CCCD</th><th class="num">Tiền mặt góp (VNĐ)</th><th class="num">%</th><th>Hiện vật / Lao động</th></tr></thead>
               <tbody>
                 ${mems.map((m, idx) => {
@@ -1501,6 +1507,13 @@ function renderHouseholds() {
           </div>`;
       }).catch(() => { thtMemHost.innerHTML = ""; });
     } else {
+      if (btnExpFilt) btnExpFilt.style.display = "";
+      if (hlFilterSlot) hlFilterSlot.style.display = "";
+      if (thtFilterSlot) thtFilterSlot.style.display = "none";
+      if (thtTopActions) {
+        thtTopActions.style.display = "none";
+        thtTopActions.innerHTML = "";
+      }
       thtMemHost.innerHTML = "";
     }
   }

@@ -1248,30 +1248,20 @@ async function renderPropoorBudget() {
   const cur = ppCurUnit();
   const activeStyle = "border:2px solid #1B5E20;background:#F0FDF4;";
   host.innerHTML = `
-    <div class="page-head">
-      <h2>${vi ? "Bảng Ngân sách Dự án Pro Poor" : "Pro Poor Project Budget Ledger"}${blkFilter ? ` — ${esc(ppGroupShortLabel(blkFilter))}` : ""}</h2>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-        <select onchange="PP.budgetSourceFilter=this.value;renderPropoorBudget()">
-          <option value="">${vi ? "Tất cả nguồn vốn" : "All sources"}</option>
-          ${sources.map(s => `<option value="${esc(s)}" ${srcFilter === s ? "selected" : ""}>${esc(s)}</option>`).join("")}
-        </select>
-        ${can("create", "edit") ? `<button class="btn" onclick="openBudgetForm()">+ ${vi ? "Thêm khoản ngân sách" : "Add Budget Item"}</button>` : ""}
+    <div class="page-head" style="gap:8px;">
+      <h2 style="margin:0;white-space:nowrap;">${vi ? "Bảng Ngân sách Dự án Pro Poor" : "Pro Poor Project Budget Ledger"}${blkFilter ? ` — ${esc(ppGroupShortLabel(blkFilter))}` : ""}</h2>
+      <div id="pp-budget-filter-slot" class="excel-inline-slot" data-hide-count="1" style="margin-left:0;flex:1 1 200px;max-width:340px;justify-content:flex-start;"></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-left:auto;">
+        ${can("create", "edit") ? `<button class="btn sm" onclick="openBudgetForm()">+ ${vi ? "Thêm khoản ngân sách" : "Add Budget Item"}</button>` : ""}
       </div>
     </div>
     <div class="kpi-grid" style="margin-bottom:10px;">
-      <div class="kpi clickable" style="${!srcFilter ? activeStyle : ""}" onclick="PP.budgetSourceFilter='';renderPropoorBudget()"><div class="lbl">${vi ? `Tổng kinh phí (${cur})` : `Total Budget (${cur})`}</div><div class="val">${ppMoney(rawTotalPlan)}</div></div>
-      <div class="kpi clickable" style="${srcFilter === "MCNV" ? activeStyle : ""}" onclick="PP.budgetSourceFilter='MCNV';renderPropoorBudget()"><div class="lbl">${vi ? `Ngân sách MCNV hỗ trợ (${cur})` : `MCNV Support (${cur})`}</div><div class="val" style="color:#107C41;">${ppMoney(rawMcnvPlan)}</div></div>
-      <div class="kpi clickable" style="${srcFilter === "Hộ/THT đối ứng" ? activeStyle : ""}" onclick="PP.budgetSourceFilter='Hộ/THT đối ứng';renderPropoorBudget()"><div class="lbl">${vi ? `Vốn đối ứng Hộ/THT (${cur})` : `Counterpart (${cur})`}</div><div class="val" style="color:#B45309;">${ppMoney(rawCpPlan)}</div></div>
+      <div class="kpi clickable" style="${!srcFilter ? activeStyle : ""}" title="${vi ? "Bấm để hiển thị tất cả nguồn vốn" : "Show all sources"}" onclick="PP.budgetSourceFilter='';renderPropoorBudget()"><div class="lbl">${vi ? `Tổng kinh phí (${cur})` : `Total Budget (${cur})`}</div><div class="val">${ppMoney(rawTotalPlan)}</div></div>
+      <div class="kpi clickable" style="${srcFilter === "MCNV" ? activeStyle : ""}" title="${vi ? "Bấm để lọc nguồn MCNV" : "Filter MCNV"}" onclick="PP.budgetSourceFilter='MCNV';renderPropoorBudget()"><div class="lbl">${vi ? `Ngân sách MCNV hỗ trợ (${cur})` : `MCNV Support (${cur})`}</div><div class="val" style="color:#107C41;">${ppMoney(rawMcnvPlan)}</div></div>
+      <div class="kpi clickable" style="${srcFilter === "Hộ/THT đối ứng" ? activeStyle : ""}" title="${vi ? "Bấm để lọc vốn đối ứng Hộ/THT" : "Filter Counterpart"}" onclick="PP.budgetSourceFilter='Hộ/THT đối ứng';renderPropoorBudget()"><div class="lbl">${vi ? `Vốn đối ứng Hộ/THT (${cur})` : `Counterpart (${cur})`}</div><div class="val" style="color:#B45309;">${ppMoney(rawCpPlan)}</div></div>
       <div class="kpi clickable" onclick="document.getElementById('pp-budget-table-card')?.scrollIntoView({behavior:'smooth'})"><div class="lbl">${vi ? `Đã giải ngân / Phân bổ (${cur})` : `Disbursed (${cur})`}</div><div class="val">${ppMoney(totDisb)}</div></div>
       <div class="kpi clickable" onclick="document.getElementById('pp-budget-table-card')?.scrollIntoView({behavior:'smooth'})"><div class="lbl">${vi ? `Còn lại (${cur})` : `Remaining (${cur})`}</div><div class="val">${ppMoney(totPlan - totDisb)}</div></div>
       ${(blkFilter === "THT" && !isEmptyTht) ? `<div class="kpi clickable" onclick="OPS.thtSection='staff';go('propoor_ops')"><div class="lbl">${vi ? `Vốn góp TV THT (${cur})` : `THT Equity (${cur})`}</div><div class="val" style="color:#107C41;">${ppMoney(contribVnd)}</div></div>` : ""}
-    </div>
-    <div class="pp-toolbar-row">
-      <div class="pp-chip-row">
-        <button type="button" class="btn sm ${!srcFilter ? "" : "ghost"}" onclick="PP.budgetSourceFilter='';renderPropoorBudget()">${vi ? "Tất cả nguồn" : "All"} (${rawItems.length})</button>
-        ${sources.map(s => `<button type="button" class="btn sm ${srcFilter === s ? "" : "ghost"}" onclick="PP.budgetSourceFilter='${esc(s)}';renderPropoorBudget()">${esc(s)} (${rawItems.filter(x => x.source === s).length})</button>`).join("")}
-      </div>
-      <div id="pp-budget-filter-slot" class="excel-inline-slot"></div>
     </div>
     <div class="card" id="pp-budget-table-card"><div class="tbl-wrap"><table data-excel-slot="pp-budget-filter-slot">
       <thead><tr>
