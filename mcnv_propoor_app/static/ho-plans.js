@@ -47,12 +47,32 @@
     const s = HO_P.summary;
     const byCat = s.by_category || {};
     const isVi = vi();
+    const catMeta = {
+      "Chăn nuôi Bò": [isVi ? "Nuôi Bò" : "Beef Cattle", "🐄"],
+      "Chăn nuôi Lợn": [isVi ? "Nuôi Lợn" : "Pig Farming", "🐷"],
+      "Chăn nuôi Gia cầm (Ngan & Gà)": [isVi ? "Gia cầm (Gà/Ngan)" : "Poultry", "🐓"],
+      "Chăn nuôi Dê": [isVi ? "Nuôi Dê" : "Goat Farming", "🐐"],
+      "Nuôi Cá": [isVi ? "Nuôi Cá" : "Aquaculture", "🐟"],
+      "Trồng trọt": [isVi ? "Trồng trọt" : "Crop Farming", "🌱"],
+    };
+    const preferredOrder = [
+      "Chăn nuôi Bò",
+      "Chăn nuôi Lợn",
+      "Chăn nuôi Gia cầm (Ngan & Gà)",
+      "Chăn nuôi Dê",
+      "Nuôi Cá",
+      "Trồng trọt",
+    ];
+    const dynCatKeys = [
+      ...preferredOrder.filter(k => (byCat[k] || {}).count > 0),
+      ...Object.keys(byCat).filter(k => !preferredOrder.includes(k) && (byCat[k] || {}).count > 0),
+    ];
     const cats = [
       ["ALL", isVi ? "Tất cả" : "All", s.total_all || HO_P.items.length, "📋"],
-      ["Chăn nuôi Bò", isVi ? "Nuôi Bò" : "Beef Cattle", (byCat["Chăn nuôi Bò"] || {}).count || 0, "🐄"],
-      ["Chăn nuôi Lợn", isVi ? "Nuôi Lợn" : "Pig Farming", (byCat["Chăn nuôi Lợn"] || {}).count || 0, "🐷"],
-      ["Chăn nuôi Gia cầm (Ngan & Gà)", isVi ? "Gia cầm (Gà/Ngan)" : "Poultry", (byCat["Chăn nuôi Gia cầm (Ngan & Gà)"] || {}).count || 0, "🐓"],
-      ["Nuôi Cá", isVi ? "Nuôi Cá" : "Aquaculture", (byCat["Nuôi Cá"] || {}).count || 0, "🐟"],
+      ...dynCatKeys.map(k => {
+        const meta = catMeta[k] || [k, "📌"];
+        return [k, meta[0], (byCat[k] || {}).count || 0, meta[1]];
+      }),
     ];
 
     host.innerHTML = `
@@ -78,28 +98,31 @@
           <div class="kpi-val">${s.total_filtered || 0} <span style="font-size:12.5px;color:#475569;font-weight:600;">(${s.total_labor || 0} ${isVi ? "LĐ" : "labor"})</span></div>
           <div class="kpi-lbl">${isVi ? "Tổng mô hình hộ / Lao động" : "Household Plans / Labor"}</div>
         </div>
-        <div class="kpi clickable" onclick="openBudgetFiltered('HO','MCNV')" title="${isVi ? "Bấm để mở Bảng Ngân sách MCNV (khối HO)" : "Open MCNV Budget Ledger"}">
+        <div class="kpi clickable" onclick="openBudgetFiltered('HO','MCNV')" title="${isVi ? "Bấm để mở Bảng Ngân sách MCNV — Hộ cá thể" : "Open MCNV Budget Ledger"}">
           <div class="kpi-val" style="color:#107C41;">${money(s.mcnv_vnd)}</div>
           <div class="kpi-lbl">${isVi ? "Ngân sách MCNV hỗ trợ →" : "MCNV Support Budget →"}</div>
         </div>
-        <div class="kpi clickable" onclick="openBudgetFiltered('HO','Hộ/THT đối ứng')" title="${isVi ? "Bấm để mở Bảng Ngân sách Đối ứng (khối HO)" : "Open Counterpart Budget Ledger"}">
+        <div class="kpi clickable" onclick="openBudgetFiltered('HO','Hộ/THT đối ứng')" title="${isVi ? "Bấm để mở Bảng Ngân sách Đối ứng — Hộ cá thể" : "Open Counterpart Budget Ledger"}">
           <div class="kpi-val" style="color:#B45309;">${money(s.counterpart_vnd)}</div>
           <div class="kpi-lbl">${isVi ? "Vốn đối ứng Hộ gia đình →" : "Household Counterpart →"}</div>
         </div>
-        <div class="kpi clickable" onclick="openBudgetFiltered('HO','')" title="${isVi ? "Bấm để mở Bảng Ngân sách Tổng (khối HO)" : "Open Full Budget Ledger"}">
+        <div class="kpi clickable" onclick="openBudgetFiltered('HO','')" title="${isVi ? "Bấm để mở Bảng Ngân sách Tổng — Hộ cá thể" : "Open Full Budget Ledger"}">
           <div class="kpi-val">${money(s.total_invest_vnd)}</div>
           <div class="kpi-lbl">${isVi ? "Tổng kinh phí đầu tư →" : "Total Investment →"} (${s.with_doc || 0} Doc, ${s.with_pdf || 0} PDF)</div>
         </div>
       </div>
 
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
-        ${cats.map(([val, lbl, cnt, ico]) => `
-          <button type="button" class="btn sm ${HO_P.category === val ? "" : "ghost"}" onclick="HO_P.category='${val}';renderHoPlans()">${ico} ${esc(lbl)} (${cnt})</button>
-        `).join("")}
+      <div class="pp-toolbar-row">
+        <div class="pp-chip-row">
+          ${cats.map(([val, lbl, cnt, ico]) => `
+            <button type="button" class="btn sm ${HO_P.category === val ? "" : "ghost"}" onclick="HO_P.category='${esc(val)}';renderHoPlans()">${ico} ${esc(lbl)} (${cnt})</button>
+          `).join("")}
+        </div>
+        <div id="ho-plans-filter-slot" class="excel-inline-slot"></div>
       </div>
 
       <div class="card">
-        <div class="tbl-wrap"><table>
+        <div class="tbl-wrap"><table data-excel-slot="ho-plans-filter-slot">
           <thead><tr>
             <th>#</th>
             <th>${isVi ? "Mã Thành viên" : "Code ID"}</th>
@@ -172,7 +195,7 @@
           </div>
 
           <div class="kpi-grid" style="margin-bottom:12px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;">
-            <div class="kpi clickable" onclick="closeDynModal();openBudgetFiltered('HO','')" title="${isVi ? "Xem Bảng Ngân sách khối HO" : "Open HO Budget Ledger"}"><div class="kpi-val" style="color:#0F172A;">${money(p.total_invest_vnd)}</div><div class="kpi-lbl">${isVi ? "Tổng kinh phí →" : "Total Budget →"}</div></div>
+            <div class="kpi clickable" onclick="closeDynModal();openBudgetFiltered('HO','')" title="${isVi ? "Xem Bảng Ngân sách Hộ cá thể" : "Open Individual Households Budget Ledger"}"><div class="kpi-val" style="color:#0F172A;">${money(p.total_invest_vnd)}</div><div class="kpi-lbl">${isVi ? "Tổng kinh phí →" : "Total Budget →"}</div></div>
             <div class="kpi clickable" onclick="closeDynModal();openBudgetFiltered('HO','MCNV')" title="${isVi ? "Xem Bảng Ngân sách MCNV" : "Open MCNV Budget"}"><div class="kpi-val" style="color:#107C41;">${money(p.mcnv_support_vnd)}</div><div class="kpi-lbl">${isVi ? "Tiền MCNV hỗ trợ →" : "MCNV Support →"}</div></div>
             <div class="kpi clickable" onclick="closeDynModal();openBudgetFiltered('HO','Hộ/THT đối ứng')" title="${isVi ? "Xem Bảng Ngân sách Đối ứng" : "Open Counterpart Budget"}"><div class="kpi-val" style="color:#B45309;">${money(p.counterpart_vnd)}</div><div class="kpi-lbl">${isVi ? "Vốn đối ứng hộ →" : "Counterpart →"}</div></div>
             <div class="kpi"><div class="kpi-val">${p.members_count || 4} / ${p.labor_count || 2}</div><div class="kpi-lbl">${isVi ? "Nhân khẩu / Lao động" : "Members / Labor"}</div></div>

@@ -605,13 +605,13 @@
             <table>
               <thead><tr><th>Mã</th><th>Hoạt động</th><th>Thời gian</th><th class="num">Dự toán</th><th>Trạng thái</th><th></th></tr></thead>
               <tbody>
-                ${thtActs.map(a => `<tr>
+                ${thtActs.map(a => `<tr class="clickable" onclick="openPlanDetailModal(${a.id})">
                   <td><b>${esc(a.code)}</b></td>
                   <td><b>${esc(a.title_vi)}</b></td>
                   <td>${esc(a.start_date)} → ${esc(a.end_date)}</td>
                   <td class="num">${moneyVal(a.budget_planned)}</td>
                   <td><span class="badge">${esc(a.status)}</span></td>
-                  <td><button type="button" class="btn ghost sm" onclick="openPlanDetailModal(${a.id})">🔍 Chi tiết</button></td>
+                  <td onclick="event.stopPropagation()"><button type="button" class="btn ghost sm" onclick="openPlanDetailModal(${a.id})">🔍 Chi tiết</button></td>
                 </tr>`).join("") || `<tr><td colspan="6" class="empty">Chưa có kế hoạch riêng</td></tr>`}
               </tbody>
             </table>
@@ -1085,14 +1085,14 @@
           <tbody>
             ${acts.map(a => {
               const pct = a.budget_planned > 0 ? Math.round((a.budget_actual || 0) * 100 / a.budget_planned) : 0;
-              return `<tr>
+              return `<tr class="clickable" onclick="openPlanDetailModal(${a.id})">
                 <td><b>${esc(a.code)}</b></td>
                 <td><b>${esc(a.title_vi)}</b></td>
                 <td>${esc(a.start_date)} → ${esc(a.end_date)}</td>
                 <td class="num">${moneyVal(a.budget_planned)}</td>
                 <td class="num">${moneyVal(a.budget_actual)}</td>
                 <td class="num"><b>${pct}%</b></td>
-                <td><button type="button" class="btn ghost sm" onclick="openPlanDetailModal(${a.id})">🔍 Xem chi tiết</button></td>
+                <td onclick="event.stopPropagation()"><button type="button" class="btn ghost sm" onclick="openPlanDetailModal(${a.id})">🔍 Xem chi tiết</button></td>
               </tr>`;
             }).join("")}
           </tbody>

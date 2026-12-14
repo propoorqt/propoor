@@ -2390,8 +2390,20 @@ async function renderReports() {
   const vs = S.dash.charts.village_stats;
   const commune = code => nm(S.meta.communes.find(c => c.code === code) || { name_vi: code, name_en: code }, "name");
   const tot = vs.reduce((a, v) => ({ c: a.c + v.count, m: a.m + v.monitored, b: a.b + v.budget_m, d: a.d + v.delivered_m }), { c: 0, m: 0, b: 0, d: 0 });
-  $("rep-body").innerHTML = vs.map(v => `<tr><td>${esc(commune(v.commune_code))}</td><td>${esc(nm(v, "name"))}</td><td class="num">${v.count}</td><td class="num">${v.monitored}</td><td class="num">${num(v.budget_m)}</td><td class="num">${num(v.delivered_m)}</td></tr>`).join("") +
-    `<tr style="font-weight:800;background:var(--g-soft)"><td colspan="2">${esc(t("common_total"))}</td><td class="num">${tot.c}</td><td class="num">${tot.m}</td><td class="num">${num(Math.round(tot.b * 100) / 100)}</td><td class="num">${num(Math.round(tot.d * 100) / 100)}</td></tr>`;
+  const isViRep = getLang() === "vi";
+  $("rep-body").innerHTML = vs.map(v => `<tr>
+    <td>${esc(commune(v.commune_code))}</td>
+    <td>
+      <b>${esc(nm(v, "name"))}</b>
+      <a class="row-detail-only" href="javascript:void(0)" onclick="goHouseholds({'hl-commune':'${esc(v.commune_code)}','hl-village':'${esc(v.code)}'})">👥 ${isViRep ? "Xem danh sách hộ thôn này →" : "View village households →"}</a>
+      <a class="row-detail-only" href="javascript:void(0)" onclick="if(typeof openVillageOnMap==='function')openVillageOnMap('${esc(v.commune_code)}')">📍 ${isViRep ? "Xem trên Bản đồ" : "View on Map"}</a>
+    </td>
+    <td class="num">${v.count}</td>
+    <td class="num">${v.monitored}</td>
+    <td class="num">${num(v.budget_m)}</td>
+    <td class="num">${num(v.delivered_m)}</td>
+  </tr>`).join("") +
+    `<tr style="font-weight:800;background:var(--g-soft)" data-no-detail="1"><td colspan="2">${esc(t("common_total"))}</td><td class="num">${tot.c}</td><td class="num">${tot.m}</td><td class="num">${num(Math.round(tot.b * 100) / 100)}</td><td class="num">${num(Math.round(tot.d * 100) / 100)}</td></tr>`;
 }
 
 async function downloadFile(path, name) {
@@ -3063,17 +3075,19 @@ function enhanceSingleTable(tbl) {
     wrap.appendChild(tbl);
   }
   const anchor = wrap || tbl;
-  if (!anchor.parentNode || anchor.previousElementSibling?.classList?.contains("excel-bar")) return;
-  const bar = document.createElement("div");
-  bar.className = "excel-bar";
+  const slotId = tbl.getAttribute("data-excel-slot");
+  const slotEl = slotId ? document.getElementById(slotId) : null;
+  if (!slotEl && (!anchor.parentNode || anchor.previousElementSibling?.classList?.contains("excel-bar"))) return;
+  const bar = slotEl || document.createElement("div");
+  if (!slotEl) bar.className = "excel-bar";
   const countRows = () => {
-    const all = [...tbody.querySelectorAll("tr")];
+    const all = [...tbody.querySelectorAll("tr")].filter(r => !r.querySelector("td.empty") && r.getAttribute("data-no-detail") !== "1");
     const vis = all.filter(r => r.style.display !== "none");
     return { total: all.length, vis: vis.length };
   };
   const vi = getLang() === "vi";
   bar.innerHTML = `
-    <span class="excel-fx">fx</span>
+    ${slotEl ? "" : `<span class="excel-fx">fx</span>`}
     <input type="search" class="excel-search" placeholder="${vi ? "🔍 Lọc nhanh dữ liệu trong bảng..." : "🔍 Quick filter table..."}">
     <div class="excel-meta">
       <span class="excel-count"></span>
@@ -3081,7 +3095,7 @@ function enhanceSingleTable(tbl) {
       <button type="button" class="btn ghost sm excel-clear" style="display:none">${vi ? "↺ Xóa lọc" : "↺ Clear"}</button>
     </div>
   `;
-  anchor.parentNode.insertBefore(bar, anchor);
+  if (!slotEl) anchor.parentNode.insertBefore(bar, anchor);
   const inp = bar.querySelector(".excel-search");
   const cntEl = bar.querySelector(".excel-count");
   const clrBtn = bar.querySelector(".excel-clear");
@@ -3110,7 +3124,7 @@ function enhanceSingleTable(tbl) {
     const isVi = getLang() === "vi";
     cntEl.textContent = q ? `${vis} / ${total} ${isVi ? "dòng" : "rows"}` : `${total} ${isVi ? "dòng" : "rows"}`;
     clrBtn.style.display = q ? "" : "none";
-    bar.style.display = (!q && total <= 5) ? "none" : "";
+    bar.style.display = (!slotEl && !q && total <= 5) ? "none" : "";
   };
   inp.addEventListener("input", applyFilter);
   clrBtn.addEventListener("click", () => { inp.value = ""; applyFilter(); });
@@ -3125,7 +3139,7 @@ function enhanceSingleTable(tbl) {
         const txt = (td.innerText || td.textContent || "").trim();
         if (txt && numRe.test(txt)) td.classList.add("num");
       });
-      const isEmptyRow = !r.cells.length || r.querySelector("td.empty") || (r.cells.length === 1 && r.cells[0].colSpan > 1);
+      const isEmptyRow = !r.cells.length || r.querySelector("td.empty") || r.getAttribute("data-no-detail") === "1" || (r.cells.length === 1 && r.cells[0].colSpan > 1);
       if (!isEmptyRow && !r.getAttribute("onclick") && !r.dataset.detailBound) {
         r.dataset.detailBound = "1";
         r.classList.add("clickable");
@@ -3151,31 +3165,85 @@ function openTableRowDetail(tbl, tr) {
   const thead = tbl.tHead;
   const tbody = tbl.tBodies && tbl.tBodies[0];
   const hdrs = thead ? [...thead.querySelectorAll("th")].map(x => (x.textContent || "").replace(/[↑↓⇅]/g, "").trim()) : [];
-  const visRows = tbody ? [...tbody.querySelectorAll("tr")].filter(r => r.style.display !== "none" && !r.querySelector("td.empty") && !(r.cells.length === 1 && r.cells[0].colSpan > 1)) : [tr];
+  const visRows = tbody ? [...tbody.querySelectorAll("tr")].filter(r => r.style.display !== "none" && r.getAttribute("data-no-detail") !== "1" && !r.querySelector("td.empty") && !(r.cells.length === 1 && r.cells[0].colSpan > 1)) : [tr];
   const rowIdx = visRows.indexOf(tr);
 
   const fields = [];
-  const rowLinks = [];
+  const rowActions = [];
+  const seenActionKeys = new Set();
+  let rowImgSrc = "";
+  const isDangerAction = (el, txt) => {
+    const low = (txt || "").toLowerCase();
+    const title = (el.getAttribute("title") || "").toLowerCase();
+    const oc = (el.getAttribute("onclick") || "").toLowerCase();
+    return el.classList.contains("danger") || /🗑️|\bxóa\b|\bdel\b|\bdelete\b/.test(low) || /xóa|delete/.test(title) || /delete\w*\(/.test(oc);
+  };
+
   [...tr.cells].forEach((td, idx) => {
     const label = hdrs[idx] || td.dataset.lbl || `#${idx + 1}`;
-    const link = td.querySelector("a[href]");
-    if (link) rowLinks.push({ href: link.getAttribute("href"), text: link.textContent.trim(), target: link.getAttribute("target") || "" });
-    if (td.querySelector("button, .btn") && !td.textContent.replace(/[🗑️✏️🔍📄]/g, "").trim()) return;
-    if (label === "Thao tác" || label === "Actions") return;
-    const valText = (td.innerText || td.textContent || "").trim() || "—";
-    fields.push({ label, valText, isNum: td.classList.contains("num") });
+    const img = td.querySelector("img[src]");
+    if (img && !rowImgSrc) rowImgSrc = img.getAttribute("src") || "";
+
+    // Collect real external/download links and interactive onclick links/buttons (excluding delete)
+    td.querySelectorAll("a[href], a[onclick], button[onclick]").forEach(el => {
+      const txt = (el.textContent || el.getAttribute("title") || "").trim();
+      if (!txt || isDangerAction(el, txt)) return;
+      const href = el.getAttribute("href") || "";
+      const hasJsHref = !href || href === "#" || href.trim().toLowerCase().startsWith("javascript:");
+      const hasOnclick = !!el.getAttribute("onclick");
+      if (hasJsHref && !hasOnclick) return;
+      const key = `${txt}|${href}|${el.getAttribute("onclick") || ""}`;
+      if (seenActionKeys.has(key)) return;
+      seenActionKeys.add(key);
+      const isPrimary = el.tagName === "A" || txt.includes("→") || txt.includes("Chi tiết") || txt.includes("PDF") || txt.includes("Xem") || txt.includes("Thành viên");
+      rowActions.push({
+        type: (!hasJsHref && !hasOnclick) ? "link" : "trigger",
+        href,
+        target: el.getAttribute("target") || "",
+        text: txt,
+        el,
+        primary: isPrimary,
+      });
+    });
+
+    if (label === "Thao tác" || label === "Actions" || !label) return;
+    const clone = td.cloneNode(true);
+    clone.querySelectorAll("button, .btn, .row-detail-only, .row-detail-ignore, a[href^='javascript:'], input, select").forEach(n => n.remove());
+    const valText = (clone.innerText || clone.textContent || "").replace(/\s+\n/g, "\n").trim();
+    if (!valText && td.querySelector("button, .btn")) return;
+    fields.push({ label, valText: valText || "—", isNum: td.classList.contains("num") });
   });
+
+  // Fallback: if no explicit link/button action was found, promote primary clickable drill-down text (e.g. openProfileByChaId / openPlanDetailModal)
+  if (!rowActions.length) {
+    tr.querySelectorAll(".clickable[onclick]").forEach(el => {
+      const oc = el.getAttribute("onclick") || "";
+      if (!oc || /selectPropoorBlock|openBlockCommune/.test(oc)) return;
+      const txt = (el.textContent || "").trim();
+      if (!txt) return;
+      const key = `click|${oc}`;
+      if (seenActionKeys.has(key)) return;
+      seenActionKeys.add(key);
+      rowActions.push({
+        type: "trigger",
+        text: `🔍 ${vi ? "Mở" : "Open"} ${txt}`,
+        el,
+        primary: true,
+      });
+    });
+  }
 
   const modal = document.createElement("div");
   modal.className = "modal-backdrop on";
   modal.id = "modal-tbl-detail";
   modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
   modal.innerHTML = `
-    <div class="modal-box" style="max-width:640px;max-height:90vh;overflow-y:auto;">
+    <div class="modal-box" style="max-width:660px;max-height:90vh;overflow-y:auto;">
       <div class="modal-head">
         <h3>🔍 ${vi ? "Chi tiết Bản ghi" : "Record Details"}${rowIdx >= 0 ? ` (${rowIdx + 1} / ${visRows.length})` : ""}</h3>
         <button type="button" class="x-btn" onclick="document.getElementById('modal-tbl-detail')?.remove()">✕</button>
       </div>
+      ${rowImgSrc ? `<div style="margin-bottom:10px;text-align:center;"><img src="${esc(rowImgSrc)}" alt="" style="max-height:140px;border-radius:8px;border:1px solid #CBD5E1;object-fit:cover;"></div>` : ""}
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-bottom:14px;">
         ${fields.map(f => `
           <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:6px;padding:8px 10px;">
@@ -3188,13 +3256,25 @@ function openTableRowDetail(tbl, tr) {
           <button type="button" class="btn ghost sm" ${rowIdx <= 0 ? "disabled" : ""} id="tbl-det-prev">← ${vi ? "Trước" : "Prev"}</button>
           <button type="button" class="btn ghost sm" ${rowIdx < 0 || rowIdx >= visRows.length - 1 ? "disabled" : ""} id="tbl-det-next">${vi ? "Tiếp" : "Next"} →</button>
         </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          ${rowLinks.map(l => `<a class="btn sm" href="${esc(l.href)}" ${l.target ? `target="${esc(l.target)}"` : ""}>${esc(l.text || (vi ? "Mở tệp" : "Open"))}</a>`).join("")}
+        <div style="display:flex;gap:6px;flex-wrap:wrap;" id="tbl-det-actions">
+          ${rowActions.map((a, ai) => a.type === "link"
+            ? `<a class="btn ${a.primary ? "" : "ghost "}sm" href="${esc(a.href)}" ${a.target ? `target="${esc(a.target)}"` : ""}>${esc(a.text)}</a>`
+            : `<button type="button" class="btn ${a.primary ? "" : "ghost "}sm" data-row-act="${ai}">${esc(a.text)}</button>`
+          ).join("")}
           <button type="button" class="btn ghost" onclick="document.getElementById('modal-tbl-detail')?.remove()">${vi ? "Đóng" : "Close"}</button>
         </div>
       </div>
     </div>`;
   document.body.appendChild(modal);
+  modal.querySelectorAll("button[data-row-act]").forEach(btn => {
+    const act = rowActions[Number(btn.getAttribute("data-row-act"))];
+    if (act && act.el) {
+      btn.onclick = () => {
+        modal.remove();
+        act.el.click();
+      };
+    }
+  });
   const prevBtn = document.getElementById("tbl-det-prev");
   const nextBtn = document.getElementById("tbl-det-next");
   if (prevBtn && rowIdx > 0) prevBtn.onclick = () => openTableRowDetail(tbl, visRows[rowIdx - 1]);

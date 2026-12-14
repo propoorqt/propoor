@@ -23,6 +23,12 @@ function ppGroupLabel(code) {
   const mapEn = { ALL: "All (4 Thematic Groups)", THT: "Cooperative Groups", HO: "Individual Households", NT: "Smallholder Farms", MN: "Kindergartens" };
   return (vi ? mapVi[code] : mapEn[code]) || code;
 }
+function ppGroupShortLabel(code) {
+  const vi = ppIsVi();
+  const mapVi = { ALL: "Toàn dự án", THT: "Tổ hợp tác", HO: "Hộ cá thể", NT: "Nông trại", MN: "Trường Mầm non" };
+  const mapEn = { ALL: "All Groups", THT: "Cooperatives", HO: "Individual Households", NT: "Smallholder Farms", MN: "Kindergartens" };
+  return (vi ? mapVi[code] : mapEn[code]) || code;
+}
 function ppCommuneLabel(code) {
   const map = { ALL: "Tất cả (2 xã)", HP: "Xã Hướng Phùng", HL: "Xã Hướng Lập" };
   return map[code] || code;
@@ -425,7 +431,7 @@ async function renderPropoorIndicators() {
 
   host.innerHTML = `
     <div class="page-head">
-      <h2>${blkFilter ? `[${esc(ppGroupLabel(blkFilter))}] ` : ""}${vi ? "Báo cáo Hợp nhất & Hệ thống Chỉ số Chuẩn hóa" : "Consolidated Report & M&E Indicators"}</h2>
+      <h2>${vi ? "Báo cáo Hợp nhất & Hệ thống Chỉ số Chuẩn hóa" : "Consolidated Report & M&E Indicators"}${blkFilter ? ` — ${esc(ppGroupShortLabel(blkFilter))}` : ""}</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <a class="btn" href="/api/propoor/export-consolidated" onclick="downloadConsolidatedExcel(event)">${vi ? "Xuất Excel Hợp nhất (04 Chuyên đề)" : "Export Consolidated Excel (4 Groups)"}</a>
       </div>
@@ -454,16 +460,16 @@ async function renderPropoorIndicators() {
           <th>${vi ? "Thao tác" : "Action"}</th>
         </tr></thead>
         <tbody>
-          ${(rep.blocks || []).filter(b => !blkFilter || b.code === blkFilter).map(b => `<tr${blkFilter === b.code ? ' style="background:#F0FDF4;font-weight:700;"' : ""}>
-            <td><b class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="selectPropoorBlock('${esc(b.code)}')">${esc(b.code)}</b></td>
+          ${(rep.blocks || []).filter(b => !blkFilter || b.code === blkFilter).map(b => `<tr class="clickable" onclick="selectPropoorBlock('${esc(b.code)}')"${blkFilter === b.code ? ' style="background:#F0FDF4;font-weight:700;"' : ""}>
+            <td><b style="color:#1B5E20;text-decoration:underline;">${esc(ppGroupShortLabel(b.code))}</b></td>
             <td>${esc(vi ? b.name_vi : b.name_en)}</td>
-            <td style="text-align:right" class="clickable" onclick="selectPropoorBlock('${esc(b.code)}')"><b>${ppFmt(b.total_entities)}</b> ${b.unit_label ? `<span class="muted" style="font-size:11.5px;">${esc(b.unit_label)}</span>` : ""}</td>
-            <td style="text-align:right" class="clickable" onclick="openBlockCommune('${esc(b.code)}','HP')">${ppFmt(b.hp_count)}</td>
-            <td style="text-align:right" class="clickable" onclick="openBlockCommune('${esc(b.code)}','HL')">${ppFmt(b.hl_count)}</td>
-            <td style="text-align:right;color:#107C41;font-weight:700;" class="clickable" onclick="openBudgetFiltered('${esc(b.code)}','MCNV')">${ppMoney(b.mcnv_vnd)}</td>
-            <td style="text-align:right;color:#B45309;" class="clickable" onclick="openBudgetFiltered('${esc(b.code)}','Hộ/THT đối ứng')">${ppMoney(b.counterpart_vnd || 0)}</td>
-            <td style="text-align:right;font-weight:700;" class="clickable" onclick="openBudgetFiltered('${esc(b.code)}','')">${ppMoney(b.total_invest_vnd ?? ((b.mcnv_vnd || 0) + (b.counterpart_vnd || 0)))}</td>
-            <td style="white-space:nowrap;">
+            <td style="text-align:right"><b>${ppFmt(b.total_entities)}</b> ${b.unit_label ? `<span class="muted" style="font-size:11.5px;">${esc(b.unit_label)}</span>` : ""}</td>
+            <td style="text-align:right" class="clickable" onclick="event.stopPropagation();openBlockCommune('${esc(b.code)}','HP')">${ppFmt(b.hp_count)}</td>
+            <td style="text-align:right" class="clickable" onclick="event.stopPropagation();openBlockCommune('${esc(b.code)}','HL')">${ppFmt(b.hl_count)}</td>
+            <td style="text-align:right;color:#107C41;font-weight:700;" class="clickable" onclick="event.stopPropagation();openBudgetFiltered('${esc(b.code)}','MCNV')">${ppMoney(b.mcnv_vnd)}</td>
+            <td style="text-align:right;color:#B45309;" class="clickable" onclick="event.stopPropagation();openBudgetFiltered('${esc(b.code)}','Hộ/THT đối ứng')">${ppMoney(b.counterpart_vnd || 0)}</td>
+            <td style="text-align:right;font-weight:700;" class="clickable" onclick="event.stopPropagation();openBudgetFiltered('${esc(b.code)}','')">${ppMoney(b.total_invest_vnd ?? ((b.mcnv_vnd || 0) + (b.counterpart_vnd || 0)))}</td>
+            <td style="white-space:nowrap;" onclick="event.stopPropagation()">
               <button class="btn ghost sm" onclick="selectPropoorBlock('${esc(b.code)}')">${vi ? "Danh sách" : "List"}</button>
               <button class="btn ghost sm" onclick="openMapForBlock('${esc(b.code)}')">${vi ? "Bản đồ" : "Map"}</button>
             </td>
@@ -505,7 +511,9 @@ async function renderPropoorIndicators() {
         <tbody>
           ${visPeriodic.map(p => `<tr>
             <td><b>${esc(p.chat_id)}</b></td>
-            <td>${p.cha_id && can("view") ? `<b class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="openProfileByChaId('${esc(p.cha_id)}')">${esc(p.cha_id)}</b>` : esc(p.cha_id)}</td>
+            <td>
+              ${p.cha_id && can("view") ? `<b class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="openProfileByChaId('${esc(p.cha_id)}')">${esc(p.cha_id)}</b><a class="row-detail-only" href="javascript:void(0)" onclick="openProfileByChaId('${esc(p.cha_id)}')">👤 ${vi ? "Mở Hồ sơ thành viên →" : "Open Member Profile →"}</a>` : esc(p.cha_id)}
+            </td>
             <td><b class="clickable" style="color:#1B5E20;" onclick="go('propoor_plan')">${esc(p.indicator_code)}</b></td>
             <td>${esc(p.period_code)}</td>
             <td>${esc(p.collected_date)}</td>
@@ -770,21 +778,24 @@ async function renderPropoorPlan() {
 
   host.innerHTML = `
     <div class="page-head">
-      <h2>${blkFilter ? `[${esc(blkFilter)}] ` : ""}${vi ? "Xây dựng Kế hoạch & Quản lý Hoạt động (04 Chuyên đề)" : "Workplan & Activity Management (4 Thematic Groups)"}</h2>
+      <h2>${vi ? "Xây dựng Kế hoạch & Quản lý Hoạt động" : "Workplan & Activity Management"}${blkFilter ? ` — ${esc(ppGroupShortLabel(blkFilter))}` : (vi ? " (04 Chuyên đề)" : " (4 Thematic Groups)")}</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${canEval && visActs.length ? `<button class="btn ghost" onclick="openActivityEvalForm(${visActs[0].id})">+ ${vi ? "Đánh giá Hoạt động & Chỉ số" : "Evaluate Activity & KPIs"}</button>` : ""}
         ${can("create", "edit") ? `<button class="btn" onclick="openActivityForm()">+ ${vi ? "Thêm hoạt động / kế hoạch" : "Add Activity"}</button>` : ""}
       </div>
     </div>
-    <div class="pp-alert-summary">
-      <b>⏱️ ${vi ? "Cảnh báo tiến độ thời gian:" : "Schedule Alerts:"}</b>
-      <span class="pp-alt-badge pp-alt-red">🔴 ${vi ? "Quá hạn" : "Overdue"}: ${cntOver}</span>
-      <span class="pp-alt-badge pp-alt-orange">🟠 ${vi ? "Sắp đến hạn / Chậm" : "Due Soon / Slow"}: ${cntSoon}</span>
-      <span class="pp-alt-badge pp-alt-yellow">🟡 ${vi ? "Sắp tới hạn" : "Upcoming"}: ${cntUp}</span>
-      <span class="pp-alt-badge pp-alt-ok">🟢 ${vi ? "Đúng tiến độ / Xong" : "On Track / Done"}: ${cntOk}</span>
+    <div class="pp-toolbar-row">
+      <div class="pp-alert-summary" style="margin:0;">
+        <b>⏱️ ${vi ? "Tiến độ:" : "Alerts:"}</b>
+        <span class="pp-alt-badge pp-alt-red">🔴 ${vi ? "Quá hạn" : "Overdue"}: ${cntOver}</span>
+        <span class="pp-alt-badge pp-alt-orange">🟠 ${vi ? "Sắp đến hạn" : "Due Soon"}: ${cntSoon}</span>
+        <span class="pp-alt-badge pp-alt-yellow">🟡 ${vi ? "Sắp tới" : "Upcoming"}: ${cntUp}</span>
+        <span class="pp-alt-badge pp-alt-ok">🟢 ${vi ? "Đúng tiến độ" : "On Track"}: ${cntOk}</span>
+      </div>
+      <div id="pp-plan-filter-slot" class="excel-inline-slot"></div>
     </div>
     <div class="card">
-      <div class="tbl-wrap"><table>
+      <div class="tbl-wrap"><table data-excel-slot="pp-plan-filter-slot">
         <thead><tr>
           <th>${vi ? "Mã HĐ" : "Code"}</th><th>${vi ? "Hoạt động" : "Activity"}</th><th>${vi ? "Chuyên đề" : "Group"}</th>
           <th>${vi ? "Thời gian & Cảnh báo" : "Timeframe & Alert"}</th><th>${vi ? "Địa điểm" : "Location"}</th>
@@ -793,20 +804,20 @@ async function renderPropoorPlan() {
           ${canEval ? `<th>${esc(t("common_actions"))}</th>` : ""}
         </tr></thead>
         <tbody>
-          ${actAlerts.map(({ a, al }) => `<tr style="${al.level === "overdue" ? "background:#FEF2F2;" : al.level === "due_soon" ? "background:#FFF7ED;" : ""}">
-            <td><b class="clickable" style="color:#107C41;text-decoration:underline;" onclick="if(typeof openPlanDetailModal==='function')openPlanDetailModal(${a.id})">${esc(a.code)}</b></td>
-            <td><b class="clickable" onclick="if(typeof openPlanDetailModal==='function')openPlanDetailModal(${a.id})">${esc(vi ? a.title_vi : (a.title_en || a.title_vi))}</b><div class="muted" style="font-size:12px">${esc(a.notes)}</div></td>
-            <td><span class="badge clickable" onclick="selectPropoorBlock('${esc(a.target_group_code)}')">${esc(a.target_group_code)}</span></td>
+          ${actAlerts.map(({ a, al }) => `<tr class="clickable" onclick="if(typeof openPlanDetailModal==='function')openPlanDetailModal(${a.id})" style="${al.level === "overdue" ? "background:#FEF2F2;" : al.level === "due_soon" ? "background:#FFF7ED;" : ""}">
+            <td><b style="color:#107C41;text-decoration:underline;">${esc(a.code)}</b></td>
+            <td><b>${esc(vi ? a.title_vi : (a.title_en || a.title_vi))}</b><div class="muted" style="font-size:12px">${esc(a.notes)}</div></td>
+            <td><span class="badge clickable" onclick="event.stopPropagation();selectPropoorBlock('${esc(a.target_group_code)}')">${esc(ppGroupShortLabel(a.target_group_code))}</span></td>
             <td>
               <div>${esc(a.start_date)} → ${esc(a.end_date)}</div>
               ${al.label ? `<div style="margin-top:3px"><span class="pp-alt-badge ${al.cls}">${esc(al.label)}</span></div>` : ""}
             </td>
             <td>${esc(a.commune_code)} ${a.village_code ? `(${esc(a.village_code)})` : ""}<div class="muted" style="font-size:12px">${esc(a.location_detail)}</div></td>
             <td>${esc(a.participants)}</td>
-            <td><code class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="openBlockView('${esc(a.target_group_code)}','propoor_indicators')">${esc(a.indicator_codes)}</code></td>
-            <td style="text-align:right" class="clickable" onclick="openBlockView('${esc(a.target_group_code)}','propoor_budget')"><b>${ppMoney(a.budget_planned)}</b><div class="muted" style="font-size:11px">${esc(a.budget_source)}</div></td>
+            <td><code class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="event.stopPropagation();openBlockView('${esc(a.target_group_code)}','propoor_indicators')">${esc(a.indicator_codes)}</code></td>
+            <td style="text-align:right" class="clickable" onclick="event.stopPropagation();openBudgetFiltered('${esc(a.target_group_code)}','')"><b>${ppMoney(a.budget_planned)}</b><div class="muted" style="font-size:11px">${esc(a.budget_source)}</div></td>
             <td><span class="badge ${a.status === "completed" ? "ok" : a.status === "in_progress" ? "warn" : ""}">${esc(ppActStatusLabel(a.status))}</span></td>
-            ${canEval ? `<td style="white-space:nowrap">
+            ${canEval ? `<td style="white-space:nowrap" onclick="event.stopPropagation()">
               <button class="btn ghost sm" title="${vi ? "Đánh giá hoạt động" : "Evaluate activity"}" onclick="openActivityEvalForm(${a.id})">+ ${vi ? "Đánh giá" : "Eval"}</button>
               ${can("edit") ? `<button class="btn ghost sm" onclick="openActivityForm(${a.id})">✏️</button>` : ""}
               ${can("delete") ? `<button class="btn ghost sm" onclick="deleteActivity(${a.id})">🗑️</button>` : ""}
@@ -818,10 +829,13 @@ async function renderPropoorPlan() {
 
     <div class="card" style="margin-top:16px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
-        <h3 style="margin:0;color:#1B5E20">${vi ? "📊 Lịch sử Đánh giá Hoạt động & Bộ Chỉ số (04 Chuyên đề)" : "Activity & Indicator Evaluation Log"}</h3>
-        ${canEval && visActs.length ? `<button class="btn sm" onclick="openActivityEvalForm(${visActs[0].id})">+ ${vi ? "Đánh giá Hoạt động & Chỉ số" : "New Activity Evaluation"}</button>` : ""}
+        <h3 style="margin:0;color:#1B5E20">${vi ? "📊 Lịch sử Đánh giá Hoạt động & Bộ Chỉ số" : "Activity & Indicator Evaluation Log"}</h3>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto;">
+          <div id="pp-eval-filter-slot" class="excel-inline-slot"></div>
+          ${canEval && visActs.length ? `<button class="btn sm" onclick="openActivityEvalForm(${visActs[0].id})">+ ${vi ? "Đánh giá Hoạt động & Chỉ số" : "New Activity Evaluation"}</button>` : ""}
+        </div>
       </div>
-      <div class="tbl-wrap"><table>
+      <div class="tbl-wrap"><table data-excel-slot="pp-eval-filter-slot">
         <thead><tr>
           <th>${vi ? "Ngày ĐG" : "Date"}</th><th>${vi ? "Giai đoạn" : "Phase"}</th><th>${vi ? "Hoạt động" : "Activity"}</th><th>${vi ? "Chuyên đề" : "Group"}</th>
           <th>${vi ? "Người đánh giá" : "Evaluator"}</th><th>${vi ? "Tiến độ" : "Progress"}</th>
@@ -834,18 +848,18 @@ async function renderPropoorPlan() {
             const ivs = Array.isArray(ev.indicator_values) ? ev.indicator_values : [];
             const ivPreview = ivs.slice(0, 3).map(x => `<div><b>${esc(x.code)}</b>: ${esc(x.value)}</div>`).join("");
             const ivMore = ivs.length > 3 ? `<div class="muted">+${ivs.length - 3} chỉ số khác</div>` : "";
-            return `<tr>
+            return `<tr class="clickable" onclick="openActivityEvalDetailModal(${ev.id})" title="${vi ? "Bấm để xem chi tiết đầy đủ bộ chỉ số & kết quả" : "Click for full evaluation details"}">
             <td>${esc(ev.eval_date)}</td>
             <td><span class="badge ok">${esc(ev.eval_phase || "Theo hoạt động kế hoạch")}</span></td>
             <td><b>${esc(ev.activity_code)}</b><div class="muted" style="font-size:12px">${esc(ev.activity_title)}</div></td>
-            <td><span class="badge">${esc(ev.target_group_code)}</span></td>
+            <td><span class="badge">${esc(ppGroupShortLabel(ev.target_group_code))}</span></td>
             <td>${esc(ev.evaluator_name)}</td>
             <td><b>${ev.progress_pct}%</b></td>
             <td style="font-size:12px">${ivs.length ? `${ivPreview}${ivMore}` : `<span class="muted">–</span>`}</td>
             <td>${esc(ev.result_summary)}${ev.issues ? `<div class="muted" style="font-size:11px">⚠️ ${esc(ev.issues)}</div>` : ""}</td>
             <td>${ev.lat != null && ev.lng != null ? `<code>${Number(ev.lat).toFixed(5)}, ${Number(ev.lng).toFixed(5)}</code>` : `<span class="muted">–</span>`}</td>
             <td><span class="badge">${esc(ev.status)}</span></td>
-            ${can("edit") ? `<td style="white-space:nowrap">
+            ${can("edit") ? `<td style="white-space:nowrap" onclick="event.stopPropagation()">
               <button class="btn ghost sm" onclick="openActivityEvalForm(${ev.activity_id}, ${ev.id})">✏️</button>
               ${can("delete") ? `<button class="btn ghost sm" onclick="deleteActivityEval(${ev.id})">🗑️</button>` : ""}
             </td>` : ""}
@@ -856,6 +870,48 @@ async function renderPropoorPlan() {
     </div>
   `;
 }
+
+function openActivityEvalDetailModal(evalId) {
+  const ev = (PP.activityEvals || []).find(x => x.id === evalId);
+  if (!ev) return;
+  const vi = ppIsVi();
+  const ivs = Array.isArray(ev.indicator_values) ? ev.indicator_values : [];
+  closeDynModal();
+  const html = `
+    <div class="modal-backdrop on" id="modal-pp-dynamic" onclick="if(event.target===this)closeDynModal()">
+      <div class="modal-box" style="max-width:760px;max-height:90vh;overflow-y:auto;">
+        <div class="modal-head">
+          <h3>📊 ${vi ? "Chi tiết Đánh giá Hoạt động" : "Activity Evaluation Detail"} — ${esc(ev.activity_code)}</h3>
+          <button type="button" class="x-btn" onclick="closeDynModal()">✕</button>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin-bottom:12px;">
+          <div class="card" style="margin:0;padding:8px 10px;background:#F8FAFC;"><div class="muted" style="font-size:11.5px;">${vi ? "Hoạt động" : "Activity"}</div><b>${esc(ev.activity_title || ev.activity_code)}</b></div>
+          <div class="card" style="margin:0;padding:8px 10px;background:#F8FAFC;"><div class="muted" style="font-size:11.5px;">${vi ? "Chuyên đề / Giai đoạn" : "Group / Phase"}</div><b>${esc(ppGroupShortLabel(ev.target_group_code))} • ${esc(ev.eval_phase || "")}</b></div>
+          <div class="card" style="margin:0;padding:8px 10px;background:#F8FAFC;"><div class="muted" style="font-size:11.5px;">${vi ? "Người đánh giá / Ngày" : "Evaluator / Date"}</div><b>${esc(ev.evaluator_name)} (${esc(ev.eval_date)})</b></div>
+          <div class="card" style="margin:0;padding:8px 10px;background:#F0FDF4;"><div class="muted" style="font-size:11.5px;">${vi ? "Tiến độ & Trạng thái" : "Progress & Status"}</div><b style="color:#107C41;font-size:15px;">${ev.progress_pct}%</b> <span class="badge">${esc(ev.status)}</span></div>
+        </div>
+        ${ev.result_summary ? `<div class="card" style="margin-bottom:10px;background:#F8FAFC;font-size:13px;"><b>${vi ? "Kết quả ghi nhận:" : "Result Summary:"}</b><div style="margin-top:4px;white-space:pre-wrap;">${esc(ev.result_summary)}</div></div>` : ""}
+        ${ev.issues ? `<div class="card" style="margin-bottom:10px;background:#FFFBEB;font-size:13px;border-color:#FCD34D;"><b style="color:#B45309;">⚠️ ${vi ? "Khó khăn / Khuyến nghị:" : "Issues / Recommendations:"}</b><div style="margin-top:4px;white-space:pre-wrap;">${esc(ev.issues)}</div></div>` : ""}
+        ${ev.lat != null && ev.lng != null ? `<div style="font-size:12.5px;margin-bottom:10px;">📍 <b>GPS:</b> <code>${Number(ev.lat).toFixed(6)}, ${Number(ev.lng).toFixed(6)}</code></div>` : ""}
+        <div class="card" style="margin-bottom:12px;">
+          <b style="color:#1B5E20;">📋 ${vi ? `Bộ chỉ số đã ghi nhận (${ivs.length})` : `Recorded Indicators (${ivs.length})`}</b>
+          ${ivs.length ? `<div class="tbl-wrap" style="margin-top:6px;"><table>
+            <thead><tr><th>${vi ? "Mã" : "Code"}</th><th>${vi ? "Tên chỉ số" : "Indicator"}</th><th>${vi ? "Giá trị" : "Value"}</th><th>${vi ? "Ghi chú" : "Note"}</th></tr></thead>
+            <tbody>${ivs.map(x => `<tr><td><b>${esc(x.code)}</b></td><td>${esc(x.name || "")}</td><td><b style="color:#107C41;">${esc(x.value)}</b></td><td>${esc(x.note || "—")}</td></tr>`).join("")}</tbody>
+          </table></div>` : `<div class="muted" style="margin-top:6px;">${vi ? "Chưa có chỉ số cụ thể nào được chấm." : "No indicator values recorded."}</div>`}
+        </div>
+        <div class="form-actions" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
+          <button type="button" class="btn ghost sm" onclick="closeDynModal();if(typeof openPlanDetailModal==='function')openPlanDetailModal(${ev.activity_id})">🔍 ${vi ? "Xem Hoạt động gốc" : "View Parent Activity"}</button>
+          <div style="display:flex;gap:6px;">
+            ${can("edit") ? `<button type="button" class="btn sm" onclick="closeDynModal();openActivityEvalForm(${ev.activity_id}, ${ev.id})">✏️ ${vi ? "Sửa đánh giá" : "Edit Evaluation"}</button>` : ""}
+            <button type="button" class="btn ghost" onclick="closeDynModal()">${vi ? "Đóng" : "Close"}</button>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  document.body.insertAdjacentHTML("beforeend", html);
+}
+window.openActivityEvalDetailModal = openActivityEvalDetailModal;
 
 function allowedBlockCodes() {
   const all = ["THT", "HO", "NT", "MN"];
@@ -887,7 +943,7 @@ function renderEvalIndicatorsBox(tgCode, savedValues) {
       <option value="80%"></option><option value="85%"></option><option value="90%"></option><option value="95%"></option><option value="100%"></option>
       <option value="4/5 điểm"></option><option value="5/5 điểm"></option><option value="Tăng >= 20%"></option><option value="Ổn định"></option>
     </datalist>
-    <div style="font-weight:700;color:#1B5E20;margin-bottom:6px">${vi ? `Bộ chỉ số Giám sát & Đánh giá chuyên đề [${esc(tgCode)}] (${inds.length} chỉ số — chọn đáp án gợi ý hoặc nhập số)` : `Indicators for [${esc(tgCode)}] (${inds.length})`}</div>
+    <div style="font-weight:700;color:#1B5E20;margin-bottom:6px">${vi ? `Bộ chỉ số Giám sát & Đánh giá chuyên đề ${esc(ppGroupShortLabel(tgCode))} (${inds.length} chỉ số — chọn đáp án gợi ý hoặc nhập số)` : `Indicators for ${esc(ppGroupShortLabel(tgCode))} (${inds.length})`}</div>
     <div class="de-ind-scroll" style="max-height:340px;overflow:auto;border:1px solid #d1d5db;border-radius:8px;background:#fff">
       <table id="de-ind-tbl" style="width:100%;font-size:13px;border-collapse:collapse">
         <thead style="position:sticky;top:0;background:#1B5E20;color:#fff;z-index:2">
@@ -927,7 +983,7 @@ function onEvalActOrGroupChange(savedValues) {
     const filteredActs = selTg === "ALL"
       ? (PP.activities || [])
       : (PP.activities || []).filter(a => a.target_group_code === selTg || a.target_group_code === "ALL");
-    actSel.innerHTML = filteredActs.map(a => `<option value="${a.id}">[${esc(a.target_group_code)}] ${esc(a.code)} — ${esc(a.title_vi)}</option>`).join("");
+    actSel.innerHTML = filteredActs.map(a => `<option value="${a.id}">${esc(ppGroupShortLabel(a.target_group_code))} • ${esc(a.code)} — ${esc(a.title_vi)}</option>`).join("");
   }
   renderEvalIndicatorsBox(tgSel ? tgSel.value : "ALL", savedValues || []);
 }
@@ -954,7 +1010,7 @@ function openActivityEvalForm(activityId, editId) {
           <div class="form-grid">
             <div class="full"><label class="fl">${vi ? `1. Hoạt động theo kế hoạch (${esc(ppGroupLabel(initTg))})` : "Planned Activity"}</label>
               <select id="de-act" required onchange="onEvalActOrGroupChange()">
-                ${actList.map(a => `<option value="${a.id}" ${(ev ? ev.activity_id : activityId) === a.id ? "selected" : ""}>[${esc(a.target_group_code)}] ${esc(a.code)} — ${esc(a.title_vi)}</option>`).join("")}
+                ${actList.map(a => `<option value="${a.id}" ${(ev ? ev.activity_id : activityId) === a.id ? "selected" : ""}>${esc(ppGroupShortLabel(a.target_group_code))} • ${esc(a.code)} — ${esc(a.title_vi)}</option>`).join("")}
               </select>
             </div>
             <div><label class="fl">${vi ? "Chuyên đề" : "Group"}</label>
@@ -1193,7 +1249,7 @@ async function renderPropoorBudget() {
   const activeStyle = "border:2px solid #1B5E20;background:#F0FDF4;";
   host.innerHTML = `
     <div class="page-head">
-      <h2>${blkFilter ? `[${esc(blkFilter)}] ` : ""}${vi ? "Bảng Ngân sách Dự án Pro Poor" : "Pro Poor Project Budget Ledger"}</h2>
+      <h2>${vi ? "Bảng Ngân sách Dự án Pro Poor" : "Pro Poor Project Budget Ledger"}${blkFilter ? ` — ${esc(ppGroupShortLabel(blkFilter))}` : ""}</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
         <select onchange="PP.budgetSourceFilter=this.value;renderPropoorBudget()">
           <option value="">${vi ? "Tất cả nguồn vốn" : "All sources"}</option>
@@ -1202,7 +1258,7 @@ async function renderPropoorBudget() {
         ${can("create", "edit") ? `<button class="btn" onclick="openBudgetForm()">+ ${vi ? "Thêm khoản ngân sách" : "Add Budget Item"}</button>` : ""}
       </div>
     </div>
-    <div class="kpi-grid" style="margin-bottom:14px;">
+    <div class="kpi-grid" style="margin-bottom:10px;">
       <div class="kpi clickable" style="${!srcFilter ? activeStyle : ""}" onclick="PP.budgetSourceFilter='';renderPropoorBudget()"><div class="lbl">${vi ? `Tổng kinh phí (${cur})` : `Total Budget (${cur})`}</div><div class="val">${ppMoney(rawTotalPlan)}</div></div>
       <div class="kpi clickable" style="${srcFilter === "MCNV" ? activeStyle : ""}" onclick="PP.budgetSourceFilter='MCNV';renderPropoorBudget()"><div class="lbl">${vi ? `Ngân sách MCNV hỗ trợ (${cur})` : `MCNV Support (${cur})`}</div><div class="val" style="color:#107C41;">${ppMoney(rawMcnvPlan)}</div></div>
       <div class="kpi clickable" style="${srcFilter === "Hộ/THT đối ứng" ? activeStyle : ""}" onclick="PP.budgetSourceFilter='Hộ/THT đối ứng';renderPropoorBudget()"><div class="lbl">${vi ? `Vốn đối ứng Hộ/THT (${cur})` : `Counterpart (${cur})`}</div><div class="val" style="color:#B45309;">${ppMoney(rawCpPlan)}</div></div>
@@ -1210,9 +1266,16 @@ async function renderPropoorBudget() {
       <div class="kpi clickable" onclick="document.getElementById('pp-budget-table-card')?.scrollIntoView({behavior:'smooth'})"><div class="lbl">${vi ? `Còn lại (${cur})` : `Remaining (${cur})`}</div><div class="val">${ppMoney(totPlan - totDisb)}</div></div>
       ${(blkFilter === "THT" && !isEmptyTht) ? `<div class="kpi clickable" onclick="OPS.thtSection='staff';go('propoor_ops')"><div class="lbl">${vi ? `Vốn góp TV THT (${cur})` : `THT Equity (${cur})`}</div><div class="val" style="color:#107C41;">${ppMoney(contribVnd)}</div></div>` : ""}
     </div>
-    <div class="card" id="pp-budget-table-card"><div class="tbl-wrap"><table>
+    <div class="pp-toolbar-row">
+      <div class="pp-chip-row">
+        <button type="button" class="btn sm ${!srcFilter ? "" : "ghost"}" onclick="PP.budgetSourceFilter='';renderPropoorBudget()">${vi ? "Tất cả nguồn" : "All"} (${rawItems.length})</button>
+        ${sources.map(s => `<button type="button" class="btn sm ${srcFilter === s ? "" : "ghost"}" onclick="PP.budgetSourceFilter='${esc(s)}';renderPropoorBudget()">${esc(s)} (${rawItems.filter(x => x.source === s).length})</button>`).join("")}
+      </div>
+      <div id="pp-budget-filter-slot" class="excel-inline-slot"></div>
+    </div>
+    <div class="card" id="pp-budget-table-card"><div class="tbl-wrap"><table data-excel-slot="pp-budget-filter-slot">
       <thead><tr>
-        <th>${vi ? "Đợt / Mã" : "Batch"}</th><th>${vi ? "Khối" : "Block"}</th><th>${vi ? "Hạng mục" : "Category"}</th>
+        <th>${vi ? "Đợt / Mã" : "Batch"}</th><th>${vi ? "Chuyên đề" : "Group"}</th><th>${vi ? "Hạng mục" : "Category"}</th>
         <th>${vi ? "Nguồn vốn" : "Source"}</th><th>${vi ? `Dự toán (${cur})` : `Planned (${cur})`}</th>
         <th>${vi ? `Giải ngân (${cur})` : `Disbursed (${cur})`}</th><th>${vi ? "Ghi chú" : "Note"}</th>
         ${can("edit") ? `<th>${esc(t("common_actions"))}</th>` : ""}
@@ -1221,12 +1284,23 @@ async function renderPropoorBudget() {
         ${items.map(b => {
           const isHoBatch = b.target_group_code === "HO" && (b.dot_ho_tro === "ACT-2026-02" || b.dot_ho_tro === "ACT-2026-03");
           const srcColor = b.source === "MCNV" ? "#107C41" : "#B45309";
+          let detailLink = "";
+          if (isHoBatch) {
+            const lbl = vi ? (b.dot_ho_tro === "ACT-2026-02" ? "Xem chi tiết 3 hộ Đợt 1 →" : "Xem chi tiết 42 hộ Đợt 2 →") : "View household breakdown →";
+            detailLink = `<div class="row-detail-ignore"><a href="javascript:void(0)" style="font-size:11.5px;color:#1B5E20;font-weight:700;" onclick="openHoPlansByBatch('${esc(b.dot_ho_tro)}')">👥 ${lbl}</a></div>`;
+          } else if (b.target_group_code === "THT") {
+            detailLink = `<div class="row-detail-ignore"><a href="javascript:void(0)" style="font-size:11.5px;color:#1B5E20;font-weight:700;" onclick="openBlockView('THT','tht_portal')">🏢 ${vi ? "Xem chi tiết Tổ hợp tác →" : "View Cooperatives →"}</a></div>`;
+          } else if (b.target_group_code === "NT") {
+            detailLink = `<div class="row-detail-ignore"><a href="javascript:void(0)" style="font-size:11.5px;color:#1B5E20;font-weight:700;" onclick="openBlockView('NT','households')">🚜 ${vi ? "Xem chi tiết Nông trại →" : "View Smallholder Farms →"}</a></div>`;
+          } else if (b.activity_id) {
+            detailLink = `<div class="row-detail-ignore"><a href="javascript:void(0)" style="font-size:11.5px;color:#1B5E20;font-weight:700;" onclick="if(typeof openPlanDetailModal==='function')openPlanDetailModal(${b.activity_id});else openBlockView('${esc(b.target_group_code)}','propoor_plan')">🔍 ${vi ? "Xem chi tiết Hoạt động →" : "View Activity Detail →"}</a></div>`;
+          }
           return `<tr>
-          <td><b class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="${isHoBatch ? `openHoPlansByBatch('${esc(b.dot_ho_tro)}')` : `openBlockView('${esc(b.target_group_code)}','propoor_plan')`}">${esc(b.dot_ho_tro || "—")}</b></td>
-          <td><span class="badge clickable" onclick="selectPropoorBlock('${esc(b.target_group_code)}')">${esc(b.target_group_code)}</span></td>
+          <td><b class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="${isHoBatch ? `openHoPlansByBatch('${esc(b.dot_ho_tro)}')` : (b.activity_id ? `if(typeof openPlanDetailModal==='function')openPlanDetailModal(${b.activity_id});else openBlockView('${esc(b.target_group_code)}','propoor_plan')` : `openBlockView('${esc(b.target_group_code)}','propoor_plan')`)}">${esc(b.dot_ho_tro || "—")}</b></td>
+          <td><span class="badge clickable" onclick="selectPropoorBlock('${esc(b.target_group_code)}')">${esc(ppGroupShortLabel(b.target_group_code))}</span></td>
           <td>
             ${esc(b.category)}
-            ${isHoBatch ? `<div><a href="javascript:void(0)" style="font-size:11.5px;color:#1B5E20;font-weight:700;" onclick="openHoPlansByBatch('${esc(b.dot_ho_tro)}')">👥 ${vi ? (b.dot_ho_tro === "ACT-2026-02" ? "Xem chi tiết 3 hộ Đợt 1 →" : "Xem chi tiết 42 hộ Đợt 2 →") : "View household breakdown →"}</a></div>` : ""}
+            ${detailLink}
           </td>
           <td><span class="badge" style="color:${srcColor};">${esc(b.source)}</span></td>
           <td style="text-align:right;font-weight:700;color:${srcColor};">${ppMoney(b.planned_vnd)}</td>
@@ -1240,7 +1314,7 @@ async function renderPropoorBudget() {
         }).join("")}
       </tbody>
       <tfoot>
-        <tr style="background:#F8FAFC;font-weight:800;">
+        <tr style="background:#F8FAFC;font-weight:800;" data-no-detail="1">
           <td colspan="4" style="text-align:right;">${vi ? "TỔNG CỘNG (theo bộ lọc):" : "TOTAL (filtered):"}</td>
           <td style="text-align:right;color:#1B5E20;">${ppMoney(totPlan)}</td>
           <td style="text-align:right;color:#1B5E20;">${ppMoney(totDisb)}</td>
