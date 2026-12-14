@@ -89,7 +89,7 @@ window.renderMnPortal = async function () {
     const sLiters = sLogs.reduce((acc, x) => acc + Number(x.output_liters || 0), 0);
     const sAllergy = allergies.filter(x => Number(x.school_id) === Number(s.id) && x.is_active).length;
     return `
-      <div class="pp-portal-card" role="button" tabindex="0" onclick="MN.filterSchool='${s.id}';MN.activeSchoolName='${esc(s.name).replace(/'/g, "\\'")}';MN.tab='milk';go('mn_milk');">
+      <div class="pp-portal-card" role="button" tabindex="0" onclick="MN.filterSchool='${s.id}';MN.activeSchoolName='${esc(s.name).replace(/'/g, "\\'")}';MN.tab='milk';go('dashboard');">
         <div class="pp-portal-cover" style="height:220px;">
           <img src="${esc(cover)}" alt="${esc(s.name)}" loading="lazy">
         </div>

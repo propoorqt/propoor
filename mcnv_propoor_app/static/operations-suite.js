@@ -239,7 +239,7 @@
       const totDays = Math.round(attItems.filter(x => x.team_id === tm.id).reduce((s, x) => s + (Number(x.work_days) || 0.5), 0) * 100) / 100;
       const cover = thtCoverFor(tm, idx);
       return `
-        <div class="pp-portal-card" role="button" tabindex="0" onclick="OPS.selectedTeamId=${tm.id};OPS.singleTeamMode=true;OPS.thtSection=null;OPS.tab='tht';go('propoor_ops');">
+        <div class="pp-portal-card" role="button" tabindex="0" onclick="OPS.selectedTeamId=${tm.id};OPS.singleTeamMode=true;OPS.thtSection=null;OPS.tab='tht';go('dashboard');">
           <div class="pp-portal-cover">
             <img src="${esc(cover)}" alt="${esc(tm.code)}" loading="lazy">
           </div>

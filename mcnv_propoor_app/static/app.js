@@ -577,20 +577,30 @@ async function loadDash() {
   const dashH2 = document.querySelector("#v-dashboard .page-head h2");
   if (dashH2) {
     const baseTitle = t("dash_title");
-    const blkName = activeBlk && typeof ppGroupLabel === "function" ? ppGroupLabel(activeBlk) : activeBlk;
-    dashH2.textContent = activeBlk ? `[${blkName}] ${baseTitle}` : baseTitle;
+    const subLbl = typeof ppActiveSubLabel === "function" ? ppActiveSubLabel() : "";
+    const blkName = activeBlk && typeof ppGroupShortLabel === "function"
+      ? ppGroupShortLabel(activeBlk)
+      : (activeBlk && typeof ppGroupLabel === "function" ? ppGroupLabel(activeBlk) : activeBlk);
+    dashH2.textContent = subLbl
+      ? `${baseTitle} — ${subLbl}`
+      : (activeBlk ? `${baseTitle} — ${blkName}` : baseTitle);
   }
   const showMnKpi = (!me?.allowed_blocks || me.allowed_blocks === "ALL" || me.allowed_blocks.includes("MN"))
     && (typeof PP === "undefined" || PP.activeBlock === "ALL" || PP.activeBlock === "MN");
+  const mnSchoolId = (activeBlk === "MN" && typeof MN !== "undefined" && MN.filterSchool) ? String(MN.filterSchool) : "";
+  const mnSumUrl = mnSchoolId ? `/api/mn/summary?school_id=${encodeURIComponent(mnSchoolId)}` : "/api/mn/summary";
   const dashUrl = activeBlk ? `/api/dashboard/summary?target_group_code=${encodeURIComponent(activeBlk)}` : "/api/dashboard/summary";
   const [dashRes, mnRes] = await Promise.all([
     api(dashUrl),
-    showMnKpi ? api("/api/mn/summary").catch(() => null) : Promise.resolve(null),
+    showMnKpi ? api(mnSumUrl).catch(() => null) : Promise.resolve(null),
   ]);
   S.dash = dashRes;
   let k = S.dash.kpis, c = S.dash.charts, att = S.dash.attention || [];
   if (activeBlk) {
     let blkHhs = (S.hh || []).filter(h => (h.target_group_code || "HO") === activeBlk);
+    if (activeBlk === "MN" && mnSchoolId) {
+      blkHhs = blkHhs.filter(h => String(h.id) === mnSchoolId);
+    }
     let activeTeamObj = null;
     if (activeBlk === "THT" && typeof OPS !== "undefined" && OPS.selectedTeamId && Array.isArray(OPS.teams) && OPS.teams.length) {
       activeTeamObj = OPS.teams.find(x => Number(x.id) === Number(OPS.selectedTeamId)) || null;
@@ -1464,6 +1474,7 @@ function renderHouseholds() {
       thtMemHost.innerHTML = `<div class="card"><div class="muted">${esc(t("common_loading"))}</div></div>`;
       const memUrl = activeTeamObj ? `/api/ops/members?team_id=${activeTeamObj.id}` : `/api/ops/members?household_id=${mIds[0]}`;
       api(memUrl).then(res => {
+        if (typeof PP !== "undefined" && PP.activeBlock !== "THT") return;
         const mems = res.members || [];
         if (!mems.length) {
           if (hlTblWrap) hlTblWrap.style.display = "";
@@ -1509,7 +1520,10 @@ function renderHouseholds() {
     } else {
       if (btnExpFilt) btnExpFilt.style.display = "";
       if (hlFilterSlot) hlFilterSlot.style.display = "";
-      if (thtFilterSlot) thtFilterSlot.style.display = "none";
+      if (thtFilterSlot) {
+        thtFilterSlot.style.display = "none";
+        thtFilterSlot.innerHTML = "";
+      }
       if (thtTopActions) {
         thtTopActions.style.display = "none";
         thtTopActions.innerHTML = "";
@@ -3155,7 +3169,9 @@ function enhanceSingleTable(tbl) {
       cntEl.textContent = q ? `${vis} / ${total} ${isVi ? "dòng" : "rows"}` : `${total} ${isVi ? "dòng" : "rows"}`;
     }
     clrBtn.style.display = q ? "" : "none";
-    bar.style.display = (!slotEl && !q && total <= 5) ? "none" : "";
+    if (!slotEl) {
+      bar.style.display = (!q && total <= 5) ? "none" : "";
+    }
   };
   inp.addEventListener("input", applyFilter);
   clrBtn.addEventListener("click", () => { inp.value = ""; applyFilter(); });

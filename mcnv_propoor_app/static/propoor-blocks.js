@@ -320,12 +320,8 @@ async function selectPropoorBlock(code) {
   if (sel) sel.value = PP.activeBlock === "ALL" ? "" : PP.activeBlock;
   if (PP.activeBlock === "THT") {
     await go("tht_portal");
-  } else if (PP.activeBlock === "HO") {
-    await go("ho_plans");
   } else if (PP.activeBlock === "MN") {
     await go("mn_portal");
-  } else if (PP.activeBlock !== "ALL") {
-    await go(can("view") ? "households" : "propoor_indicators");
   } else {
     await go("dashboard");
   }
