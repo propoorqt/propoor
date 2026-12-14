@@ -882,14 +882,27 @@ def reset_password(req: ResetPasswordIn, db: Session = Depends(get_db)):
     return {"status": "reset_ok", "message": "Khôi phục mật khẩu thành công! Bạn có thể đăng nhập ngay."}
 
 
+def _current_web_version(default: int = 164) -> int:
+    sw_path = os.path.join(BASE_DIR, "static", "sw.js")
+    try:
+        with open(sw_path, "r", encoding="utf-8") as f:
+            m = re.search(r"mcnv-shell-v(\d+)", f.read())
+            if m:
+                return int(m.group(1))
+    except Exception:
+        pass
+    return default
+
+
 @app.get("/api/app/version.json")
 def android_app_version():
     apk_dir = os.path.join(media_store.UPLOAD_DIR, "apk")
     meta_path = os.path.join(apk_dir, "version.json")
+    web_ver = _current_web_version(164)
     data = {
         "versionCode": 136,
         "versionName": "1.3.6",
-        "webVersion": 147,
+        "webVersion": web_ver,
         "apkUrl": "https://propoorqt.vn/downloads/propoor-latest.apk",
         "changelog": "Bản phát hành PRO-POOR MCNV trên propoorqt.vn",
         "available": os.path.isfile(os.path.join(apk_dir, "propoor-latest.apk")),
@@ -899,13 +912,13 @@ def android_app_version():
             with open(meta_path, "r", encoding="utf-8") as f:
                 loaded = json.load(f)
                 data.update(loaded)
-                data["webVersion"] = 147
+                data["webVersion"] = web_ver
         except Exception:
             pass
     return data
 
 
-@app.get("/downloads/{fname}")
+@app.api_route("/downloads/{fname}", methods=["GET", "HEAD"])
 def download_apk_file(fname: str):
     safe = os.path.basename(fname)
     if safe == "PRO-POOR.url":

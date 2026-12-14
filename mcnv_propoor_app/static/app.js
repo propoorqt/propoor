@@ -3633,6 +3633,7 @@ window.openMobileSettingsModal = function () {
           <button type="button" class="btn ghost" style="justify-content:flex-start;" onclick="document.getElementById('modal-pp-dynamic')?.remove();openMyProfileModal();">👤 ${esc(vi ? "Thông tin & Ảnh tài khoản" : "My Profile & Photo")}</button>
           <button type="button" class="btn ghost" style="justify-content:flex-start;" onclick="document.getElementById('modal-pp-dynamic')?.remove();openPasswordForm();">🔑 ${esc(t("acc_change_pw"))}</button>
           <button type="button" class="btn ghost" style="justify-content:flex-start;" onclick="document.getElementById('modal-pp-dynamic')?.remove();checkSoftwareUpdate();">🔄 ${esc(vi ? "Kiểm tra & Cập nhật phần mềm" : "Check for Software Updates")}</button>
+          <button type="button" class="btn ghost" style="justify-content:flex-start;" onclick="document.getElementById('modal-pp-dynamic')?.remove();forceRefreshWebApp();">⚡ ${esc(vi ? "Làm mới giao diện & dữ liệu mới nhất" : "Refresh Latest UI & Data")}</button>
           ${can("manage_users") ? `<button type="button" class="btn ghost" style="justify-content:flex-start;" onclick="document.getElementById('modal-pp-dynamic')?.remove();openTrashVaultModal();">🛡️ ${esc(vi ? "Kho Khôi phục Dữ liệu đã xóa" : "Deleted Data Recovery Vault")}</button>` : ""}
           ${admin.map(i => `<button type="button" class="btn ghost" style="justify-content:flex-start;" onclick="document.getElementById('modal-pp-dynamic')?.remove();go('${i.id}');">${i.ico} ${esc(t(i.k))}</button>`).join("")}
           ${can("backup") ? `<button type="button" class="btn ghost" style="justify-content:flex-start;" onclick="document.getElementById('modal-pp-dynamic')?.remove();downloadBackup();">💾 ${esc(t("acc_backup"))}</button>` : ""}
@@ -3741,13 +3742,15 @@ window.setApkUpdateFreq = function (val) {
   toast(getLang() === "vi" ? "Đã lưu lịch kiểm tra cập nhật" : "Update schedule saved");
 };
 
+const APP_WEB_VERSION = 164;
+
 window.checkSoftwareUpdate = async function (silent) {
   if (typeof closeRibbonDropdown === "function") closeRibbonDropdown();
   const vi = getLang() === "vi";
   const inApk = isAndroidApk();
   const curApkMatch = (navigator.userAgent || "").match(/ProPoorAndroidAPK\/([\d.]+)/i);
   const curApkVer = curApkMatch ? curApkMatch[1] : "";
-  let info = { versionCode: 136, versionName: "1.3.6", apkUrl: "/downloads/propoor-latest.apk", changelog: "", available: true };
+  let info = { versionCode: 136, versionName: "1.3.6", webVersion: APP_WEB_VERSION, apkUrl: "/downloads/propoor-latest.apk", changelog: "", available: true };
   try {
     const r = await fetch("/api/app/version.json?t=" + Date.now());
     if (r.ok) info = await r.json();
@@ -3755,11 +3758,12 @@ window.checkSoftwareUpdate = async function (silent) {
   } catch (_) {
     if (silent) return;
   }
+  const serverWebVer = Number(info.webVersion || APP_WEB_VERSION);
   const hasNewerApk = inApk && info.available && curApkVer && info.versionName && info.versionName !== curApkVer;
-  const hasNewerWeb = !inApk && Number(info.webVersion || 0) > 147;
+  const hasNewerWeb = serverWebVer > APP_WEB_VERSION;
   if (silent && !hasNewerApk && !hasNewerWeb) return;
   if (silent && hasNewerWeb) {
-    toast(vi ? "🔄 Có phiên bản Web mới — đang tự động cập nhật..." : "🔄 New Web version available — updating...");
+    toast(vi ? `🔄 Đang cập nhật giao diện mới v${serverWebVer}...` : `🔄 Updating to latest UI v${serverWebVer}...`);
     setTimeout(() => { if (typeof forceRefreshWebApp === "function") forceRefreshWebApp(); }, 1200);
     return;
   }
@@ -3769,17 +3773,19 @@ window.checkSoftwareUpdate = async function (silent) {
   if (old) old.remove();
   const html = `
     <div class="modal-backdrop on" id="modal-pp-dynamic" onclick="if(event.target===this)this.remove()">
-      <div class="modal-box" style="max-width:460px;">
+      <div class="modal-box" style="max-width:480px;">
         <div class="modal-head">
           <h3>🔄 ${esc(vi ? "Kiểm tra & Cập nhật phần mềm" : "Check for Software Updates")}</h3>
           <button type="button" class="x-btn" onclick="document.getElementById('modal-pp-dynamic')?.remove()">✕</button>
         </div>
         <div style="font-size:13.5px;line-height:1.6;color:#334155;">
           ${inApk
-            ? `<div><b>${esc(vi ? "Phiên bản App Android hiện tại:" : "Current Android App:")}</b> <span class="badge ok">${esc(curApkVer ? "v" + curApkVer : "APK")}</span></div>`
-            : `<div><b>${esc(vi ? "Phiên bản Web hiện tại:" : "Current Web Version:")}</b> <span class="badge ok">v147</span></div>`}
-          <div><b>${esc(vi ? "Phiên bản mới nhất trên máy chủ:" : "Latest Server Version:")}</b> <span class="badge">v${esc(info.versionName || "1.3.6")} (Build ${info.versionCode || 136})</span></div>
+            ? `<div><b>${esc(vi ? "App Android (APK) hiện tại:" : "Current Android App:")}</b> <span class="badge ok">${esc(curApkVer ? "v" + curApkVer : "APK")}</span> ${!hasNewerApk ? `<span style="color:#107C41;font-weight:700;font-size:12px;">✅ ${esc(vi ? "Bản APK mới nhất" : "Latest APK")}</span>` : ""}</div>`
+            : ""}
+          <div><b>${esc(vi ? "Giao diện & tính năng Web:" : "Web UI Version:")}</b> <span class="badge ok">v${APP_WEB_VERSION}</span> ${hasNewerWeb ? `<span class="badge warn">→ v${serverWebVer}</span>` : `<span style="color:#107C41;font-weight:700;font-size:12px;">✅ ${esc(vi ? "Đã mới nhất" : "Up to date")}</span>`}</div>
+          <div><b>${esc(vi ? "Bản APK trên máy chủ:" : "Server APK Version:")}</b> <span class="badge">v${esc(info.versionName || "1.3.6")} (Build ${info.versionCode || 136})</span></div>
           ${info.changelog ? `<div style="margin-top:6px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:8px 10px;font-size:12.5px;">${esc(info.changelog)}</div>` : ""}
+          ${inApk ? `<div style="margin-top:6px;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:8px;padding:8px 10px;font-size:12px;color:#166534;">💡 ${esc(vi ? "Các tính năng & giao diện mới cập nhật trực tuyến ngay trong App (bấm «Cập nhật giao diện mới nhất» bên dưới, không cần cài lại APK). Nếu cài lại APK và Android báo chặn, vào Cài đặt → bật «Cho phép cài từ nguồn này»." : "New UI & features update online directly inside the App. Tap Refresh Latest UI below without reinstalling APK.")}</div>` : ""}
           <div style="margin-top:10px;">
             <label class="fl">${esc(vi ? "Tần suất tự động kiểm tra cập nhật:" : "Auto-check schedule:")}</label>
             <select id="pp-upd-freq" onchange="setApkUpdateFreq(this.value)" style="width:100%;padding:7px 9px;border:1px solid #CBD5E1;border-radius:8px;">
@@ -3790,12 +3796,11 @@ window.checkSoftwareUpdate = async function (silent) {
             </select>
           </div>
         </div>
-        <div class="form-actions" style="margin-top:14px;flex-wrap:wrap;gap:8px;">
-          ${inApk
-            ? (info.available && info.apkUrl
-                ? `<a class="btn" href="${esc(info.apkUrl)}">⬇️ ${esc(vi ? (hasNewerApk ? "Cập nhật APK mới ngay" : "Tải lại bản APK mới nhất") : "Download Latest APK")}</a>`
-                : `<span class="badge ok">${esc(vi ? "Đang dùng bản mới nhất" : "Up to date")}</span>`)
-            : `<button type="button" class="btn" onclick="forceRefreshWebApp()">🔄 ${esc(vi ? "Cập nhật bản mới ngay" : "Update Web Now")}</button>`}
+        <div class="form-actions" style="margin-top:14px;flex-wrap:wrap;gap:8px;justify-content:flex-end;">
+          ${inApk && info.available && info.apkUrl
+            ? `<a class="btn ${hasNewerApk ? "" : "ghost "}sm" href="${esc(info.apkUrl)}">⬇️ ${esc(vi ? (hasNewerApk ? `Cài bản APK v${info.versionName}` : `Tải lại APK v${info.versionName || "1.3.6"}`) : "Download APK")}</a>`
+            : ""}
+          <button type="button" class="btn sm" onclick="forceRefreshWebApp()">🔄 ${esc(vi ? "Cập nhật giao diện mới nhất" : "Update Latest UI Now")}</button>
         </div>
       </div>
     </div>`;
@@ -3869,10 +3874,10 @@ window.forceRefreshWebApp = async function () {
     }
     if ("serviceWorker" in navigator) {
       const regs = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(regs.map(r => r.update()));
+      await Promise.all(regs.map(r => r.update().catch(() => {})));
     }
   } catch (_) {}
-  location.reload();
+  window.location.replace(location.pathname + "?r=" + Date.now());
 };
 
 // after every script on the page has loaded

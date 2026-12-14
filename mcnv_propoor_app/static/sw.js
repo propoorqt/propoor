@@ -2,7 +2,7 @@
    network. Personal data (/api/...) is never cached here: offline.js keeps it encrypted instead. */
 "use strict";
 
-const CACHE = "mcnv-shell-v163";
+const CACHE = "mcnv-shell-v164";
 const SHELL = [
   "/", "/login",
   "/static/i18n.js", "/static/app.js", "/static/calculator-money.js", "/static/validation-alerts.js", "/static/photo-logs.js", "/static/operations-suite.js", "/static/propoor-blocks.js", "/static/mn-kindergarten.js", "/static/ho-plans.js", "/static/forms.js", "/static/safety-ui.js", "/static/offline.js",
@@ -24,7 +24,7 @@ self.addEventListener("activate", event => {
 
 self.addEventListener("fetch", event => {
   const url = new URL(event.request.url);
-  if (event.request.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/api/")) return;
+  if (event.request.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/api/") || url.pathname.startsWith("/downloads/")) return;
   event.respondWith(
     fetch(event.request).then(response => {
       if (response.ok) {
