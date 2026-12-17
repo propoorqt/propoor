@@ -1040,6 +1040,92 @@ def android_app_version():
     return data
 
 
+_TEMP_DL_DIR = os.path.join(tempfile.gettempdir(), "propoor_dl_tmp")
+_TEMP_DL_TTL_SEC = 180
+_TEMP_DL_ALLOWED_EXTS = (".xlsx", ".csv", ".kml", ".geojson", ".json", ".zip", ".docx", ".pdf")
+
+
+def _cleanup_temp_downloads():
+    if not os.path.isdir(_TEMP_DL_DIR):
+        return
+    now = time.time()
+    try:
+        for fn in os.listdir(_TEMP_DL_DIR):
+            p = os.path.join(_TEMP_DL_DIR, fn)
+            try:
+                if os.path.isfile(p) and (now - os.path.getmtime(p)) > (_TEMP_DL_TTL_SEC + 30):
+                    os.remove(p)
+            except OSError:
+                pass
+    except OSError:
+        pass
+
+
+@app.post("/api/downloads/temp")
+async def create_temp_download(
+    request: Request,
+    filename: str = Query("export.xlsx", max_length=160),
+    user: User = Depends(get_current_user),
+):
+    """Store an authenticated export blob briefly so Android APK WebView can download via real HTTPS URL."""
+    _cleanup_temp_downloads()
+    raw = await request.body()
+    if not raw or len(raw) > 25 * 1024 * 1024:
+        raise HTTPException(400, "Tệp xuất trống hoặc vượt quá 25MB")
+    base = re.sub(r"[^A-Za-z0-9._-]+", "_", os.path.basename(filename or "export.xlsx")).strip("._") or "export.xlsx"
+    if not base.lower().endswith(_TEMP_DL_ALLOWED_EXTS):
+        base += ".xlsx"
+    ext = os.path.splitext(base)[1].lower()
+    mime_map = {
+        ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ".csv": "text/csv; charset=utf-8",
+        ".kml": "application/vnd.google-earth.kml+xml; charset=utf-8",
+        ".geojson": "application/geo+json; charset=utf-8",
+        ".json": "application/json; charset=utf-8",
+        ".zip": "application/zip",
+        ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ".pdf": "application/pdf",
+    }
+    media_type = mime_map.get(ext, "application/octet-stream")
+    os.makedirs(_TEMP_DL_DIR, exist_ok=True)
+    tok = secrets.token_urlsafe(32)
+    data_path = os.path.join(_TEMP_DL_DIR, f"{tok}.bin")
+    meta_path = os.path.join(_TEMP_DL_DIR, f"{tok}.json")
+    with open(data_path, "wb") as f:
+        f.write(raw)
+    with open(meta_path, "w", encoding="utf-8") as mf:
+        json.dump({"filename": base, "media_type": media_type, "exp": time.time() + _TEMP_DL_TTL_SEC}, mf)
+    return {"url": f"/api/downloads/temp/{tok}/{base}", "filename": base}
+
+
+@app.api_route("/api/downloads/temp/{tok}/{fname}", methods=["GET", "HEAD"])
+def fetch_temp_download(tok: str, fname: str):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{24,80}", tok or ""):
+        raise HTTPException(404, "Download link invalid")
+    meta_path = os.path.join(_TEMP_DL_DIR, f"{tok}.json")
+    data_path = os.path.join(_TEMP_DL_DIR, f"{tok}.bin")
+    if not (os.path.isfile(meta_path) and os.path.isfile(data_path)):
+        raise HTTPException(404, "Download link expired")
+    try:
+        meta = json.load(open(meta_path, "r", encoding="utf-8"))
+    except Exception:
+        raise HTTPException(404, "Download link expired")
+    if time.time() > float(meta.get("exp") or 0):
+        raise HTTPException(410, "Download link expired")
+    safe_name = meta.get("filename") or "export.xlsx"
+    media_type = meta.get("media_type") or "application/octet-stream"
+    return FileResponse(
+        data_path,
+        media_type=media_type,
+        filename=safe_name,
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_name}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 @app.api_route("/downloads/{fname}", methods=["GET", "HEAD"])
 def download_apk_file(fname: str):
     safe = os.path.basename(fname)

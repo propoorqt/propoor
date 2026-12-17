@@ -1411,12 +1411,39 @@ function locateMe() {
   );
 }
 
-function download(name, blob) {
+async function download(name, blob) {
+  try {
+    const inApk = typeof isAndroidApk === "function" && isAndroidApk();
+    if (inApk) {
+      toast(getLang() === "en" ? `📥 Preparing ${name}...` : `📥 Đang tải tệp ${name}...`);
+      const tok = localStorage.getItem("mcnv_token") || (typeof token === "string" ? token : "");
+      const res = await fetch("/api/downloads/temp?filename=" + encodeURIComponent(name), {
+        method: "POST",
+        headers: Object.assign(
+          { "Content-Type": (blob && blob.type) || "application/octet-stream" },
+          tok ? { Authorization: "Bearer " + tok } : {}
+        ),
+        body: blob,
+      });
+      if (!res.ok) throw new Error(getLang() === "en" ? "Export failed" : "Không thể tạo liên kết tải tệp");
+      const data = await res.json();
+      if (data && data.url) {
+        window.location.href = (location.origin || "") + data.url;
+        return;
+      }
+    }
+  } catch (e) {
+    toast(e && e.message ? e.message : String(e), true);
+    return;
+  }
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
+  a.href = url;
   a.download = name;
+  a.style.display = "none";
+  document.body.appendChild(a);
   a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 3000);
 }
 
 function exportGeoJSON() {
@@ -1445,7 +1472,14 @@ function hlFilters() {
 }
 function hlCommuneChanged() { fillSelect("hl-village", villageOpts(val("hl-commune"))); renderHouseholds(); }
 
-function exportFiltered() { downloadXlsx(S.hh.filter(h => matchHH(h, hlFilters())).map(h => h.id)); }
+function exportFiltered() {
+  const ids = S.hh.filter(h => matchHH(h, hlFilters())).map(h => h.id);
+  if (!ids.length) {
+    toast(getLang() === "en" ? "No rows to export" : "Không có dữ liệu phù hợp để xuất Excel", true);
+    return;
+  }
+  return downloadXlsx(ids);
+}
 
 function renderHouseholds() {
   const activeBlk = (typeof PP !== "undefined" && PP.activeBlock && PP.activeBlock !== "ALL") ? PP.activeBlock : val("f-block");
@@ -4137,7 +4171,7 @@ window.setApkUpdateFreq = function (val) {
   toast(getLang() === "vi" ? "Đã lưu lịch kiểm tra cập nhật" : "Update schedule saved");
 };
 
-const APP_WEB_VERSION = 179;
+const APP_WEB_VERSION = 180;
 window.APP_WEB_VERSION = APP_WEB_VERSION;
 window.PP_ICO_FILTER = `<svg class="pp-ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>`;
 window.PP_ICO_EXCEL = `<svg class="pp-ico-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2" width="18" height="20" rx="3" fill="#107C41"/><path d="M8 8l8 8M16 8l-8 8" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round"/></svg>`;

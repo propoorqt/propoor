@@ -917,17 +917,7 @@ async function deleteMnItem(kind, id) {
 }
 
 async function downloadMnExcel(e) {
-  e.preventDefault();
-  try {
-    const lang = typeof getLang === "function" ? getLang() : "vi";
-    const res = await fetch("/api/mn/export-excel?lang=" + encodeURIComponent(lang), { headers: { "Authorization": "Bearer " + token } });
-    if (!res.ok) throw new Error(t("err_generic"));
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "PROPOOR_MamNon_Mau01_Mau02.xlsx";
-    a.click();
-    URL.revokeObjectURL(url);
-  } catch (err) { toast(err.message, true); }
+  if (e) e.preventDefault();
+  const lang = typeof getLang === "function" ? getLang() : "vi";
+  return downloadFile("/api/mn/export-excel?lang=" + encodeURIComponent(lang), `PROPOOR_MamNon_Mau01_Mau02_${today()}.xlsx`);
 }

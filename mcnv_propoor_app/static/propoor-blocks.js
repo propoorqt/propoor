@@ -670,20 +670,8 @@ async function deleteIndicator(id, code) {
 }
 
 async function downloadConsolidatedExcel(e) {
-  e.preventDefault();
-  try {
-    const res = await fetch("/api/propoor/export-consolidated", { headers: { "Authorization": "Bearer " + token } });
-    if (!res.ok) throw new Error(t("err_generic"));
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "PROPOOR_BaoCao_HopNhat_05Khoi.xlsx";
-    a.click();
-    URL.revokeObjectURL(url);
-  } catch (err) {
-    toast(err.message, true);
-  }
+  if (e) e.preventDefault();
+  return downloadFile("/api/propoor/export-consolidated", `PROPOOR_BaoCao_HopNhat_04ChuyenDe_${today()}.xlsx`);
 }
 
 function openPeriodicForm(editId) {

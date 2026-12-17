@@ -173,15 +173,7 @@
     if (HO_P.cycle !== "ALL") qs.push("cycle=" + encodeURIComponent(HO_P.cycle));
     qs.push("lang=" + encodeURIComponent(typeof getLang === "function" ? getLang() : "vi"));
     const url = "/api/ho-plans/export-excel?" + qs.join("&");
-    fetch(url, { headers: { Authorization: "Bearer " + token } })
-      .then(r => { if (!r.ok) throw new Error("Export failed"); return r.blob(); })
-      .then(blob => {
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
-        a.download = "KeHoach_HoCaThe_ProPoor.xlsx";
-        a.click();
-      })
-      .catch(e => toast(e.message, true));
+    return downloadFile(url, `KeHoach_HoCaThe_ProPoor_${today()}.xlsx`);
   };
 
   window.openHoPlanDetail = function (planId) {

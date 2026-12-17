@@ -329,6 +329,26 @@ class Phase2BackupSyncAndFixCenterTests(unittest.TestCase):
         self.assertEqual(vjson.get("changelog_vi"), "Có bản cập nhật mới")
         self.assertEqual(vjson.get("changelog_en"), "New update available")
 
+        # 5. Android APK temp download ticket (POST -> 2x GET works for WebView probe + Chrome download)
+        rx = client.get("/api/export/households.xlsx?lang=vi", headers=admin_h)
+        self.assertEqual(rx.status_code, 200, rx.text[:200])
+        self.assertGreater(len(rx.content), 200)
+        rt = client.post(
+            "/api/downloads/temp?filename=test_export.xlsx",
+            headers={**admin_h, "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
+            content=rx.content,
+        )
+        self.assertEqual(rt.status_code, 200, rt.text)
+        dl_url = rt.json().get("url")
+        self.assertTrue(dl_url and dl_url.startswith("/api/downloads/temp/"))
+        # Simulate WebView probe + external browser download
+        g1 = client.get(dl_url)
+        g2 = client.get(dl_url)
+        self.assertEqual(g1.status_code, 200)
+        self.assertEqual(g2.status_code, 200)
+        self.assertEqual(g2.content, rx.content)
+        self.assertIn("attachment", g2.headers.get("content-disposition", ""))
+
 
 class Phase2ReportingAndLogicTests(unittest.TestCase):
     def test_ho_plan_counterpart_classification_no_false_positive_on_ho_substring(self):
