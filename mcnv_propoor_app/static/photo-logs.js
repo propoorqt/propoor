@@ -436,18 +436,21 @@
     const groups = groupPhotosByVillage(filtered);
     const grpLabel = c => (typeof ppGroupLabel === "function" ? ppGroupLabel(c) : c);
 
+    const icoFilter = window.PP_ICO_FILTER || "🔽";
+    const hasPhotoFilter = (isCenterMode && pillar !== "ALL") || vil !== "ALL";
     host.innerHTML = `
-      <div class="page-head" style="flex-wrap:wrap;gap:10px;">
+      <div class="page-head pp-one-row" style="flex-wrap:wrap;gap:8px;">
         <h2>📷 ${!isCenterMode ? `${esc(grpLabel(activeBlk))} — ` : ""}${vi ? "Thư viện ảnh Hiện trường theo Thôn" : "Field Photo Gallery (by Village)"} (${filtered.length})</h2>
-        ${writer ? `
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn" onclick="openPhotoCaptureModal('camera')">📷 ${vi ? "Chụp ảnh trực tiếp" : "Take Photo"}</button>
-            <button type="button" class="btn ghost" onclick="openPhotoCaptureModal('upload')">📤 ${vi ? "Tải ảnh lên (Tự đóng dấu)" : "Upload Photo"}</button>
-          </div>` : ""}
+        <div class="pp-head-actions">
+          <button type="button" class="btn ghost sm pp-mob-only pp-mob-btn pp-filter-btn${hasPhotoFilter ? " mob-active" : ""}" onclick="const f=document.getElementById('pp-photo-filter-card');if(f){const o=f.classList.toggle('mob-open');this.classList.toggle('mob-active',o);}" title="${vi ? "Bộ lọc ảnh" : "Filter Photos"}">${icoFilter}<span class="mob-lbl">${vi ? "Bộ lọc" : "Filters"}</span></button>
+          ${writer ? `
+            <button type="button" class="btn sm pp-mob-btn" onclick="openPhotoCaptureModal('camera')" title="${vi ? "Chụp ảnh trực tiếp" : "Take Photo"}"><span aria-hidden="true">📷</span><span class="mob-lbl">${vi ? "Chụp ảnh trực tiếp" : "Take Photo"}</span></button>
+            <button type="button" class="btn ghost sm pp-mob-btn" onclick="openPhotoCaptureModal('upload')" title="${vi ? "Tải ảnh lên (Tự đóng dấu)" : "Upload Photo"}"><span aria-hidden="true">📤</span><span class="mob-lbl">${vi ? "Tải ảnh lên (Tự đóng dấu)" : "Upload Photo"}</span></button>` : ""}
+        </div>
       </div>
-      <div class="card" style="margin-bottom:12px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+      <div id="pp-photo-filter-card" class="card pp-mob-collapsible" style="margin-bottom:10px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
         ${isCenterMode ? `
-          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+          <div class="pp-mob-scroll-row" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;grid-column:1/-1;">
             <b style="font-size:12.5px;color:#334155;">${vi ? "Chuyên đề:" : "Thematic Group:"}</b>
             <button type="button" class="btn sm ${pillar === "ALL" ? "" : "ghost"}" onclick="setPhotoPillarFilter('ALL')">${vi ? "Tất cả" : "All"} (${allPhotos.length})</button>
             ${blks.map(c => {
@@ -455,7 +458,7 @@
               return `<button type="button" class="btn sm ${pillar === c ? "" : "ghost"}" onclick="setPhotoPillarFilter('${c}')">${esc(grpLabel(c))} (${cnt})</button>`;
             }).join("")}
           </div>` : `<div style="font-size:13px;font-weight:700;color:#1B5E20;">📌 ${esc(grpLabel(activeBlk))}</div>`}
-        <div style="display:flex;gap:6px;align-items:center;">
+        <div style="display:flex;gap:6px;align-items:center;grid-column:1/-1;">
           <b style="font-size:12.5px;color:#334155;">${vi ? "Thôn:" : "Village:"}</b>
           <select onchange="setPhotoVillageFilter(this.value)" style="padding:5px 10px;border-radius:4px;border:1px solid #CBD5E1;font-size:12.5px;">
             <option value="ALL">${vi ? "Tất cả các thôn" : "All villages"}</option>
@@ -463,7 +466,7 @@
           </select>
         </div>
       </div>
-      <div class="card" style="margin-bottom:12px;padding:8px 14px;background:#F0FDF4;border-color:#C6D6CC;font-size:12.5px;color:#14532D;">
+      <div class="card pp-mob-hide" style="margin-bottom:12px;padding:8px 14px;background:#F0FDF4;border-color:#C6D6CC;font-size:12.5px;color:#14532D;">
         ℹ️ ${vi ? "Mọi ảnh chụp hoặc tải lên đều tự động chuẩn hóa kích thước tối đa <b>500px</b> và tự đóng dấu thông tin gồm: <b>Tọa độ GPS, Địa danh/Thôn, Tên người dùng, Thời gian & Nguồn (Chụp ảnh / Tải lên)</b>." : "All photos are resized to max <b>500px</b> and auto-watermarked with GPS, location, user & source."}
       </div>
       ${groups.length ? groups.map(([vName, items]) => `

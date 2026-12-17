@@ -444,10 +444,10 @@ async function renderPropoorIndicators() {
   const targetBudgetBlk = blkFilter || "ALL";
 
   host.innerHTML = `
-    <div class="page-head">
+    <div class="page-head pp-one-row">
       <h2>${vi ? "Báo cáo Hợp nhất & Hệ thống Chỉ số Chuẩn hóa" : "Consolidated Report & M&E Indicators"}${blkFilter ? ` — ${esc(ppGroupShortLabel(blkFilter))}` : ""}</h2>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <a class="btn" href="/api/propoor/export-consolidated" onclick="downloadConsolidatedExcel(event)">${vi ? "Xuất Excel Hợp nhất (04 Chuyên đề)" : "Export Consolidated Excel (4 Groups)"}</a>
+      <div class="pp-head-actions">
+        <a class="btn ghost sm pp-mob-btn pp-excel-btn" href="/api/propoor/export-consolidated" onclick="downloadConsolidatedExcel(event)" title="${vi ? "Xuất Excel Hợp nhất (04 Chuyên đề)" : "Export Consolidated Excel (4 Groups)"}">${window.PP_ICO_EXCEL || "📥"}<span class="mob-lbl">${vi ? "Xuất Excel Hợp nhất (04 Chuyên đề)" : "Export Consolidated Excel (4 Groups)"}</span></a>
       </div>
     </div>
 
@@ -796,22 +796,22 @@ async function renderPropoorPlan() {
   const cntOk = actAlerts.filter(x => x.al.level === "ok").length;
 
   host.innerHTML = `
-    <div class="page-head">
+    <div class="page-head pp-one-row">
       <h2>${vi ? "Xây dựng Kế hoạch & Quản lý Hoạt động" : "Workplan & Activity Management"}${blkFilter ? ` — ${esc(ppGroupShortLabel(blkFilter))}` : (vi ? " (04 Chuyên đề)" : " (4 Thematic Groups)")}</h2>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        ${canEval && visActs.length ? `<button class="btn ghost" onclick="openActivityEvalForm(${visActs[0].id})">+ ${vi ? "Đánh giá Hoạt động & Chỉ số" : "Evaluate Activity & KPIs"}</button>` : ""}
-        ${can("create", "edit") ? `<button class="btn" onclick="openActivityForm()">+ ${vi ? "Thêm hoạt động / kế hoạch" : "Add Activity"}</button>` : ""}
+      <div id="pp-plan-filter-slot" class="excel-inline-slot" data-hide-count="1" style="margin-left:0;flex:1 1 200px;max-width:340px;justify-content:flex-start;"></div>
+      <div class="pp-head-actions">
+        ${canEval && visActs.length ? `<button class="btn ghost sm pp-mob-btn" onclick="openActivityEvalForm(${visActs[0].id})" title="${vi ? "+ Đánh giá Hoạt động & Chỉ số" : "+ Evaluate Activity & KPIs"}"><span aria-hidden="true">⭐</span><span class="mob-lbl">${vi ? "Đánh giá Hoạt động & Chỉ số" : "Evaluate Activity & KPIs"}</span></button>` : ""}
+        ${can("create", "edit") ? `<button class="btn sm pp-mob-btn" onclick="openActivityForm()" title="${vi ? "+ Thêm hoạt động / kế hoạch" : "+ Add Activity"}"><span aria-hidden="true">＋</span><span class="mob-lbl">${vi ? "Thêm hoạt động / kế hoạch" : "Add Activity"}</span></button>` : ""}
       </div>
     </div>
     <div class="pp-toolbar-row">
-      <div class="pp-alert-summary" style="margin:0;">
+      <div class="pp-alert-summary pp-mob-scroll-row" style="margin:0;">
         <b>⏱️ ${vi ? "Tiến độ:" : "Alerts:"}</b>
         <span class="pp-alt-badge pp-alt-red">🔴 ${vi ? "Quá hạn" : "Overdue"}: ${cntOver}</span>
         <span class="pp-alt-badge pp-alt-orange">🟠 ${vi ? "Sắp đến hạn" : "Due Soon"}: ${cntSoon}</span>
         <span class="pp-alt-badge pp-alt-yellow">🟡 ${vi ? "Sắp tới" : "Upcoming"}: ${cntUp}</span>
         <span class="pp-alt-badge pp-alt-ok">🟢 ${vi ? "Đúng tiến độ" : "On Track"}: ${cntOk}</span>
       </div>
-      <div id="pp-plan-filter-slot" class="excel-inline-slot"></div>
     </div>
     <div class="card">
       <div class="tbl-wrap"><table data-excel-slot="pp-plan-filter-slot">
@@ -1272,11 +1272,11 @@ async function renderPropoorBudget() {
   const cur = ppCurUnit();
   const activeStyle = "border:2px solid #1B5E20;background:#F0FDF4;";
   host.innerHTML = `
-    <div class="page-head" style="gap:8px;">
+    <div class="page-head pp-one-row" style="gap:8px;">
       <h2 style="margin:0;white-space:nowrap;">${vi ? "Bảng Ngân sách Dự án Pro Poor" : "Pro Poor Project Budget Ledger"}${blkFilter ? ` — ${esc(ppGroupShortLabel(blkFilter))}` : ""}</h2>
       <div id="pp-budget-filter-slot" class="excel-inline-slot" data-hide-count="1" style="margin-left:0;flex:1 1 200px;max-width:340px;justify-content:flex-start;"></div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-left:auto;">
-        ${can("create", "edit") ? `<button class="btn sm" onclick="openBudgetForm()">+ ${vi ? "Thêm khoản ngân sách" : "Add Budget Item"}</button>` : ""}
+      <div class="pp-head-actions">
+        ${can("create", "edit") ? `<button class="btn sm pp-mob-btn" onclick="openBudgetForm()" title="${vi ? "+ Thêm khoản ngân sách" : "+ Add Budget Item"}"><span aria-hidden="true">＋</span><span class="mob-lbl">${vi ? "Thêm khoản ngân sách" : "Add Budget Item"}</span></button>` : ""}
       </div>
     </div>
     <div class="kpi-grid" style="margin-bottom:10px;">
@@ -1401,11 +1401,11 @@ async function renderPropoorCoord() {
   const vi = ppIsVi();
 
   host.innerHTML = `
-    <div class="page-head">
+    <div class="page-head pp-one-row">
       <h2>👥 ${vi ? "Tổ Điều phối Dự án Pro Poor & Phân quyền" : "Project Coordination Board & Permissions"}</h2>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        ${PP.canManageCoord ? `<button class="btn" onclick="openCoordForm()">+ ${vi ? "Thêm thành viên Tổ điều phối" : "Add Member"}</button>` : ""}
-        ${can("manage_users") ? `<button class="btn ghost" onclick="go('users')">🔐 ${vi ? "Quản lý Tài khoản & Phân quyền" : "Manage User Accounts"}</button>` : ""}
+      <div class="pp-head-actions">
+        ${PP.canManageCoord ? `<button class="btn sm pp-mob-btn" onclick="openCoordForm()" title="${vi ? "+ Thêm thành viên Tổ điều phối" : "+ Add Member"}"><span aria-hidden="true">＋</span><span class="mob-lbl">${vi ? "Thêm thành viên Tổ điều phối" : "Add Member"}</span></button>` : ""}
+        ${can("manage_users") ? `<button class="btn ghost sm pp-mob-btn" onclick="go('users')" title="${vi ? "Quản lý Tài khoản & Phân quyền" : "Manage User Accounts"}"><span aria-hidden="true">🔐</span><span class="mob-lbl">${vi ? "Quản lý Tài khoản & Phân quyền" : "Manage User Accounts"}</span></button>` : ""}
       </div>
     </div>
     <p class="muted" style="margin-bottom:10px;">
@@ -1600,12 +1600,12 @@ function drawPropoorLeaders() {
     </div>`;
 
   host.innerHTML = `
-    <div class="page-head" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+    <div class="page-head pp-one-row" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
       <h2>🏡 ${vi ? `Danh sách Trưởng thôn (${PP.leaders.length} Thôn)` : `Village Leaders Directory (${PP.leaders.length} Villages)`}</h2>
-      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-        ${canCreateLeader ? `<button type="button" class="btn sm" onclick="openLeaderForm(null)">+ ${vi ? "Thêm Trưởng thôn" : "Add Leader"}</button>` : ""}
-        <button type="button" class="btn sm ${mode === "grid" ? "" : "ghost"}" onclick="setLeaderViewMode('grid')">⊞ ${vi ? "Lưới (Grid)" : "Grid"}</button>
-        <button type="button" class="btn sm ${mode === "list" ? "" : "ghost"}" onclick="setLeaderViewMode('list')">☰ ${vi ? "Danh sách (List)" : "List"}</button>
+      <div class="pp-head-actions">
+        ${canCreateLeader ? `<button type="button" class="btn sm pp-mob-btn" onclick="openLeaderForm(null)" title="${vi ? "+ Thêm Trưởng thôn" : "+ Add Leader"}"><span aria-hidden="true">＋</span><span class="mob-lbl">${vi ? "Thêm Trưởng thôn" : "Add Leader"}</span></button>` : ""}
+        <button type="button" class="btn sm pp-mob-btn ${mode === "grid" ? "" : "ghost"}" onclick="setLeaderViewMode('grid')" title="${vi ? "Lưới (Grid)" : "Grid"}"><span aria-hidden="true">⊞</span><span class="mob-lbl">${vi ? "Lưới (Grid)" : "Grid"}</span></button>
+        <button type="button" class="btn sm pp-mob-btn ${mode === "list" ? "" : "ghost"}" onclick="setLeaderViewMode('list')" title="${vi ? "Danh sách (List)" : "List"}"><span aria-hidden="true">☰</span><span class="mob-lbl">${vi ? "Danh sách (List)" : "List"}</span></button>
       </div>
     </div>
     ${mode === "list" ? listHtml : gridHtml}

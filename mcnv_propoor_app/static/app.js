@@ -347,7 +347,14 @@ async function renderView(id) {
 function applyI18n() {
   const lang = getLang();
   document.documentElement.lang = lang;
-  document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll("[data-i18n]").forEach(el => {
+    const txt = t(el.dataset.i18n);
+    el.textContent = txt;
+    if (el.classList.contains("mob-lbl") && el.parentElement) {
+      el.parentElement.title = txt;
+      el.parentElement.setAttribute("aria-label", txt);
+    }
+  });
   document.querySelectorAll("[data-i18n-ph]").forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
   const svgVi = `<svg width="26" height="18" viewBox="0 0 30 20" style="display:block;border-radius:2px;"><rect width="30" height="20" fill="#DA251D"/><polygon points="15,4 16.8,9.5 22.5,9.5 17.9,12.8 19.6,18.3 15,15 10.4,18.3 12.1,12.8 7.5,9.5 13.2,9.5" fill="#FFCD00"/></svg>`;
   const svgEn = `<svg width="26" height="18" viewBox="0 0 60 30" style="display:block;border-radius:2px;"><clipPath id="s"><path d="M0,0 v30 h60 v-30 z"/></clipPath><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></svg>`;
@@ -1508,7 +1515,7 @@ function renderHouseholds() {
         const thtRow0 = rows[0];
         if (thtRow0) {
           thtTopActions.style.display = "inline-flex";
-          thtTopActions.innerHTML = `<button type="button" class="btn ghost sm" onclick="focusHH(${thtRow0.id})">🗺️ Bản đồ</button>`;
+          thtTopActions.innerHTML = `<button type="button" class="btn ghost sm pp-mob-btn" onclick="focusHH(${thtRow0.id})" title="${getLang() === "en" ? "Map" : "Bản đồ"}"><span aria-hidden="true">🗺️</span><span class="mob-lbl">${getLang() === "en" ? "Map" : "Bản đồ"}</span></button>`;
         } else {
           thtTopActions.style.display = "none";
           thtTopActions.innerHTML = "";
@@ -4130,8 +4137,10 @@ window.setApkUpdateFreq = function (val) {
   toast(getLang() === "vi" ? "Đã lưu lịch kiểm tra cập nhật" : "Update schedule saved");
 };
 
-const APP_WEB_VERSION = 177;
+const APP_WEB_VERSION = 178;
 window.APP_WEB_VERSION = APP_WEB_VERSION;
+window.PP_ICO_FILTER = `<svg class="pp-ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>`;
+window.PP_ICO_EXCEL = `<svg class="pp-ico-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2" width="18" height="20" rx="3" fill="#107C41"/><path d="M8 8l8 8M16 8l-8 8" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round"/></svg>`;
 
 function compareSemver(a, b) {
   const pa = String(a || "").replace(/^v/i, "").split(".").map(x => parseInt(x, 10) || 0);

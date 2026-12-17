@@ -216,19 +216,25 @@ async function renderMnMilk() {
   const siteOpts = `<option value="">${vi ? "Tất cả Điểm trường" : "All Sites"}</option>` +
     mnSitesForSchool(MN.filterSchool).map(st => `<option value="${esc(st)}" ${MN.filterSite === st ? "selected" : ""}>${esc(st)}</option>`).join("");
 
+  const icoFilter = window.PP_ICO_FILTER || "🔽";
+  const icoExcel = window.PP_ICO_EXCEL || "📥";
+  const hasMnFilter = Boolean(MN.filterMonth || MN.filterSchool || MN.filterSite);
   host.innerHTML = `
-    <div class="page-head" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="btn ghost sm" onclick="go('mn_portal')" title="${vi ? "Chọn trường khác" : "Switch school"}">← ${vi ? "2 Trường" : "Schools"}</button>
+    <div class="page-head pp-one-row" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:nowrap;">
+        <button type="button" class="btn ghost sm pp-mob-btn" onclick="go('mn_portal')" title="${vi ? "Chọn trường khác" : "Switch school"}"><span aria-hidden="true">←</span><span class="mob-lbl">${vi ? "2 Trường" : "Schools"}</span></button>
         <h2 style="margin:0;font-size:18px;">${vi ? "Chương trình sữa hạt học đường" : "School Nut Milk & Garden Program"}</h2>
       </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-        <select id="mn-f-school" aria-label="${vi ? "Trường" : "School"}" onchange="MN.filterSchool=this.value;MN.filterSite='';renderMnMilk()" style="width:auto;min-width:155px;padding:5px 8px;font-size:13px;">${schoolOpts}</select>
-        <select id="mn-f-site" aria-label="${vi ? "Điểm trường" : "Site"}" onchange="MN.filterSite=this.value;renderMnMilk()" style="width:auto;min-width:140px;padding:5px 8px;font-size:13px;">${siteOpts}</select>
-        <input type="month" id="mn-f-month" aria-label="${vi ? "Tháng" : "Month"}" value="${esc(MN.filterMonth)}" onchange="MN.filterMonth=this.value;renderMnMilk()" style="width:auto;padding:5px 8px;font-size:13px;">
-        ${MN.filterMonth || MN.filterSchool || MN.filterSite ? `<button type="button" class="btn ghost sm" onclick="MN.filterSchool='';MN.filterSite='';MN.filterMonth='';renderMnMilk()" title="${vi ? "Xem tất cả" : "Reset"}">↺</button>` : ""}
-        <a class="btn ghost sm" href="/api/mn/export-excel" onclick="downloadMnExcel(event)">📥 Excel</a>
+      <div class="pp-head-actions">
+        <button type="button" class="btn ghost sm pp-mob-only pp-mob-btn pp-filter-btn${hasMnFilter ? " mob-active" : ""}" onclick="const f=document.getElementById('mn-filters-bar');if(f){const o=f.classList.toggle('mob-open');this.classList.toggle('mob-active',o);}" title="${vi ? "Bộ lọc" : "Filters"}">${icoFilter}<span class="mob-lbl">${vi ? "Bộ lọc" : "Filters"}</span></button>
+        ${hasMnFilter ? `<button type="button" class="btn ghost sm pp-mob-btn" onclick="MN.filterSchool='';MN.filterSite='';MN.filterMonth='';renderMnMilk()" title="${vi ? "Xem tất cả" : "Reset"}">↺</button>` : ""}
+        <a class="btn ghost sm pp-mob-btn pp-excel-btn" href="/api/mn/export-excel" onclick="downloadMnExcel(event)" title="${vi ? "Xuất Excel" : "Export Excel"}">${icoExcel}<span class="mob-lbl">Excel</span></a>
       </div>
+    </div>
+    <div id="mn-filters-bar" class="filters pp-mob-collapsible" style="margin:0 0 8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+      <select id="mn-f-school" aria-label="${vi ? "Trường" : "School"}" onchange="MN.filterSchool=this.value;MN.filterSite='';renderMnMilk()" style="width:auto;min-width:155px;padding:5px 8px;font-size:13px;">${schoolOpts}</select>
+      <select id="mn-f-site" aria-label="${vi ? "Điểm trường" : "Site"}" onchange="MN.filterSite=this.value;renderMnMilk()" style="width:auto;min-width:140px;padding:5px 8px;font-size:13px;">${siteOpts}</select>
+      <input type="month" id="mn-f-month" aria-label="${vi ? "Tháng" : "Month"}" value="${esc(MN.filterMonth)}" onchange="MN.filterMonth=this.value;renderMnMilk()" style="width:auto;padding:5px 8px;font-size:13px;">
     </div>
 
     <div class="kpi-grid" style="margin-bottom:10px;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;">
@@ -258,7 +264,7 @@ async function renderMnMilk() {
       </div>
     </div>
 
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center;" id="mn-subtabs">
+    <div class="pp-mob-scroll-row" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center;" id="mn-subtabs">
       <button class="btn sm ${MN.tab === "milk" ? "" : "ghost"}" onclick="MN.tab='milk';renderMnTabContent()">🥛 ${vi ? "Nhật ký Sữa" : "Milk Log"} (${MN.logs.length})</button>
       <button class="btn sm ${MN.tab === "garden" ? "" : "ghost"}" onclick="MN.tab='garden';renderMnTabContent()">🥬 ${vi ? "Vườn rau sạch" : "Clean Garden"} (${MN.gardens.length})</button>
       <button class="btn sm ${MN.tab === "allergy" ? "" : "ghost"}" onclick="MN.tab='allergy';renderMnTabContent()">⚠️ ${vi ? "Trẻ dị ứng" : "Allergies"} (${MN.allergies.length})</button>

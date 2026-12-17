@@ -289,11 +289,13 @@
     ];
 
     const navHtml = `
-      <div class="page-head" style="flex-wrap:wrap;gap:8px;">
+      <div class="page-head pp-one-row" style="flex-wrap:wrap;gap:8px;">
         <h2>📒 ${en ? "Cooperative Operations, Finance & Documents" : "Sổ tay Vận hành, Tài chính, Chấm công & Tài liệu"}</h2>
-        <button type="button" class="btn ghost sm" onclick="openMoneyCalculator(null)">🧮 ${en ? "Calculator" : "Máy tính cầm tay"}</button>
+        <div class="pp-head-actions">
+          <button type="button" class="btn ghost sm pp-mob-btn" onclick="openMoneyCalculator(null)" title="${en ? "Calculator" : "Máy tính cầm tay"}"><span aria-hidden="true">🧮</span><span class="mob-lbl">${en ? "Calculator" : "Máy tính cầm tay"}</span></button>
+        </div>
       </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+      <div class="pp-mob-scroll-row" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
         ${tabs.map(([id, lbl]) => `<button type="button" class="pp-tab-btn${OPS.tab === id ? " active" : ""}" onclick="setOpsTab('${id}')">${lbl}</button>`).join("")}
       </div>
       <div id="ops-tab-body"></div>

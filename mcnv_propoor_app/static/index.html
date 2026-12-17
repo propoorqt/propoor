@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.css" />
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.Default.css" />
   <script src="/static/vendor/leaflet.markercluster.js"></script>
-  <script src="/static/i18n.js?v=20261217-177"></script>
+  <script src="/static/i18n.js?v=20261217-178"></script>
   <style>
     :root {
       --g: #1B5E20;
@@ -2723,6 +2723,12 @@
       box-shadow: 0 0 0 6px rgba(2, 132, 199, 0.28), 0 2px 6px rgba(15, 23, 42, 0.35);
     }
     .excel-mob-toggle { display: none; }
+    .pp-ico-svg { width: 16px; height: 16px; display: inline-block; vertical-align: -2px; flex-shrink: 0; }
+    .pp-mob-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
+    .pp-mob-btn.pp-excel-btn { color: #107C41; border-color: #86EFAC; background: #F0FDF4; }
+    .pp-mob-btn.pp-excel-btn:hover { background: #DCFCE7; }
+    .pp-mob-only { display: none; }
+    .pp-head-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-left: auto; }
     #mob-hh-filter-btn { display: inline-flex; }
     #v-households .filters { display: none; }
     #v-households .filters.mob-open { display: grid; }
@@ -2739,9 +2745,68 @@
     .pp-tht-menutitle { font-size: 15px; font-weight: 800; color: #1B5E20; margin-bottom: 4px; }
     .pp-tht-menusub { font-size: 12.5px; color: #475569; line-height: 1.4; }
     @media (max-width: 768px) {
-      #mob-hh-filter-btn { display: inline-flex !important; }
-      #v-households .filters { display: none !important; }
-      #v-households .filters.mob-open { display: grid !important; }
+      #mob-hh-filter-btn,
+      .pp-mob-only { display: inline-flex !important; }
+      #v-households .filters,
+      .pp-mob-collapsible { display: none !important; }
+      #v-households .filters.mob-open,
+      .pp-mob-collapsible.mob-open {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 5px !important;
+        margin-bottom: 6px !important;
+      }
+      .pp-mob-collapsible.mob-open > select,
+      .pp-mob-collapsible.mob-open > input { width: 100% !important; min-width: 0 !important; font-size: 12.5px !important; padding: 5px 7px !important; }
+      .pp-mob-btn .mob-lbl { display: none !important; }
+      .pp-mob-btn {
+        min-width: 32px !important;
+        width: 32px !important;
+        height: 32px !important;
+        padding: 0 !important;
+        border-radius: 8px !important;
+        justify-content: center !important;
+        flex-shrink: 0 !important;
+        font-size: 15px !important;
+        line-height: 1 !important;
+      }
+      .pp-mob-btn.pp-filter-btn.mob-active {
+        background: #DCFCE7 !important;
+        border-color: #15803D !important;
+        color: #15803D !important;
+      }
+      .page-head.pp-one-row {
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 5px !important;
+        margin-bottom: 6px !important;
+      }
+      .page-head.pp-one-row .excel-inline-slot {
+        flex: 1 1 auto !important;
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        margin-left: 0 !important;
+      }
+      .page-head.pp-one-row .pp-head-actions {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 5px !important;
+        flex-shrink: 0 !important;
+        margin-left: auto !important;
+      }
+      .pp-mob-scroll-row {
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding-bottom: 2px;
+      }
+      .pp-mob-scroll-row::-webkit-scrollbar { display: none; }
+      .pp-mob-scroll-row > button,
+      .pp-mob-scroll-row > a { flex-shrink: 0 !important; }
       body.in-workspace main, body.in-portal main { padding-bottom: 64px !important; }
       .pp-mob-bottom {
         display: grid !important;
@@ -3413,15 +3478,15 @@
 
       <!-- HOUSEHOLDS -->
       <section class="view" id="v-households">
-        <div class="page-head" style="gap:8px;">
+        <div class="page-head pp-one-row" style="gap:8px;">
           <h2 style="margin:0;white-space:nowrap;"><span data-i18n="hh_title"></span> <span id="hl-count" style="font-size:15px;font-weight:700;color:#107C41;"></span></h2>
           <div id="hl-filter-slot" class="excel-inline-slot" data-hide-count="1" style="margin-left:0;flex:1 1 200px;max-width:340px;justify-content:flex-start;"></div>
           <div id="hl-tht-filter-slot" class="excel-inline-slot" data-hide-count="1" style="display:none;margin-left:0;flex:1 1 200px;max-width:340px;justify-content:flex-start;"></div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-left:auto;">
-            <span id="hl-tht-top-actions" style="display:none;gap:6px;flex-wrap:wrap;align-items:center;"></span>
-            <button type="button" class="btn ghost sm" id="mob-hh-filter-btn" onclick="document.querySelector('#v-households .filters')?.classList.toggle('mob-open')" data-i18n="btn_filters">🔽 Bộ lọc</button>
-            <button class="btn ghost sm" id="btn-export-filtered" onclick="exportFiltered()" data-i18n="btn_export_filtered"></button>
-            <button class="btn sm" id="btn-add-hh" onclick="openHhForm()" data-i18n="btn_add_hh2"></button>
+          <div class="pp-head-actions">
+            <span id="hl-tht-top-actions" style="display:none;gap:5px;flex-wrap:nowrap;align-items:center;"></span>
+            <button type="button" class="btn ghost sm pp-mob-btn pp-filter-btn" id="mob-hh-filter-btn" onclick="const f=document.querySelector('#v-households .filters');if(f){const o=f.classList.toggle('mob-open');this.classList.toggle('mob-active',o);}" title="Bộ lọc / Filters"><svg class="pp-ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg><span class="mob-lbl" data-i18n="btn_filters">Bộ lọc</span></button>
+            <button type="button" class="btn ghost sm pp-mob-btn pp-excel-btn" id="btn-export-filtered" onclick="exportFiltered()" title="Xuất Excel danh sách đang lọc"><svg class="pp-ico-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2" width="18" height="20" rx="3" fill="#107C41"/><path d="M8 8l8 8M16 8l-8 8" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round"/></svg><span class="mob-lbl" data-i18n="btn_export_filtered"></span></button>
+            <button type="button" class="btn sm pp-mob-btn" id="btn-add-hh" onclick="openHhForm()" title="+ Thêm thành viên"><span aria-hidden="true">＋</span><span class="mob-lbl" data-i18n="btn_add_hh2"></span></button>
           </div>
         </div>
         <div class="filters">
@@ -3471,19 +3536,20 @@
       <!-- M&E -->
       <section class="view" id="v-mn_milk"></section>
       <section class="view" id="v-me">
-        <div class="page-head" style="gap:8px;">
+        <div class="page-head pp-one-row" style="gap:8px;">
           <h2 style="margin:0;white-space:nowrap;"><span data-i18n="me_title"></span> <span id="me-count" style="font-size:15px;font-weight:700;color:#107C41;"></span></h2>
           <div id="me-filter-slot" class="excel-inline-slot" data-hide-count="1" style="margin-left:0;flex:1 1 200px;max-width:340px;justify-content:flex-start;"></div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-left:auto;">
-            <button type="button" class="btn sm" id="btn-me-add-round" onclick="openMeQuickRound()" data-i18n="btn_me_add_round">+ Ghi nhận Thăm hộ</button>
-            <button type="button" class="btn ghost sm" id="btn-me-add-act" onclick="if(typeof openActivityForm==='function'){openActivityForm();}else{go('propoor_plan');}" data-i18n="btn_me_add_act">+ Tạo Hoạt động</button>
-            <button class="btn ghost sm" id="btn-export-xlsx-me" onclick="downloadXlsx()" data-i18n="rep_export_xlsx_btn"></button>
+          <div class="pp-head-actions">
+            <button type="button" class="btn ghost sm pp-mob-only pp-mob-btn pp-filter-btn" onclick="const f=document.querySelector('#v-me .filters');if(f){const o=f.classList.toggle('mob-open');this.classList.toggle('mob-active',o);}" title="Bộ lọc / Filters"><svg class="pp-ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg><span class="mob-lbl" data-i18n="btn_filters">Bộ lọc</span></button>
+            <button type="button" class="btn sm pp-mob-btn" id="btn-me-add-round" onclick="openMeQuickRound()" title="+ Ghi nhận Thăm hộ"><span aria-hidden="true">＋</span><span class="mob-lbl" data-i18n="btn_me_add_round">+ Ghi nhận Thăm hộ</span></button>
+            <button type="button" class="btn ghost sm pp-mob-btn" id="btn-me-add-act" onclick="if(typeof openActivityForm==='function'){openActivityForm();}else{go('propoor_plan');}" title="+ Tạo Hoạt động"><span aria-hidden="true">📋</span><span class="mob-lbl" data-i18n="btn_me_add_act">+ Tạo Hoạt động</span></button>
+            <button type="button" class="btn ghost sm pp-mob-btn pp-excel-btn" id="btn-export-xlsx-me" onclick="downloadXlsx()" title="Xuất Excel (.xlsx)"><svg class="pp-ico-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2" width="18" height="20" rx="3" fill="#107C41"/><path d="M8 8l8 8M16 8l-8 8" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round"/></svg><span class="mob-lbl" data-i18n="rep_export_xlsx_btn"></span></button>
           </div>
         </div>
         <div class="pp-toolbar-row" style="margin-bottom:8px;">
           <div class="pp-chip-row" id="me-kpis"></div>
           <div id="me-officer-kpis" style="display:none;"></div>
-          <div class="filters" style="margin:0;margin-left:auto;display:flex;gap:6px;flex-wrap:nowrap;align-items:center;">
+          <div class="filters pp-mob-collapsible" style="margin:0;margin-left:auto;display:flex;gap:6px;flex-wrap:nowrap;align-items:center;">
             <select id="me-commune" data-all="f_commune" onchange="renderMe()" style="width:auto;min-width:120px;padding:4px 8px;font-size:12.5px;"></select>
             <select id="me-filter" data-all="f_monitoring" onchange="renderMe()" style="width:auto;min-width:130px;padding:4px 8px;font-size:12.5px;"></select>
           </div>
@@ -3549,16 +3615,18 @@
 
       <!-- PLANNING FORMS -->
       <section class="view" id="v-forms">
-        <div class="page-head">
-          <h2 data-i18n="fr_title"></h2><button class="btn ghost" id="fr-export" onclick="Forms.exportAll()" data-i18n="fr_export"></button>
-        </div>
-        <div class="btn-row" id="fr-new" style="margin:0 0 12px"></div>
-        <div class="pp-toolbar-row">
-          <div class="filters" style="margin:0;max-width:520px;flex:0 1 auto;">
-            <select id="fr-template" data-all="fr_template" onchange="Forms.render()"></select>
-            <select id="fr-status" data-all="fr_status" onchange="Forms.render()"></select>
+        <div class="page-head pp-one-row">
+          <h2 data-i18n="fr_title"></h2>
+          <div id="fr-filter-slot" class="excel-inline-slot" data-hide-count="1" style="margin-left:0;flex:1 1 200px;max-width:340px;justify-content:flex-start;"></div>
+          <div class="pp-head-actions">
+            <button type="button" class="btn ghost sm pp-mob-only pp-mob-btn pp-filter-btn" onclick="const f=document.querySelector('#v-forms .filters');if(f){const o=f.classList.toggle('mob-open');this.classList.toggle('mob-active',o);}" title="Bộ lọc / Filters"><svg class="pp-ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg><span class="mob-lbl" data-i18n="btn_filters">Bộ lọc</span></button>
+            <button type="button" class="btn ghost sm pp-mob-btn pp-excel-btn" id="fr-export" onclick="Forms.exportAll()" title="Xuất tất cả (Excel)"><svg class="pp-ico-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2" width="18" height="20" rx="3" fill="#107C41"/><path d="M8 8l8 8M16 8l-8 8" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round"/></svg><span class="mob-lbl" data-i18n="fr_export"></span></button>
           </div>
-          <div id="fr-filter-slot" class="excel-inline-slot"></div>
+        </div>
+        <div class="btn-row pp-mob-scroll-row" id="fr-new" style="margin:0 0 10px"></div>
+        <div class="filters pp-mob-collapsible" style="margin:0 0 8px;max-width:520px;display:flex;gap:6px;">
+          <select id="fr-template" data-all="fr_template" onchange="Forms.render()"></select>
+          <select id="fr-status" data-all="fr_status" onchange="Forms.render()"></select>
         </div>
         <div class="tbl-wrap">
           <table data-excel-slot="fr-filter-slot">
@@ -3618,8 +3686,11 @@
 
       <!-- USERS -->
       <section class="view" id="v-users">
-        <div class="page-head">
-          <h2 data-i18n="usr_title"></h2><button class="btn" onclick="openUserForm()" data-i18n="usr_add"></button>
+        <div class="page-head pp-one-row">
+          <h2 data-i18n="usr_title"></h2>
+          <div class="pp-head-actions">
+            <button type="button" class="btn sm pp-mob-btn" onclick="openUserForm()" title="+ Thêm tài khoản"><span aria-hidden="true">＋</span><span class="mob-lbl" data-i18n="usr_add"></span></button>
+          </div>
         </div>
         <div class="tbl-wrap" style="margin-bottom:16px">
           <table>
@@ -4129,23 +4200,23 @@
   </nav>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261217-177" />
-  <script src="/static/app.js?v=20261217-177"></script>
-  <script src="/static/map-pro.js?v=20261217-177"></script>
-  <script src="/static/calculator-money.js?v=20261217-177"></script>
-  <script src="/static/validation-alerts.js?v=20261217-177"></script>
-  <script src="/static/photo-logs.js?v=20261217-177"></script>
-  <script src="/static/operations-suite.js?v=20261217-177"></script>
-  <script src="/static/propoor-blocks.js?v=20261217-177"></script>
-  <script src="/static/mn-kindergarten.js?v=20261217-177"></script>
-  <script src="/static/ho-plans.js?v=20261217-177"></script>
-  <script src="/static/forms.js?v=20261217-177"></script>
-  <script src="/static/safety-ui.js?v=20261217-177"></script>
-  <script src="/static/offline.js?v=20261217-177"></script>
-  <script src="/static/fix-center.js?v=20261217-177"></script>
-  <script src="/static/ai/ai-knowledge.js?v=20261217-177"></script>
-  <script src="/static/ai/ai-copilot.js?v=20261217-177"></script>
-  <script src="/static/ai/mcnv-ai.js?v=20261217-177"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261217-178" />
+  <script src="/static/app.js?v=20261217-178"></script>
+  <script src="/static/map-pro.js?v=20261217-178"></script>
+  <script src="/static/calculator-money.js?v=20261217-178"></script>
+  <script src="/static/validation-alerts.js?v=20261217-178"></script>
+  <script src="/static/photo-logs.js?v=20261217-178"></script>
+  <script src="/static/operations-suite.js?v=20261217-178"></script>
+  <script src="/static/propoor-blocks.js?v=20261217-178"></script>
+  <script src="/static/mn-kindergarten.js?v=20261217-178"></script>
+  <script src="/static/ho-plans.js?v=20261217-178"></script>
+  <script src="/static/forms.js?v=20261217-178"></script>
+  <script src="/static/safety-ui.js?v=20261217-178"></script>
+  <script src="/static/offline.js?v=20261217-178"></script>
+  <script src="/static/fix-center.js?v=20261217-178"></script>
+  <script src="/static/ai/ai-knowledge.js?v=20261217-178"></script>
+  <script src="/static/ai/ai-copilot.js?v=20261217-178"></script>
+  <script src="/static/ai/mcnv-ai.js?v=20261217-178"></script>
 </body>
 
 </html>

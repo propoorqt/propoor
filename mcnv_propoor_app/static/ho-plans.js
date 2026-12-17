@@ -75,22 +75,29 @@
       }),
     ];
 
+    const icoFilter = window.PP_ICO_FILTER || "🔽";
+    const icoExcel = window.PP_ICO_EXCEL || "📥";
+    const hasHoFilter = (HO_P.cycle && HO_P.cycle !== "ALL") || (HO_P.village && HO_P.village !== "ALL");
     host.innerHTML = `
-      <div class="page-head" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+      <div class="page-head pp-one-row" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
         <h2 style="margin:0;font-size:18px;">🐄 ${isVi ? "Kế hoạch Chăn nuôi & Sinh kế Hộ cá thể" : "Individual Household Livestock & Business Plans"} (${s.total_filtered || HO_P.items.length})</h2>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-          <select aria-label="${isVi ? "Chu kỳ" : "Cycle"}" onchange="HO_P.cycle=this.value;renderHoPlans()" style="width:auto;padding:5px 8px;font-size:12.5px;">
-            <option value="ALL">${isVi ? "Tất cả chu kỳ" : "All Cycles"}</option>
-            ${(s.cycles || []).map(c => `<option value="${esc(c)}" ${HO_P.cycle === c ? "selected" : ""}>${esc(c)}</option>`).join("")}
-          </select>
-          <select aria-label="${isVi ? "Thôn" : "Village"}" onchange="HO_P.village=this.value;renderHoPlans()" style="width:auto;padding:5px 8px;font-size:12.5px;">
-            <option value="ALL">${isVi ? "Tất cả thôn" : "All Villages"}</option>
-            ${(s.villages || []).map(v => `<option value="${esc(v)}" ${HO_P.village === v ? "selected" : ""}>${esc(v)}</option>`).join("")}
-          </select>
-          <button type="button" class="btn ghost sm" onclick="downloadHoPlansExcel()">📥 Excel</button>
-          <button type="button" class="btn ghost sm" onclick="printHoPlansSummaryPdf()">🖨️ ${isVi ? "In PDF" : "Print PDF"}</button>
-          ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openHoPlanForm(null)">+ ${isVi ? "Thêm Kế hoạch Hộ" : "Add Plan"}</button>` : ""}
+        <div id="ho-plans-filter-slot" class="excel-inline-slot" data-hide-count="1" style="margin-left:0;flex:1 1 200px;max-width:340px;justify-content:flex-start;"></div>
+        <div class="pp-head-actions">
+          <button type="button" class="btn ghost sm pp-mob-only pp-mob-btn pp-filter-btn${hasHoFilter ? " mob-active" : ""}" onclick="const f=document.getElementById('ho-plans-filters');if(f){const o=f.classList.toggle('mob-open');this.classList.toggle('mob-active',o);}" title="${isVi ? "Bộ lọc" : "Filters"}">${icoFilter}<span class="mob-lbl">${isVi ? "Bộ lọc" : "Filters"}</span></button>
+          <button type="button" class="btn ghost sm pp-mob-btn pp-excel-btn" onclick="downloadHoPlansExcel()" title="${isVi ? "Xuất Excel" : "Export Excel"}">${icoExcel}<span class="mob-lbl">Excel</span></button>
+          <button type="button" class="btn ghost sm pp-mob-btn" onclick="printHoPlansSummaryPdf()" title="${isVi ? "In PDF" : "Print PDF"}"><span aria-hidden="true">🖨️</span><span class="mob-lbl">${isVi ? "In PDF" : "Print PDF"}</span></button>
+          ${can("create", "edit") ? `<button type="button" class="btn sm pp-mob-btn" onclick="openHoPlanForm(null)" title="${isVi ? "+ Thêm Kế hoạch Hộ" : "+ Add Plan"}"><span aria-hidden="true">＋</span><span class="mob-lbl">${isVi ? "Thêm Kế hoạch Hộ" : "Add Plan"}</span></button>` : ""}
         </div>
+      </div>
+      <div id="ho-plans-filters" class="filters pp-mob-collapsible" style="margin:0 0 8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+        <select aria-label="${isVi ? "Chu kỳ" : "Cycle"}" onchange="HO_P.cycle=this.value;renderHoPlans()" style="width:auto;padding:5px 8px;font-size:12.5px;">
+          <option value="ALL">${isVi ? "Tất cả chu kỳ" : "All Cycles"}</option>
+          ${(s.cycles || []).map(c => `<option value="${esc(c)}" ${HO_P.cycle === c ? "selected" : ""}>${esc(c)}</option>`).join("")}
+        </select>
+        <select aria-label="${isVi ? "Thôn" : "Village"}" onchange="HO_P.village=this.value;renderHoPlans()" style="width:auto;padding:5px 8px;font-size:12.5px;">
+          <option value="ALL">${isVi ? "Tất cả thôn" : "All Villages"}</option>
+          ${(s.villages || []).map(v => `<option value="${esc(v)}" ${HO_P.village === v ? "selected" : ""}>${esc(v)}</option>`).join("")}
+        </select>
       </div>
 
       <div class="kpi-grid" style="margin-bottom:10px;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;">
@@ -118,7 +125,6 @@
             <button type="button" class="btn sm ${HO_P.category === val ? "" : "ghost"}" onclick="HO_P.category='${escJs(val)}';renderHoPlans()">${ico} ${esc(lbl)} (${cnt})</button>
           `).join("")}
         </div>
-        <div id="ho-plans-filter-slot" class="excel-inline-slot"></div>
       </div>
 
       <div class="card">
