@@ -575,9 +575,22 @@
   function toggleToolsPanel(force) {
     const el = document.querySelector(".map-tools");
     if (!el) return;
-    const isCollapsed = el.classList.contains("collapsed-mob");
+    const isMob = window.innerWidth <= 900;
+    const cls = isMob ? "collapsed-mob" : "collapsed-desk";
+    const isCollapsed = el.classList.contains(cls);
     const show = typeof force === "boolean" ? force : isCollapsed;
-    el.classList.toggle("collapsed-mob", !show);
+    el.classList.toggle(cls, !show);
+    const mobBtn = document.getElementById("mp-btn-tools-mob");
+    if (mobBtn) {
+      mobBtn.classList.toggle("is-collapsed", !show);
+      mobBtn.textContent = show ? "▲" : "🧰";
+      mobBtn.title = show ? _t("Thu gọn thanh công cụ", "Collapse Tools") : _t("Mở thanh công cụ", "Expand Tools");
+    }
+    const deskBtn = document.getElementById("mp-btn-tools-desk");
+    if (deskBtn) {
+      deskBtn.textContent = show ? "−" : "🧰";
+      deskBtn.title = show ? _t("Thu gọn thanh công cụ", "Collapse Tools") : _t("Mở thanh công cụ", "Expand Tools");
+    }
     if (show) {
       toggleMapPanel(false);
       closeFab();

@@ -887,8 +887,8 @@ const M = {
 
 function initMap() {
   if (M.map) return;
-  M.map = L.map("map", { zoomControl: false, doubleClickZoom: true }).setView([16.76, 106.60], 12);
-  L.control.scale({ metric: true, imperial: false, position: "bottomright" }).addTo(M.map);
+  M.map = L.map("map", { zoomControl: false, doubleClickZoom: true, attributionControl: false }).setView([16.76, 106.60], 12);
+  L.control.scale({ metric: true, imperial: false, position: "bottomleft" }).addTo(M.map);
   switchBasemap("google_hybrid");
   M.cluster = L.markerClusterGroup({ maxClusterRadius: 45, showCoverageOnHover: false, spiderfyOnMaxZoom: true, disableClusteringAtZoom: 19 });
   M.gisGroup = L.featureGroup().addTo(M.map);
@@ -4130,7 +4130,7 @@ window.setApkUpdateFreq = function (val) {
   toast(getLang() === "vi" ? "Đã lưu lịch kiểm tra cập nhật" : "Update schedule saved");
 };
 
-const APP_WEB_VERSION = 176;
+const APP_WEB_VERSION = 177;
 window.APP_WEB_VERSION = APP_WEB_VERSION;
 
 function compareSemver(a, b) {
