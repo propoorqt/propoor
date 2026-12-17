@@ -4122,7 +4122,7 @@ window.setApkUpdateFreq = function (val) {
   toast(getLang() === "vi" ? "Đã lưu lịch kiểm tra cập nhật" : "Update schedule saved");
 };
 
-const APP_WEB_VERSION = 174;
+const APP_WEB_VERSION = 175;
 window.APP_WEB_VERSION = APP_WEB_VERSION;
 
 function compareSemver(a, b) {
@@ -4146,7 +4146,7 @@ function showUpdateAvailableBanner(serverWebVer) {
   bar.id = "pp-ota-update-banner";
   bar.style.cssText = "position:fixed;right:14px;bottom:70px;z-index:9997;background:#14532D;color:#FFFFFF;border:1px solid #86EFAC;border-radius:10px;padding:9px 12px;box-shadow:0 8px 24px rgba(0,0,0,0.22);display:flex;align-items:center;gap:10px;font-size:13px;max-width:min(420px,calc(100vw - 28px));";
   bar.innerHTML = `
-    <span style="flex:1;">🔄 ${esc(vi ? `Có phiên bản mới v${serverWebVer}` : `New version v${serverWebVer} available`)}</span>
+    <span style="flex:1;">🔄 ${esc(vi ? "Có bản cập nhật mới" : "New update available")}</span>
     <button type="button" class="btn sm" style="background:#22C55E;color:#052E16;font-weight:700;" onclick="forceRefreshWebApp()">${esc(vi ? "Cập nhật ngay" : "Update now")}</button>
     <button type="button" style="background:transparent;color:#BBF7D0;border:none;font-size:14px;cursor:pointer;" onclick="this.parentElement.remove()">✕</button>
   `;
@@ -4177,7 +4177,7 @@ window.checkSoftwareUpdate = async function (silent) {
       showUpdateAvailableBanner(serverWebVer);
       return;
     }
-    toast(vi ? `🔄 Đang cập nhật giao diện mới v${serverWebVer}...` : `🔄 Updating to latest UI v${serverWebVer}...`);
+    toast(vi ? "🔄 Có bản cập nhật mới" : "🔄 New update available");
     setTimeout(() => { if (typeof forceRefreshWebApp === "function") forceRefreshWebApp(); }, 1200);
     return;
   }
@@ -4198,7 +4198,7 @@ window.checkSoftwareUpdate = async function (silent) {
             : ""}
           <div><b>${esc(vi ? "Giao diện & tính năng Web:" : "Web UI Version:")}</b> <span class="badge ok">v${APP_WEB_VERSION}</span> ${hasNewerWeb ? `<span class="badge warn">→ v${serverWebVer}</span>` : `<span style="color:#107C41;font-weight:700;font-size:12px;">✅ ${esc(vi ? "Đã mới nhất" : "Up to date")}</span>`}</div>
           <div><b>${esc(vi ? "Bản APK trên máy chủ:" : "Server APK Version:")}</b> <span class="badge">v${esc(info.versionName || "1.3.6")} (Build ${info.versionCode || 136})</span></div>
-          ${info.changelog ? `<div style="margin-top:6px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:8px 10px;font-size:12.5px;">${esc(info.changelog)}</div>` : ""}
+          ${(hasNewerWeb || hasNewerApk) ? `<div style="margin-top:6px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:8px 10px;font-size:12.5px;font-weight:600;color:#166534;">🔄 ${esc(vi ? "Có bản cập nhật mới" : "New update available")}</div>` : ""}
           ${inApk ? `<div style="margin-top:6px;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:8px;padding:8px 10px;font-size:12px;color:#166534;">💡 ${esc(vi ? "Các tính năng & giao diện mới cập nhật trực tuyến ngay trong App (bấm «Cập nhật giao diện mới nhất» bên dưới, không cần cài lại APK). Nếu cài lại APK và Android báo chặn, vào Cài đặt → bật «Cho phép cài từ nguồn này»." : "New UI & features update online directly inside the App. Tap Refresh Latest UI below without reinstalling APK.")}</div>` : ""}
           <div style="margin-top:10px;">
             <label class="fl">${esc(vi ? "Tần suất tự động kiểm tra cập nhật:" : "Auto-check schedule:")}</label>
@@ -4301,6 +4301,20 @@ window.forceRefreshWebApp = async function () {
   } catch (_) {}
   window.location.replace(location.pathname + "?r=" + Date.now());
 };
+
+// Expose shared top-level const/let helpers & state on window for IIFE modules
+// (map-pro.js, fix-center.js, photo-logs.js, validation-alerts.js, etc.).
+Object.assign(window, {
+  S, M, BASEMAPS, can, canView,
+  $, val, chk, esc, escJs, nm, num, today, fold,
+  modelChip, progBar, yesNo, issueBadges,
+  pathLen, fmtLen, fmtArea,
+  putHousehold, putHH: putHousehold,
+});
+Object.defineProperties(window, {
+  me: { get: () => me, configurable: true },
+  token: { get: () => token, configurable: true },
+});
 
 // after every script on the page has loaded
 document.addEventListener("DOMContentLoaded", () => {

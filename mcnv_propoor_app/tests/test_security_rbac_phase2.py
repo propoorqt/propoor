@@ -277,21 +277,42 @@ class Phase2BackupSyncAndFixCenterTests(unittest.TestCase):
         self.assertEqual(rr.status_code, 200, rr.text[:300])
         self.assertIn("activities", rr.json())
 
-        # 3. Fix Center report submission & listing
+        # 3. Fix Center report submission & listing + owner vs non-owner fix_policy
         rf = client.post(
             "/api/fix-center/report",
             headers=admin_h,
             json={
-                "report_type": "bug",
+                "report_type": "manual",
+                "action_mode": "auto_fix",
                 "module_name": "offline_sync",
                 "error_message": "Phase 2 test ticket",
                 "user_note": "Testing Fix Center persistence",
-                "lang": "vi",
+                "language": "vi",
             },
         )
         self.assertEqual(rf.status_code, 200, rf.text)
-        ticket_id = rf.json().get("ticket_id")
+        rf_data = rf.json()
+        ticket_id = rf_data.get("ticket_id")
         self.assertTrue(ticket_id and ticket_id.startswith("PP-"))
+        self.assertEqual(rf_data.get("fix_policy"), "auto_fix")
+        self.assertTrue(rf_data.get("is_owner"))
+
+        # Non-owner user attempting action_mode='auto_fix' is forced to 'analyze_wait_approval'
+        other_h = _token_for("mcnv_pm")
+        rf_other = client.post(
+            "/api/fix-center/report",
+            headers=other_h,
+            json={
+                "report_type": "manual",
+                "action_mode": "auto_fix",
+                "module_name": "webgis_map",
+                "user_note": "Non-owner feedback awaiting approval",
+                "language": "vi",
+            },
+        )
+        self.assertEqual(rf_other.status_code, 200, rf_other.text)
+        self.assertEqual(rf_other.json().get("fix_policy"), "analyze_wait_approval")
+        self.assertFalse(rf_other.json().get("is_owner"))
 
         rl = client.get("/api/fix-center/reports", headers=admin_h)
         self.assertEqual(rl.status_code, 200, rl.text)
@@ -299,10 +320,12 @@ class Phase2BackupSyncAndFixCenterTests(unittest.TestCase):
         items = body if isinstance(body, list) else (body.get("items") or [])
         self.assertTrue(any(it.get("ticket_id") == ticket_id for it in items))
 
-        # 4. Version endpoint includes sha256 key
+        # 4. Version endpoint includes sha256 key and concise update message only
         rv = client.get("/api/app/version.json")
         self.assertEqual(rv.status_code, 200)
-        self.assertIn("sha256", rv.json())
+        vjson = rv.json()
+        self.assertIn("sha256", vjson)
+        self.assertEqual(vjson.get("changelog"), "Có bản cập nhật mới")
 
 
 class Phase2ReportingAndLogicTests(unittest.TestCase):

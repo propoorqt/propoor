@@ -712,7 +712,7 @@
             method: "PUT",
             body: { lat: +ll.lat.toFixed(6), lng: +ll.lng.toFixed(6), base_version: h.version },
           });
-          global.putHH(updated);
+          global.putHousehold(updated);
           global.renderMap();
           global.toast(_t(`✅ Đã cập nhật tọa độ GPS cho hộ ${h.smart_id}`, `✅ Updated GPS for ${h.smart_id}`));
         } catch (e) {
@@ -772,7 +772,7 @@
           method: "PUT",
           body: { lat: +fix.lat.toFixed(6), lng: +fix.lng.toFixed(6), base_version: h.version },
         });
-        global.putHH(updated);
+        global.putHousehold(updated);
         global.renderMap();
         global.focusHH(h.id);
         global.toast(_t(`✅ Đã cắm mốc GPS (±${fix.accuracy}m) cho ${h.smart_id}`, `✅ Pinned ${h.smart_id} (±${fix.accuracy}m)`));

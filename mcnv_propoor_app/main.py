@@ -1010,7 +1010,7 @@ def android_app_version():
         "versionName": "1.3.7",
         "webVersion": web_ver,
         "apkUrl": "https://propoorqt.vn/downloads/propoor-latest.apk",
-        "changelog": "Bản phát hành PRO-POOR MCNV trên propoorqt.vn",
+        "changelog": "Có bản cập nhật mới",
         "available": os.path.isfile(apk_path),
         "sha256": "",
     }
@@ -1022,6 +1022,8 @@ def android_app_version():
                 data["webVersion"] = web_ver
         except Exception:
             pass
+    # Always keep public update notice concise without leaking change details
+    data["changelog"] = "Có bản cập nhật mới"
     if os.path.isfile(apk_path) and not data.get("sha256"):
         try:
             h = hashlib.sha256()
@@ -3333,12 +3335,14 @@ def list_audit_logs(
 # --- Fix Center: User Error & Feedback Reporting (Webapp & APK -> VPS -> Mac mini Bot) ---
 FIX_CENTER_RELAY_URL = os.getenv("FIX_CENTER_RELAY_URL", "https://lvtfield.lvtcenter.it.com/api/fix-center/report")
 FIX_CENTER_INGEST_KEY = os.getenv("FIX_CENTER_INGEST_KEY", "lvt4u-fixcenter-submit-2026")
+FIX_CENTER_OWNER_USERNAME = os.getenv("FIX_CENTER_OWNER_USERNAME", "locvutrung").strip().lower()
 FIX_CENTER_THROTTLE = LoginThrottle(max_attempts=15, window_seconds=300, lockout_seconds=300)
 
 
 class FixCenterReportIn(BaseModel):
     source: str = "webapp"          # webapp | apk
     report_type: str = "manual"     # crash | manual
+    action_mode: str = "feedback"   # auto_fix (owner only) | feedback (analyze & wait approval)
     module_name: str = "general"
     error_message: str = ""
     stack_trace: str = ""
@@ -3439,6 +3443,11 @@ def submit_fix_center_report(
         audit(db, actor, "CREATE", "feedback_reports", rec.id, f"Fix Center {rec.ticket_id} ({rec.module_name})")
     db.commit()
 
+    is_owner = bool(actor and (actor.username or "").strip().lower() == FIX_CENTER_OWNER_USERNAME)
+    requested_auto_fix = (req.action_mode or "").strip().lower() == "auto_fix"
+    fix_policy = "auto_fix" if (is_owner and requested_auto_fix) else "analyze_wait_approval"
+    policy_tag = "[AUTO_FIX_APPROVED]" if fix_policy == "auto_fix" else "[WAIT_APPROVAL]"
+
     err_hash = hashlib.sha256(
         f"PROPOOR|{rec.module_name}|{rec.report_type}|{rec.error_message[:120]}".encode("utf-8", errors="ignore")
     ).hexdigest()[:16]
@@ -3459,15 +3468,28 @@ def submit_fix_center_report(
             "message": rec.error_message or rec.user_note[:200],
             "traceback": rec.stack_trace,
         },
+        "layer_meta": {
+            "project": "PROPOOR",
+            "pp_ticket_id": rec.ticket_id,
+            "submitted_by": rec.username,
+            "is_owner": is_owner,
+            "fix_policy": fix_policy,
+        },
         "user": {
-            "note": f"[{rec.ticket_id}] ({rec.username}) {rec.user_note}".strip(),
+            "note": f"[{rec.ticket_id}] ({rec.username}) {policy_tag} {rec.user_note}".strip(),
             "contact": (req.user_contact or (actor.phone if actor else "") or (actor.email if actor else ""))[:200],
         },
     }
     if shot_b64:
         relay_payload["screenshot_png_b64"] = shot_b64.split(",", 1)[-1]
     threading.Thread(target=_forward_to_lvt_fix_center, args=(relay_payload,), daemon=True).start()
-    return {"ok": True, "ticket_id": rec.ticket_id, "id": rec.id}
+    return {
+        "ok": True,
+        "ticket_id": rec.ticket_id,
+        "id": rec.id,
+        "fix_policy": fix_policy,
+        "is_owner": is_owner,
+    }
 
 
 @app.get("/api/fix-center/reports")

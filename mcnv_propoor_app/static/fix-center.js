@@ -195,7 +195,7 @@
           "View: " + detectActiveModule(),
           "Viewport: " + window.innerWidth + "x" + window.innerHeight,
           "Online: " + navigator.onLine,
-          "WebVer: " + (typeof global.APP_WEB_VERSION !== "undefined" ? global.APP_WEB_VERSION : "172"),
+          "WebVer: " + (typeof global.APP_WEB_VERSION !== "undefined" ? global.APP_WEB_VERSION : "175"),
           "Recent errors: " + errBuffer.length,
         ];
         if (errBuffer.length) {
@@ -249,6 +249,8 @@
     const initErrMsg = pf.error_message || "";
     const initStack = pf.stack_trace || "";
     const curUser = (typeof global.me !== "undefined" && global.me) ? global.me : {};
+    const curUsername = String(curUser.username || "").trim().toLowerCase();
+    const isOwner = curUsername === "locvutrung";
     const initContact = pf.user_contact || curUser.phone || curUser.email || "";
 
     const choices = moduleChoices();
@@ -257,23 +259,36 @@
     }
 
     let screenshotB64 = "";
-    const appVer = "web-v" + (typeof global.APP_WEB_VERSION !== "undefined" ? global.APP_WEB_VERSION : 172);
+    const appVer = "web-v" + (typeof global.APP_WEB_VERSION !== "undefined" ? global.APP_WEB_VERSION : 175);
     const devInfo = `${navigator.userAgent || "browser"} (${window.innerWidth}x${window.innerHeight})`;
 
     const modalHtml = `
       <div class="modal-backdrop on" id="modal-fix-center" style="z-index:10050;" onclick="if(event.target===this)this.remove()">
         <div class="modal-box" style="max-width:640px;width:95vw;max-height:92vh;overflow-y:auto;">
           <div class="modal-head">
-            <h3>🛠️ ${escHtml(vi ? "Fix Center — Báo lỗi & Góp ý hệ thống" : "Fix Center — Error & Feedback Report")}</h3>
+            <h3>🛠️ ${escHtml(isOwner
+              ? (vi ? "Fix Center — Yêu cầu & Sửa lỗi ngay" : "Fix Center — Direct Request & Auto-Fix")
+              : (vi ? "Fix Center — Góp ý & Báo lỗi hệ thống" : "Fix Center — Feedback & Issue Report"))}</h3>
             <button type="button" class="x-btn" id="fc-btn-x">✕</button>
           </div>
           <p class="muted" style="font-size:12.5px;margin-bottom:10px;">
-            ${escHtml(vi
-              ? "Báo cáo sẽ được tạo mã phiếu theo dõi (PP-XXXX) và chuyển trực tiếp tới đội kỹ thuật. Không tự động gửi nếu bạn chưa bấm Gửi."
-              : "Your report creates a tracking ticket (PP-XXXX) and is routed to the support team. Nothing is sent until you click Send.")}
+            ${escHtml(isOwner
+              ? (vi
+                ? "Tài khoản chủ dự án (locvutrung): có quyền gửi yêu cầu và kích hoạt sửa lỗi ngay từ Fix Center."
+                : "Project owner account (locvutrung): authorized to submit requests and trigger immediate fix from Fix Center.")
+              : (vi
+                ? "Góp ý / báo lỗi của bạn sẽ được tạo mã phiếu (PP-XXXX), phân tích nguyên nhân và chuyển chờ quản trị viên duyệt sửa."
+                : "Your feedback/report creates a ticket (PP-XXXX), is analyzed automatically, and awaits administrator approval before fixing."))}
           </p>
           <form id="fc-form">
             <div class="form-grid">
+              ${isOwner ? `
+              <div class="full" style="background:#ECFDF5;border:1px solid #86EFAC;border-radius:8px;padding:8px 10px;">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:700;color:#166534;">
+                  <input type="checkbox" id="fc-auto-fix" checked>
+                  <span>⚡ ${escHtml(vi ? "Gửi yêu cầu & sửa lỗi ngay trên Mac mini (quyền locvutrung)" : "Submit & auto-fix immediately on Mac mini (locvutrung)")}</span>
+                </label>
+              </div>` : ""}
               <div>
                 <label class="fl">${escHtml(vi ? "Phân hệ / Màn hình" : "Module / Screen")}</label>
                 <select id="fc-module">
@@ -327,7 +342,9 @@
             <div id="fc-result" style="display:none;margin-top:10px;padding:10px 12px;border-radius:8px;font-size:13px;"></div>
             <div class="form-actions" style="margin-top:12px;">
               <button type="button" class="btn ghost" id="fc-btn-close">${escHtml(vi ? "Đóng" : "Close")}</button>
-              <button type="submit" class="btn" id="fc-btn-send">🚀 ${escHtml(vi ? "Gửi báo lỗi" : "Send")}</button>
+              <button type="submit" class="btn" id="fc-btn-send">${escHtml(isOwner
+                ? (vi ? "⚡ Gửi yêu cầu & Sửa ngay" : "⚡ Send & Fix Now")
+                : (vi ? "📨 Gửi góp ý / Báo lỗi" : "📨 Send Feedback"))}</button>
             </div>
           </form>
         </div>
@@ -338,6 +355,7 @@
     const modal = document.getElementById("modal-fix-center");
     const modEl = document.getElementById("fc-module");
     const contactEl = document.getElementById("fc-contact");
+    const autoFixChk = document.getElementById("fc-auto-fix");
     const recentEl = document.getElementById("fc-recent-err");
     const errWrap = document.getElementById("fc-err-wrap");
     const errMsgEl = document.getElementById("fc-err-msg");
@@ -356,9 +374,11 @@
     function buildPayload() {
       const hasErr = Boolean((errMsgEl && errMsgEl.value.trim()) || (stackEl && stackEl.value.trim()));
       const isApk = typeof global.isAndroidApk === "function" && global.isAndroidApk();
+      const wantAutoFix = Boolean(isOwner && autoFixChk && autoFixChk.checked);
       return {
         source: isApk ? "apk" : "webapp",
         report_type: hasErr ? "crash" : (typeEl ? typeEl.value : "manual"),
+        action_mode: wantAutoFix ? "auto_fix" : "feedback",
         module_name: modEl ? modEl.value : "general",
         error_message: errMsgEl ? errMsgEl.value.trim() : "",
         stack_trace: stackEl ? stackEl.value : "",
@@ -449,6 +469,17 @@
       };
     }
 
+    if (autoFixChk) {
+      autoFixChk.onchange = function () {
+        if (sendBtn && sendBtn.style.display !== "none") {
+          sendBtn.textContent = this.checked
+            ? (vi ? "⚡ Gửi yêu cầu & Sửa ngay" : "⚡ Send & Fix Now")
+            : (vi ? "📨 Gửi góp ý / Phân tích" : "📨 Send for Analysis");
+        }
+        updatePreview();
+      };
+    }
+
     [modEl, contactEl, errMsgEl, noteEl].forEach(el => {
       if (el) el.addEventListener("input", updatePreview);
       if (el) el.addEventListener("change", updatePreview);
@@ -482,11 +513,15 @@
           throw new Error(data.detail || (vi ? `Lỗi gửi báo cáo (HTTP ${res.status})` : `Failed to submit (HTTP ${res.status})`));
         }
         const ticket = data.ticket_id || ("PP-" + String(data.id || "").padStart(4, "0"));
+        const isAutoFix = data.fix_policy === "auto_fix";
+        const statusMsg = isAutoFix
+          ? (vi ? "Đã gửi yêu cầu và kích hoạt sửa lỗi ngay!" : "Submitted and immediate fix triggered!")
+          : (vi ? "Đã tiếp nhận góp ý — Hệ thống sẽ phân tích lỗi và chờ quản trị viên duyệt sửa." : "Feedback received — Issue will be analyzed and await admin approval.");
         resultEl.style.display = "block";
         resultEl.style.background = "#F0FDF4";
         resultEl.style.border = "1px solid #86EFAC";
         resultEl.style.color = "#166534";
-        resultEl.innerHTML = `✅ <b>${escHtml(vi ? "Đã gửi báo cáo thành công!" : "Report submitted successfully!")}</b> ` +
+        resultEl.innerHTML = `✅ <b>${escHtml(statusMsg)}</b> ` +
           `${escHtml(vi ? "Mã phiếu:" : "Ticket ID:")} <code><b>${escHtml(ticket)}</b></code>`;
         if (typeof global.toast === "function") {
           global.toast(vi ? `Đã gửi Fix Center — Mã phiếu ${ticket}` : `Sent to Fix Center — Ticket ${ticket}`);

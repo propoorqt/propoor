@@ -655,8 +655,8 @@ public class MainActivity extends Activity {
                     runOnUiThread(() -> {
                         if (isFinishing() || isDestroyed()) return;
                         new AlertDialog.Builder(MainActivity.this)
-                                .setTitle("Cập nhật PRO-POOR v" + vName)
-                                .setMessage("Đã có phiên bản mới từ máy chủ propoorqt.vn.\n" + changelog)
+                                .setTitle("Cập nhật phần mềm")
+                                .setMessage("Có bản cập nhật mới")
                                 .setPositiveButton("Cập nhật ngay", (d, w) -> downloadAndInstallApk(finalApkUrl, finalSha256))
                                 .setNegativeButton("Để sau", null)
                                 .show();
