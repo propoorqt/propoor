@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.css" />
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.Default.css" />
   <script src="/static/vendor/leaflet.markercluster.js"></script>
-  <script src="/static/i18n.js?v=20261217-178"></script>
+  <script src="/static/i18n.js?v=20261217-179"></script>
   <style>
     :root {
       --g: #1B5E20;
@@ -1775,18 +1775,47 @@
       }
 
       .leaflet-bottom.leaflet-left {
-        bottom: 60px !important;
+        top: 50px !important;
+        bottom: auto !important;
         left: 10px !important;
       }
 
       .map-bottom-left {
-        bottom: 88px;
-        left: 10px;
+        bottom: 58px;
+        left: 6px;
+        flex-direction: row;
+        align-items: flex-end;
+        gap: 4px;
+        max-width: calc(100% - 72px);
+      }
+
+      .map-bottom-left .pill {
+        padding: 2px 6px;
+        font-size: 11px;
+        border-radius: 7px;
+        line-height: 1.3;
+        background: rgba(255, 255, 255, .93);
+      }
+
+      .map-bottom-left .pill select {
+        font-size: 11px;
+        padding: 1px 0;
+        max-width: 142px;
+      }
+
+      .map-bottom-left .legend {
+        max-width: 195px;
+      }
+
+      .map-bottom-left .legend[open] {
+        max-height: 42vh;
+        overflow-y: auto;
+        padding: 6px 8px;
       }
 
       .map-bar {
-        bottom: 64px;
-        left: 10px;
+        bottom: 92px;
+        left: 8px;
         right: 64px;
         transform: none;
         max-width: none;
@@ -3407,6 +3436,7 @@
 
           <div class="mp-fab-wrap" id="mp-fab-wrap" style="position:absolute;right:18px;bottom:76px;z-index:1050;display:flex;flex-direction:column;align-items:flex-end;gap:8px;">
             <div id="mp-fab-menu" style="display:none;flex-direction:column;gap:6px;background:#fff;border:1px solid var(--bd);border-radius:12px;padding:8px;box-shadow:0 10px 28px rgba(15,23,42,.24);min-width:225px;">
+              <button type="button" class="btn ghost sm" style="justify-content:flex-start;" onclick="MapPro.openCompass()">🧭 <span data-i18n="fab_compass">La bàn định hướng (GPS)</span></button>
               <button type="button" class="btn ghost sm" style="justify-content:flex-start;" onclick="MapPro.closeFab();setTool('point')">📍 <span data-i18n="fab_draw_point">Vẽ Điểm (Hộ / Bản nháp)</span></button>
               <button type="button" class="btn ghost sm" style="justify-content:flex-start;" onclick="MapPro.startDrawForHousehold(null,'line','access_road')">〰️ <span data-i18n="fab_draw_line">Vẽ Tuyến / Đường (Hộ / Nháp)</span></button>
               <button type="button" class="btn ghost sm" style="justify-content:flex-start;" onclick="MapPro.startDrawForHousehold(null,'poly','farm_plot')">⬠ <span data-i18n="fab_draw_poly">Vẽ Vùng / Thửa (Hộ / Nháp)</span></button>
@@ -4200,23 +4230,23 @@
   </nav>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261217-178" />
-  <script src="/static/app.js?v=20261217-178"></script>
-  <script src="/static/map-pro.js?v=20261217-178"></script>
-  <script src="/static/calculator-money.js?v=20261217-178"></script>
-  <script src="/static/validation-alerts.js?v=20261217-178"></script>
-  <script src="/static/photo-logs.js?v=20261217-178"></script>
-  <script src="/static/operations-suite.js?v=20261217-178"></script>
-  <script src="/static/propoor-blocks.js?v=20261217-178"></script>
-  <script src="/static/mn-kindergarten.js?v=20261217-178"></script>
-  <script src="/static/ho-plans.js?v=20261217-178"></script>
-  <script src="/static/forms.js?v=20261217-178"></script>
-  <script src="/static/safety-ui.js?v=20261217-178"></script>
-  <script src="/static/offline.js?v=20261217-178"></script>
-  <script src="/static/fix-center.js?v=20261217-178"></script>
-  <script src="/static/ai/ai-knowledge.js?v=20261217-178"></script>
-  <script src="/static/ai/ai-copilot.js?v=20261217-178"></script>
-  <script src="/static/ai/mcnv-ai.js?v=20261217-178"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261217-179" />
+  <script src="/static/app.js?v=20261217-179"></script>
+  <script src="/static/map-pro.js?v=20261217-179"></script>
+  <script src="/static/calculator-money.js?v=20261217-179"></script>
+  <script src="/static/validation-alerts.js?v=20261217-179"></script>
+  <script src="/static/photo-logs.js?v=20261217-179"></script>
+  <script src="/static/operations-suite.js?v=20261217-179"></script>
+  <script src="/static/propoor-blocks.js?v=20261217-179"></script>
+  <script src="/static/mn-kindergarten.js?v=20261217-179"></script>
+  <script src="/static/ho-plans.js?v=20261217-179"></script>
+  <script src="/static/forms.js?v=20261217-179"></script>
+  <script src="/static/safety-ui.js?v=20261217-179"></script>
+  <script src="/static/offline.js?v=20261217-179"></script>
+  <script src="/static/fix-center.js?v=20261217-179"></script>
+  <script src="/static/ai/ai-knowledge.js?v=20261217-179"></script>
+  <script src="/static/ai/ai-copilot.js?v=20261217-179"></script>
+  <script src="/static/ai/mcnv-ai.js?v=20261217-179"></script>
 </body>
 
 </html>

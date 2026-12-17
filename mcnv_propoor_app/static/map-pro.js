@@ -51,6 +51,8 @@
     track: null, // { active, paused, mode: 'Polygon'|'Line', minStepM: 8, pts: L.LatLng[], accs: [], watchId, hhId }
     // Offline compass nav state
     navTarget: null, // { hh, lineLayer }
+    // Live field compass HUD state
+    compass: null, // { heading, source, handler }
     // Offline tile downloader state
     dlCancel: false,
     dlRunning: false,
@@ -442,6 +444,13 @@
     if (MP.navTarget && global.M && global.M.map) {
       renderNavLine();
     }
+    if (MP.compass) {
+      if (pos.coords.heading != null && !Number.isNaN(pos.coords.heading) && MP.compass.source !== "sensor") {
+        MP.compass.heading = Math.round(pos.coords.heading) % 360;
+        MP.compass.source = "gps";
+      }
+      updateCompassHud();
+    }
   }
 
   function toggleFollowGps() {
@@ -616,6 +625,10 @@
       return true;
     }
     // 3. Map overlays (filter drawer, FAB, tools, attribute table, mobile nav)
+    if (MP.compass) {
+      closeCompass();
+      return true;
+    }
     if (closeAllMapOverlays()) return true;
     const attr = document.getElementById("attr-drawer");
     if (attr && attr.classList.contains("on")) {
@@ -854,6 +867,206 @@
     }
     MP.navTarget = null;
     document.getElementById("mp-nav-hud")?.remove();
+    if (MP.compass) updateCompassHud();
+  }
+
+  // ---- Field Compass HUD (Live Device Orientation + GPS Bearing to Household)
+  function _compassCardinals() {
+    return isVi()
+      ? { N: "B", E: "Đ", S: "N", W: "T" }
+      : { N: "N", E: "E", S: "S", W: "W" };
+  }
+
+  function _onDeviceOrientation(ev) {
+    if (!MP.compass || !ev) return;
+    let hdg = null;
+    if (typeof ev.webkitCompassHeading === "number" && !Number.isNaN(ev.webkitCompassHeading)) {
+      hdg = ev.webkitCompassHeading;
+    } else if (typeof ev.alpha === "number" && !Number.isNaN(ev.alpha)) {
+      hdg = (360 - ev.alpha) % 360;
+    }
+    if (hdg == null) return;
+    MP.compass.heading = (Math.round(hdg) + 360) % 360;
+    MP.compass.source = "sensor";
+    updateCompassHud();
+  }
+
+  function _bindCompassListeners() {
+    if (!MP.compass || MP.compass.bound) return;
+    MP.compass.bound = true;
+    global.addEventListener("deviceorientationabsolute", _onDeviceOrientation, true);
+    global.addEventListener("deviceorientation", _onDeviceOrientation, true);
+  }
+
+  function requestCompassPermission() {
+    if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+      DeviceOrientationEvent.requestPermission().then(res => {
+        if (res === "granted") {
+          _bindCompassListeners();
+          const btn = document.getElementById("mp-cmp-perm");
+          if (btn) btn.style.display = "none";
+          global.toast(_t("🧭 Đã bật cảm biến la bàn!", "🧭 Compass sensor enabled!"));
+        } else {
+          global.toast(_t("Bạn chưa cấp quyền cảm biến la bàn", "Compass permission denied"), true);
+        }
+      }).catch(() => {});
+    } else {
+      _bindCompassListeners();
+    }
+  }
+
+  function openCompass() {
+    closeFab();
+    if (MP.compass && document.getElementById("mp-compass-hud")) {
+      closeCompass();
+      return;
+    }
+    MP.compass = { heading: null, source: "none", bound: false };
+    const mapArea = document.getElementById("map-area") || document.body;
+    document.getElementById("mp-compass-hud")?.remove();
+    const c = _compassCardinals();
+    const needIosPerm = typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function";
+
+    const locatedHhs = (global.S && global.S.hh ? global.S.hh : [])
+      .filter(h => h.lat != null && h.lng != null)
+      .map(h => ({
+        h,
+        d: MP.lastPos && global.M && global.M.map
+          ? global.M.map.distance([MP.lastPos.coords.latitude, MP.lastPos.coords.longitude], [h.lat, h.lng])
+          : Infinity,
+      }))
+      .sort((a, b) => a.d - b.d);
+
+    const curTargetId = MP.navTarget && MP.navTarget.hh ? MP.navTarget.hh.id : "";
+    const targetOpts = `<option value="">${_esc(_t("— Chọn hộ dẫn hướng (tùy chọn) —", "— Pick target household (optional) —"))}</option>`
+      + locatedHhs.map(({ h, d }) => {
+        const dist = d !== Infinity ? ` (${global.fmtLen(d)})` : "";
+        return `<option value="${h.id}" ${Number(curTargetId) === Number(h.id) ? "selected" : ""}>${_esc(h.smart_id)} – ${_esc(h.head_name || "")}${dist}</option>`;
+      }).join("");
+
+    const box = document.createElement("div");
+    box.id = "mp-compass-hud";
+    box.style.cssText = [
+      "position:absolute",
+      "top:76px",
+      "left:10px",
+      "z-index:965",
+      "width:min(248px,calc(100vw - 70px))",
+      "background:rgba(15,23,42,.92)",
+      "color:#F8FAFC",
+      "backdrop-filter:blur(8px)",
+      "border:1px solid rgba(148,163,184,.35)",
+      "border-radius:14px",
+      "padding:10px",
+      "box-shadow:0 10px 28px rgba(0,0,0,.32)",
+      "font-size:12px",
+    ].join(";");
+    box.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+        <b style="font-size:12.5px;color:#86EFAC;">🧭 ${_esc(_t("La bàn thực địa", "Field Compass"))}</b>
+        <button type="button" onclick="MapPro.closeCompass()" style="background:rgba(255,255,255,.12);border:none;color:#F8FAFC;width:24px;height:24px;border-radius:99px;cursor:pointer;font-weight:700;">✕</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div style="position:relative;width:82px;height:82px;flex-shrink:0;">
+          <svg viewBox="0 0 100 100" style="width:82px;height:82px;display:block;">
+            <circle cx="50" cy="50" r="46" fill="#0F172A" stroke="#475569" stroke-width="2.5"/>
+            <g id="mp-cmp-dial" transform="rotate(0 50 50)">
+              <circle cx="50" cy="50" r="40" fill="none" stroke="#334155" stroke-width="1" stroke-dasharray="2 4"/>
+              <text x="50" y="18" text-anchor="middle" fill="#F87171" font-size="13" font-weight="800">${c.N}</text>
+              <text x="84" y="54" text-anchor="middle" fill="#CBD5E1" font-size="11" font-weight="700">${c.E}</text>
+              <text x="50" y="90" text-anchor="middle" fill="#CBD5E1" font-size="11" font-weight="700">${c.S}</text>
+              <text x="16" y="54" text-anchor="middle" fill="#CBD5E1" font-size="11" font-weight="700">${c.W}</text>
+              <polygon points="50,24 45,50 55,50" fill="#EF4444"/>
+              <polygon points="50,76 45,50 55,50" fill="#E2E8F0"/>
+              <g id="mp-cmp-target-arrow" style="display:none;" transform="rotate(0 50 50)">
+                <polygon points="50,6 44,18 56,18" fill="#22C55E"/>
+              </g>
+            </g>
+            <circle cx="50" cy="50" r="4" fill="#F8FAFC"/>
+            <polygon points="50,1 47,7 53,7" fill="#FACC15"/>
+          </svg>
+        </div>
+        <div style="min-width:0;flex:1;line-height:1.45;">
+          <div id="mp-cmp-deg" style="font-size:21px;font-weight:800;letter-spacing:.3px;color:#FFFFFF;">---°</div>
+          <div id="mp-cmp-dir" style="font-size:12.5px;font-weight:700;color:#86EFAC;">${_esc(_t("Xoay máy để lấy hướng", "Rotate device"))}</div>
+          <div id="mp-cmp-gps" style="font-size:11px;color:#CBD5E1;margin-top:2px;font-family:monospace;"></div>
+        </div>
+      </div>
+      ${needIosPerm ? `<button type="button" id="mp-cmp-perm" class="btn sm" onclick="MapPro.requestCompassPermission()" style="width:100%;margin-top:7px;">🔓 ${_esc(_t("Bật cảm biến la bàn", "Enable Compass Sensor"))}</button>` : ""}
+      <div style="margin-top:8px;">
+        <select id="mp-cmp-target" onchange="MapPro.setCompassTarget(this.value)" style="width:100%;padding:4px 6px;border-radius:7px;border:1px solid #475569;background:#1E293B;color:#F8FAFC;font-size:11.5px;">${targetOpts}</select>
+        <div id="mp-cmp-target-info" style="font-size:11.5px;color:#86EFAC;margin-top:4px;display:none;"></div>
+      </div>
+    `;
+    mapArea.appendChild(box);
+    if (!needIosPerm) _bindCompassListeners();
+    if (typeof global.locateMe === "function" && !MP.lastPos) global.locateMe();
+    updateCompassHud();
+  }
+
+  function setCompassTarget(hhIdRaw) {
+    const id = hhIdRaw ? Number(hhIdRaw) : 0;
+    if (!id) {
+      stopNavigate();
+      updateCompassHud();
+      return;
+    }
+    const h = global.S && global.S.hhById ? global.S.hhById[id] : null;
+    if (!h || h.lat == null || h.lng == null) return;
+    MP.navTarget = { hh: h, layer: MP.navTarget ? MP.navTarget.layer : null };
+    renderNavLine();
+    updateCompassHud();
+  }
+
+  function updateCompassHud() {
+    if (!MP.compass || !document.getElementById("mp-compass-hud")) return;
+    const hdg = MP.compass.heading;
+    const dial = document.getElementById("mp-cmp-dial");
+    const degEl = document.getElementById("mp-cmp-deg");
+    const dirEl = document.getElementById("mp-cmp-dir");
+    const gpsEl = document.getElementById("mp-cmp-gps");
+    const tgtArrow = document.getElementById("mp-cmp-target-arrow");
+    const tgtInfo = document.getElementById("mp-cmp-target-info");
+
+    if (hdg != null) {
+      if (dial) dial.setAttribute("transform", `rotate(${-hdg} 50 50)`);
+      if (degEl) degEl.textContent = `${String(hdg).padStart(3, "0")}°`;
+      if (dirEl) dirEl.textContent = compassDir(hdg);
+    }
+    if (gpsEl) {
+      if (MP.lastPos && MP.lastPos.coords) {
+        const c = MP.lastPos.coords;
+        gpsEl.textContent = `${c.latitude.toFixed(5)}, ${c.longitude.toFixed(5)} (±${Math.round(c.accuracy || 0)}m)`;
+      } else {
+        gpsEl.textContent = _t("Đang chờ GPS...", "Waiting GPS...");
+      }
+    }
+    if (MP.navTarget && MP.navTarget.hh && MP.lastPos && MP.lastPos.coords) {
+      const h = MP.navTarget.hh;
+      const from = [MP.lastPos.coords.latitude, MP.lastPos.coords.longitude];
+      const brg = Math.round(calcBearingDeg(from[0], from[1], h.lat, h.lng));
+      const dist = global.M && global.M.map ? global.M.map.distance(from, [h.lat, h.lng]) : 0;
+      if (tgtArrow) {
+        tgtArrow.style.display = "";
+        tgtArrow.setAttribute("transform", `rotate(${brg} 50 50)`);
+      }
+      if (tgtInfo) {
+        tgtInfo.style.display = "block";
+        tgtInfo.textContent = `🎯 ${h.smart_id}: ${global.fmtLen(dist)} • ${brg}° (${compassDir(brg)})`;
+      }
+    } else {
+      if (tgtArrow) tgtArrow.style.display = "none";
+      if (tgtInfo) tgtInfo.style.display = "none";
+    }
+  }
+
+  function closeCompass() {
+    if (MP.compass && MP.compass.bound) {
+      global.removeEventListener("deviceorientationabsolute", _onDeviceOrientation, true);
+      global.removeEventListener("deviceorientation", _onDeviceOrientation, true);
+    }
+    MP.compass = null;
+    document.getElementById("mp-compass-hud")?.remove();
   }
 
   // =========================================================================
@@ -1817,6 +2030,10 @@
     quickPinUnlocated,
     navigateToHousehold,
     stopNavigate,
+    openCompass,
+    closeCompass,
+    setCompassTarget,
+    requestCompassPermission,
     startEditGeometry,
     stopEditGeometry,
     saveEditedGeometry,
