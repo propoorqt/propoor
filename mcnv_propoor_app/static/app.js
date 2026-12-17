@@ -52,6 +52,8 @@ const $ = id => document.getElementById(id);
 const val = id => $(id) ? $(id).value : "";
 const chk = id => $(id) ? $(id).checked : false;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const escJs = s => String(s ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, " ");
+window.escJs = escJs;
 const nm = (o, base) => (getLang() === "vi" ? o[base + "_vi"] : o[base + "_en"]) ?? "";
 const num = (n, dec) => Number(n || 0).toLocaleString(
   getLang() === "en" ? "en-US" : "vi-VN",
@@ -231,6 +233,7 @@ function renderSettingsMenu() {
     `<button class="ribbon-dropdown-item" onclick="openMyProfileModal()"><span class="ico">👤</span>${esc(vi ? "Thông tin & Ảnh tài khoản" : "My Profile & Photo")}</button>` +
     item("🔑", "acc_change_pw", "openPasswordForm()") +
     `<button class="ribbon-dropdown-item" onclick="checkSoftwareUpdate()"><span class="ico">🔄</span>${esc(vi ? "Kiểm tra & Cập nhật phần mềm" : "Check for Software Updates")}</button>` +
+    `<button class="ribbon-dropdown-item" onclick="window.openFixCenter && openFixCenter()"><span class="ico">🛠️</span>${esc(vi ? "Fix Center (Báo lỗi & Góp ý)" : "Fix Center (Report Issue)")}</button>` +
     (can("manage_users") ? `<button class="ribbon-dropdown-item" onclick="openTrashVaultModal()"><span class="ico">🛡️</span>${esc(vi ? "Kho Khôi phục Dữ liệu đã xóa" : "Deleted Data Recovery Vault")}</button>` : "") +
     `<button class="ribbon-dropdown-item" onclick="if(typeof toggleBottomTicker==='function')toggleBottomTicker()"><span class="ico">📰</span>${esc(vi ? "Dòng tin Thời tiết/Giá:" : "Market Ticker:")} <b style="margin-left:4px;color:${tkOn ? "#15803D" : "#B91C1C"}">${tkOn ? (vi ? "Bật" : "On") : (vi ? "Tắt" : "Off")}</b></button>` +
     admin.map(i => item(i.ico, i.k, `go('${i.id}')`, S.view === i.id)).join("") +
@@ -739,7 +742,7 @@ async function loadDash() {
               const isPdf = (d.file_url || "").toLowerCase().endsWith(".pdf");
               const u = encodeURI(d.file_url || "");
               return isPdf
-                ? `<button type="button" class="btn ghost sm" onclick="openPdfViewerModal('${esc(u)}','${esc(d.title || d.file_name || "Tài liệu PDF").replace(/'/g, "\\'")}')">📄 ${esc(d.title || d.doc_category)}</button>`
+                ? `<button type="button" class="btn ghost sm" onclick="openPdfViewerModal('${escJs(u)}','${escJs(d.title || d.file_name || "Tài liệu PDF")}')">📄 ${esc(d.title || d.doc_category)}</button>`
                 : `<a class="btn ghost sm" href="${esc(u)}" target="_blank" rel="noopener">📝 ${esc(d.title || d.doc_category)}</a>`;
             }).join("")}
           </div>` : "";
@@ -857,7 +860,7 @@ async function loadDash() {
   $("attention-card").style.display = can("view") ? "" : "none";
   $("attention-body").innerHTML = !att.length ? `<div class="empty">${esc(t("att_empty"))}</div>` : `<div class="tbl-wrap"><table>
     <thead><tr><th>${esc(t("th_smart_id"))}</th><th>${esc(t("th_head"))}</th><th>${esc(t("th_village"))}</th><th>${esc(t("th_progress"))}</th><th>${esc(t("th_issue"))}</th><th>${esc(t("th_needs"))}</th></tr></thead>
-    <tbody>${att.map(a => `<tr class="clickable" onclick="openProfileBySmartId('${esc(a.smart_id)}')">
+    <tbody>${att.map(a => `<tr class="clickable" onclick="openProfileBySmartId('${escJs(a.smart_id)}')">
       <td><b>${esc(a.smart_id)}</b></td><td>${esc(a.head_name)}</td><td>${esc(nm(a, "village"))}</td>
       <td style="min-width:110px">${a.progress}% ${progBar(a.progress)}</td><td>${issueBadges(a)}</td><td>${esc(tv(a.needs_support))}</td></tr>`).join("")}</tbody></table></div>`;
 }
@@ -1418,7 +1421,7 @@ function renderHouseholds() {
     const workFn = grp === "HO" ? `openBlockView('HO','ho_plans')` : grp === "THT" ? `openBlockView('THT','tht_portal')` : grp === "MN" ? `openBlockView('MN','mn_milk')` : `openProfile(${h.id})`;
     return `<tr class="clickable" onclick="openProfile(${h.id})">
     <td><b>${esc(h.smart_id)}</b></td>
-    <td class="ctr" onclick="event.stopPropagation();goHouseholds({'hl-model':'${esc(h.model_type)}'})">${modelChip(h.model_type)}</td>
+    <td class="ctr" onclick="event.stopPropagation();goHouseholds({'hl-model':'${escJs(h.model_type)}'})">${modelChip(h.model_type)}</td>
     <td onclick="event.stopPropagation();go('propoor_leaders')">${esc(nm(h, "village"))}</td>
     <td>${esc(h.head_name)}</td><td>${esc(h.beneficiary_woman_name)}</td>
     <td onclick="event.stopPropagation()">
@@ -1426,13 +1429,13 @@ function renderHouseholds() {
         ${phThumb}
         <div style="font-size:12px;line-height:1.25;">
           ${h.phone ? `<a href="tel:${esc(h.phone)}" style="color:#1B5E20;font-weight:700;text-decoration:none;">📞 ${esc(h.phone)}</a>` : `<span class="muted">—</span>`}
-          ${can("edit") ? ` <button type="button" class="btn ghost sm" style="padding:1px 5px;font-size:11px;" title="Cập nhật Ảnh / SĐT hộ" onclick="quickUpdateHhContact(${h.id})">📷/📞</button>` : ""}
+          ${can("edit") ? ` <button type="button" class="btn ghost sm" style="padding:1px 5px;font-size:11px;" title="${getLang() === "en" ? "Update Household Photo / Phone" : "Cập nhật Ảnh / SĐT hộ"}" onclick="quickUpdateHhContact(${h.id})">📷/📞</button>` : ""}
         </div>
       </div>
     </td>
     <td>${esc(nm(h, "activity"))}</td>
-    <td class="num" onclick="event.stopPropagation();openBlockView('${esc(grp)}','propoor_budget')">${num(h.support_amount_vnd)}</td>
-    <td class="num" onclick="event.stopPropagation();openBlockView('${esc(grp)}','propoor_budget')">${num(h.delivered_vnd)}</td>
+    <td class="num" onclick="event.stopPropagation();openBlockView('${escJs(grp)}','propoor_budget')">${num(h.support_amount_vnd)}</td>
+    <td class="num" onclick="event.stopPropagation();openBlockView('${escJs(grp)}','propoor_budget')">${num(h.delivered_vnd)}</td>
     <td>${esc(tv(h.status))}</td><td class="ctr">${yesNo(h.verified)}</td>
     <td class="ctr">${h.lat != null ? "📍" : `<span class="badge b-warn">${esc(t("prof_no_gps"))}</span>`}</td>
     <td style="white-space:nowrap" onclick="event.stopPropagation()">
@@ -1694,7 +1697,7 @@ async function openProfile(id) {
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
           <h4 style="margin:0;">💰 ${isViProf ? "Ngân sách Hỗ trợ & Vốn Đối ứng theo từng Đợt" : "Support & Counterpart Budget by Batch"}</h4>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" class="btn ghost sm" onclick="closeProfile();if(typeof openBudgetFiltered==='function')openBudgetFiltered('${esc(hhBlk)}','');else go('propoor_budget');">📊 ${isViProf ? "Bảng Ngân sách Khối" : "Block Budget Ledger"}</button>
+            <button type="button" class="btn ghost sm" onclick="closeProfile();if(typeof openBudgetFiltered==='function')openBudgetFiltered('${escJs(hhBlk)}','');else go('propoor_budget');">📊 ${isViProf ? "Bảng Ngân sách Khối" : "Block Budget Ledger"}</button>
             ${editable && typeof openHoPlanFormForHousehold === "function" ? `<button type="button" class="btn sm" onclick="openHoPlanFormForHousehold(${d.id})">+ ${isViProf ? "Thêm Đợt / Kế hoạch" : "Add Batch / Plan"}</button>` : ""}
           </div>
         </div>
@@ -1742,7 +1745,7 @@ async function openProfile(id) {
               <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
                 ${b.plan_id ? `<button type="button" class="btn sm" onclick="var pl=(window._profileLinkedPlans||{})[${b.plan_id}];if(pl&&typeof HO_P!=='undefined'){if(!HO_P.items.some(x=>x.id===pl.id))HO_P.items.push(pl);}if(typeof openHoPlanDetail==='function'){openHoPlanDetail(${b.plan_id});}else{go('ho_plans');}">🔍 ${isViProf ? "Xem toàn văn Kế hoạch & Rủi ro" : "Full Plan & Risks"}</button>` : ""}
                 ${b.plan_id && editable && typeof openHoPlanForm === "function" ? `<button type="button" class="btn ghost sm" onclick="var pl=(window._profileLinkedPlans||{})[${b.plan_id}];if(pl&&typeof HO_P!=='undefined'){if(!HO_P.items.some(x=>x.id===pl.id))HO_P.items.push(pl);}openHoPlanForm(${b.plan_id})">✏️ ${isViProf ? "Sửa Dự toán đợt này" : "Edit Batch Budget"}</button>` : ""}
-                ${b.pdf_url ? `<button type="button" class="btn ghost sm" onclick="if(typeof openPdfViewerModal==='function'){openPdfViewerModal('${esc(encodeURI(b.pdf_url))}','${esc(b.model_title || d.beneficiary_woman_name || "Kế hoạch PDF").replace(/'/g, "\\'")}');}else{window.open('${esc(encodeURI(b.pdf_url))}','_blank');}">📄 PDF</button>` : ""}
+                ${b.pdf_url ? `<button type="button" class="btn ghost sm" onclick="if(typeof openPdfViewerModal==='function'){openPdfViewerModal('${escJs(encodeURI(b.pdf_url))}','${escJs(b.model_title || d.beneficiary_woman_name || "Kế hoạch PDF")}');}else{window.open('${escJs(encodeURI(b.pdf_url))}','_blank');}">📄 PDF</button>` : ""}
                 ${b.doc_url ? `<a class="btn ghost sm" href="${esc(b.doc_url)}" target="_blank" rel="noopener">📝 Word</a>` : ""}
               </div>
             </div>`;
@@ -1963,13 +1966,13 @@ function openRoundForm(hhId, roundNumber) {
     const chips = vi
       ? [["+ Đúng tiến độ", "Mô hình phát triển đúng tiến độ"], ["+ Tuân thủ kỹ thuật", "Hộ tuân thủ tốt kỹ thuật"], ["+ Cần thăm lại", "Cần cán bộ kỹ thuật thăm lại"]]
       : [["+ On track", "Model progressing on schedule"], ["+ Good compliance", "Good technical compliance"], ["+ Follow-up needed", "Technical follow-up visit needed"]];
-    $("rnd-notes-chips").innerHTML = chips.map(([lbl, txt]) => `<button type="button" class="btn ghost sm" onclick="$('rnd-notes').value='${esc(txt)}'">${esc(lbl)}</button>`).join("");
+    $("rnd-notes-chips").innerHTML = chips.map(([lbl, txt]) => `<button type="button" class="btn ghost sm" onclick="$('rnd-notes').value='${escJs(txt)}'">${esc(lbl)}</button>`).join("");
   }
   if ($("rnd-diff-chips")) {
     const chips = vi
       ? [["+ Không có", "Không có khó khăn"], ["+ Thời tiết", "Thời tiết / Mưa bão"], ["+ Dịch bệnh", "Dịch bệnh vật nuôi / cây trồng"], ["+ Thiếu nước", "Thiếu nước tưới"], ["+ Thiếu vốn", "Thiếu vốn đối ứng"]]
       : [["+ None", "No difficulties"], ["+ Weather", "Adverse weather / Storms"], ["+ Disease", "Livestock / crop disease"], ["+ Water shortage", "Irrigation water shortage"], ["+ Capital", "Lack of counterpart capital"]];
-    $("rnd-diff-chips").innerHTML = chips.map(([lbl, txt]) => `<button type="button" class="btn ghost sm" onclick="$('rnd-difficulties').value='${esc(txt)}'">${esc(lbl)}</button>`).join("");
+    $("rnd-diff-chips").innerHTML = chips.map(([lbl, txt]) => `<button type="button" class="btn ghost sm" onclick="$('rnd-difficulties').value='${escJs(txt)}'">${esc(lbl)}</button>`).join("");
   }
   if ($("rnd-gps-btn")) $("rnd-gps-btn").textContent = vi ? "📍 Lấy GPS hiện tại" : "📍 Capture Current GPS";
   if ($("rnd-lat-lbl")) $("rnd-lat-lbl").textContent = vi ? "Vĩ độ GPS" : "GPS Latitude";
@@ -2306,18 +2309,26 @@ async function submitHhForm(e) {
     putHousehold(saved);
     const hhPhotoInput = $("f-photo-file");
     if (hhPhotoInput && hhPhotoInput.files && hhPhotoInput.files[0]) {
-      const fd = new FormData();
-      fd.append("file", hhPhotoInput.files[0]);
-      const up = await fetch(`/api/households/${id}/photo`, {
-        method: "POST",
-        headers: { Authorization: "Bearer " + token },
-        body: fd,
-      });
-      if (up.ok) {
-        const upData = await up.json();
-        if (upData.household) putHousehold(upData.household);
+      if (Number(id) < 0 || !navigator.onLine) {
+        toast(getLang() === "en" ? "Saved household offline (photo upload skipped until online)" : "Đã lưu hộ ngoại tuyến (ảnh sẽ tải lên khi có mạng)");
       } else {
-        toast("Đã lưu hộ nhưng lỗi tải ảnh", true);
+        try {
+          const fd = new FormData();
+          fd.append("file", hhPhotoInput.files[0]);
+          const up = await fetch(`/api/households/${id}/photo`, {
+            method: "POST",
+            headers: { Authorization: "Bearer " + token },
+            body: fd,
+          });
+          if (up.ok) {
+            const upData = await up.json();
+            if (upData.household) putHousehold(upData.household);
+          } else {
+            toast(getLang() === "en" ? "Saved household, but photo upload failed" : "Đã lưu hộ nhưng lỗi tải ảnh", true);
+          }
+        } catch (_) {
+          toast(getLang() === "en" ? "Saved household, but photo upload failed" : "Đã lưu hộ nhưng lỗi tải ảnh", true);
+        }
       }
     }
     if (!S.modelGroups.includes(saved.model_type)) S.modelGroups.push(saved.model_type);
@@ -2505,7 +2516,7 @@ window.openMeQuickActionModal = async function (hhId) {
         <div style="border-top:1px solid #E2E8F0;padding-top:10px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
             <b style="font-size:13px;color:#1B5E20;">2. ${vi ? "Hoạt động theo Kế hoạch liên quan" : "Related Planned Activities"}</b>
-            <button type="button" class="btn ghost sm" onclick="${closeMeQa}openBlockView('${esc(grp)}','propoor_plan')">📅 ${vi ? "Xem toàn bộ Kế hoạch →" : "All Workplan →"}</button>
+            <button type="button" class="btn ghost sm" onclick="${closeMeQa}openBlockView('${escJs(grp)}','propoor_plan')">📅 ${vi ? "Xem toàn bộ Kế hoạch →" : "All Workplan →"}</button>
           </div>
           <div id="me-qa-acts-slot"><div class="muted" style="font-size:12.5px;">${esc(t("common_loading"))}</div></div>
         </div>
@@ -2616,8 +2627,8 @@ async function renderReports() {
     <td>${esc(commune(v.commune_code))}</td>
     <td>
       <b>${esc(nm(v, "name"))}</b>
-      <a class="row-detail-only" href="javascript:void(0)" onclick="goHouseholds({'hl-commune':'${esc(v.commune_code)}','hl-village':'${esc(v.code)}'})">👥 ${isViRep ? "Xem danh sách hộ thôn này →" : "View village households →"}</a>
-      <a class="row-detail-only" href="javascript:void(0)" onclick="if(typeof openVillageOnMap==='function')openVillageOnMap('${esc(v.commune_code)}')">📍 ${isViRep ? "Xem trên Bản đồ" : "View on Map"}</a>
+      <a class="row-detail-only" href="javascript:void(0)" onclick="goHouseholds({'hl-commune':'${escJs(v.commune_code)}','hl-village':'${escJs(v.code)}'})">👥 ${isViRep ? "Xem danh sách hộ thôn này →" : "View village households →"}</a>
+      <a class="row-detail-only" href="javascript:void(0)" onclick="if(typeof openVillageOnMap==='function')openVillageOnMap('${escJs(v.commune_code)}')">📍 ${isViRep ? "Xem trên Bản đồ" : "View on Map"}</a>
     </td>
     <td class="num">${v.count}</td>
     <td class="num">${v.monitored}</td>
@@ -2636,12 +2647,16 @@ async function downloadFile(path, name) {
   } catch (e) { toast(e instanceof TypeError ? t("login_network") : e.message, true); }
 }
 
-function downloadCsv() { return downloadFile("/api/export/households.csv", `MCNV_PROPOOR_households_${today()}.csv`); }
+function downloadCsv() {
+  return downloadFile("/api/export/households.csv?lang=" + encodeURIComponent(getLang()), `MCNV_PROPOOR_households_${today()}.csv`);
+}
 
 // ids = the rows currently filtered on screen; omitted = everything in the user's scope
 function downloadXlsx(ids) {
-  const query = Array.isArray(ids) ? "?ids=" + ids.join(",") : "";
-  return downloadFile("/api/export/households.xlsx" + query, `MCNV_PROPOOR_households_${today()}.xlsx`);
+  const qs = [];
+  if (Array.isArray(ids)) qs.push("ids=" + ids.join(","));
+  qs.push("lang=" + encodeURIComponent(getLang()));
+  return downloadFile("/api/export/households.xlsx?" + qs.join("&"), `MCNV_PROPOOR_households_${today()}.xlsx`);
 }
 
 function downloadBackup() {
@@ -2701,12 +2716,13 @@ function openRelatedWorkForUser(uId) {
 window.quickUpdateHhContact = function (hhId) {
   const h = S.hhById[hhId];
   if (!h) return;
+  const en = getLang() === "en";
   const old = document.getElementById("modal-pp-dynamic");
   if (old) old.remove();
   const html = `
     <div class="modal-backdrop on" id="modal-pp-dynamic" onclick="if(event.target===this)this.remove()">
       <div class="modal-box" style="max-width:440px;">
-        <div class="modal-head"><h3>🏡 Cập nhật Ảnh &amp; SĐT — ${esc(h.smart_id)}</h3><button type="button" class="x-btn" onclick="document.getElementById('modal-pp-dynamic')?.remove()">✕</button></div>
+        <div class="modal-head"><h3>🏡 ${en ? "Update Photo &amp; Phone" : "Cập nhật Ảnh &amp; SĐT"} — ${esc(h.smart_id)}</h3><button type="button" class="x-btn" onclick="document.getElementById('modal-pp-dynamic')?.remove()">✕</button></div>
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;padding:10px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;">
           <div id="qhh-av-prev" style="width:56px;height:56px;border-radius:8px;overflow:hidden;border:1.5px solid #1B5E20;background:#E2E8F0;display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0;">
             ${h.photo_url ? `<img src="${esc(h.photo_url)}" style="width:100%;height:100%;object-fit:cover;">` : "🏡"}
@@ -2718,12 +2734,12 @@ window.quickUpdateHhContact = function (hhId) {
         </div>
         <form onsubmit="submitQuickHhContact(event, ${h.id})">
           <div class="form-grid">
-            <div class="full"><label class="fl">Số điện thoại hộ gia đình</label><input id="qhh-phone" value="${esc(h.phone || "")}" maxlength="30" placeholder="VD: 098..."></div>
-            <div class="full"><label class="fl">Cập nhật ảnh hộ (chọn file mới nếu đổi)</label><input type="file" id="qhh-photo" accept="image/*"></div>
+            <div class="full"><label class="fl">${en ? "Household Phone Number" : "Số điện thoại hộ gia đình"}</label><input id="qhh-phone" value="${esc(h.phone || "")}" maxlength="30" placeholder="${en ? "e.g. 098..." : "VD: 098..."}"></div>
+            <div class="full"><label class="fl">${en ? "Update household photo (choose file to replace)" : "Cập nhật ảnh hộ (chọn file mới nếu đổi)"}</label><input type="file" id="qhh-photo" accept="image/*"></div>
           </div>
           <div class="form-actions" style="margin-top:12px;">
-            <button type="button" class="btn ghost" onclick="document.getElementById('modal-pp-dynamic')?.remove()">Hủy</button>
-            <button type="submit" class="btn">Lưu &amp; Ghi lịch sử</button>
+            <button type="button" class="btn ghost" onclick="document.getElementById('modal-pp-dynamic')?.remove()">${esc(t("common_cancel"))}</button>
+            <button type="submit" class="btn">${en ? "Save &amp; Log History" : "Lưu &amp; Ghi lịch sử"}</button>
           </div>
         </form>
       </div>
@@ -2789,7 +2805,7 @@ async function renderUsers() {
         ${canEdit ? `<button class="btn ghost sm" title="${vi ? "Chỉnh sửa / Phân quyền" : "Edit / Permissions"}" onclick="openUserForm(${u.id})">🔐</button>` : ""}
         ${isAdm ? `<button class="btn ghost sm" title="${vi ? "Reset mật khẩu (gửi Email / Zalo)" : "Reset Password (Email / Zalo)"}" onclick="openAdminResetPasswordModal(${u.id})">🔑</button>` : ""}
         ${isAdm && !isSelf ? `<button class="btn ${u.is_active ? "ghost" : ""} sm" title="${u.is_active ? (vi ? "Ngừng hoạt động" : "Deactivate") : (vi ? "Duyệt & Kích hoạt" : "Approve & Activate")}" onclick="toggleUserActive(${u.id}, ${!u.is_active})">${u.is_active ? "⏸️" : (vi ? "✅ Duyệt" : "✅ Approve")}</button>` : ""}
-        ${isAdm && !isSelf ? `<button class="btn danger sm" title="${vi ? "Xóa" : "Delete"}" onclick="deleteUser(${u.id}, '${esc(u.username)}')">🗑️</button>` : ""}
+        ${isAdm && !isSelf ? `<button class="btn danger sm" title="${vi ? "Xóa" : "Delete"}" onclick="deleteUser(${u.id}, '${escJs(u.username)}')">🗑️</button>` : ""}
       </td>
     </tr>`;
   }).join("");
@@ -2813,7 +2829,10 @@ async function renderUsers() {
 }
 
 async function toggleUserActive(id, nextActive) {
-  const msg = nextActive ? "Kích hoạt (Active) tài khoản này?" : "Ngừng hoạt động (Inactive) tài khoản này?";
+  const en = getLang() === "en";
+  const msg = nextActive
+    ? (en ? "Activate this user account?" : "Kích hoạt (Active) tài khoản này?")
+    : (en ? "Deactivate this user account?" : "Ngừng hoạt động (Inactive) tài khoản này?");
   if (!confirm(msg)) return;
   try {
     await api("/api/users/" + id, { method: "PUT", body: { is_active: nextActive } });
@@ -2823,54 +2842,57 @@ async function toggleUserActive(id, nextActive) {
 }
 
 async function deleteUser(id, username) {
-  if (!confirm(`Xóa vĩnh viễn tài khoản "${username}"?`)) return;
+  const en = getLang() === "en";
+  if (!confirm(en ? `Permanently delete user "${username}"?` : `Xóa vĩnh viễn tài khoản "${username}"?`)) return;
   try {
     await api("/api/users/" + id, { method: "DELETE" });
-    toast("Đã xóa tài khoản " + username);
+    toast(en ? `Deleted user ${username}` : "Đã xóa tài khoản " + username);
     await renderUsers();
   } catch (e) { toast(e.message, true); }
 }
 
 const PERM_BLOCKS = [
-  { code: "THT", label: "THT — Tổ hợp tác" },
-  { code: "HO", label: "HO — Hộ cá thể" },
-  { code: "NT", label: "NT — SXKD Nông Trại" },
-  { code: "MN", label: "MN — Trường Mầm non" },
+  { code: "THT", label: "THT — Tổ hợp tác", label_en: "THT — Cooperative Teams" },
+  { code: "HO", label: "HO — Hộ cá thể", label_en: "HO — Individual Households" },
+  { code: "NT", label: "NT — SXKD Nông Trại", label_en: "NT — Farm Business" },
+  { code: "MN", label: "MN — Trường Mầm non", label_en: "MN — Kindergartens" },
 ];
 const PERM_VIEWS = [
-  { id: "portal", label: "Trang chủ (Cổng 04 Chuyên đề)" },
-  { id: "dashboard", label: "Bảng điều khiển KPI" },
-  { id: "households", label: "Thành viên" },
-  { id: "map", label: "Bản đồ WebGIS" },
-  { id: "forms", label: "Phiếu kế hoạch / Form" },
-  { id: "me", label: "Giám sát & Đánh giá (M&E)" },
-  { id: "quality", label: "Kiểm tra dữ liệu" },
-  { id: "propoor_indicators", label: "Chỉ số & Báo cáo tổng hợp" },
-  { id: "propoor_plan", label: "Kế hoạch & Đánh giá Hoạt động" },
-  { id: "propoor_budget", label: "Bảng Ngân sách" },
-  { id: "propoor_coord", label: "Tổ Điều phối & Phân quyền" },
-  { id: "propoor_leaders", label: "Danh sách Trưởng thôn" },
-  { id: "propoor_photos", label: "Nhật ký & Thư viện ảnh" },
-  { id: "propoor_ops", label: "Sổ tay Vận hành & THT" },
-  { id: "tht_portal", label: "Cổng Tổ hợp tác (THT)" },
-  { id: "mn_milk", label: "Sữa hạt & Dị ứng (Mầm non)" },
-  { id: "reports", label: "Báo cáo & Xuất dữ liệu" },
-  { id: "users", label: "Quản lý người dùng & Phân quyền" },
-  { id: "audit", label: "Nhật ký hệ thống" },
-  { id: "safety", label: "Sao lưu & An toàn dữ liệu" },
+  { id: "portal", label: "Trang chủ (Cổng 04 Chuyên đề)", label_en: "Home Portal (4 Blocks)" },
+  { id: "dashboard", label: "Bảng điều khiển KPI", label_en: "KPI Dashboard" },
+  { id: "households", label: "Thành viên", label_en: "Members / Households" },
+  { id: "map", label: "Bản đồ WebGIS", label_en: "WebGIS Map" },
+  { id: "forms", label: "Phiếu kế hoạch / Form", label_en: "Planning Forms" },
+  { id: "me", label: "Giám sát & Đánh giá (M&E)", label_en: "Monitoring & Evaluation (M&E)" },
+  { id: "quality", label: "Kiểm tra dữ liệu", label_en: "Data Quality Checks" },
+  { id: "propoor_indicators", label: "Chỉ số & Báo cáo tổng hợp", label_en: "Indicators & Consolidated Reports" },
+  { id: "propoor_plan", label: "Kế hoạch & Đánh giá Hoạt động", label_en: "Workplan & Activity Evaluation" },
+  { id: "propoor_budget", label: "Bảng Ngân sách", label_en: "Budget Ledger" },
+  { id: "propoor_coord", label: "Tổ Điều phối & Phân quyền", label_en: "Coordination Board & Roles" },
+  { id: "propoor_leaders", label: "Danh sách Trưởng thôn", label_en: "Village Leaders Directory" },
+  { id: "propoor_photos", label: "Nhật ký & Thư viện ảnh", label_en: "Photo Logs & Gallery" },
+  { id: "propoor_ops", label: "Sổ tay Vận hành & THT", label_en: "Operations Suite & Cooperatives" },
+  { id: "tht_portal", label: "Cổng Tổ hợp tác (THT)", label_en: "Cooperatives Portal (THT)" },
+  { id: "mn_milk", label: "Sữa hạt & Dị ứng (Mầm non)", label_en: "Nut Milk & Allergies (Kindergarten)" },
+  { id: "reports", label: "Báo cáo & Xuất dữ liệu", label_en: "Reports & Data Export" },
+  { id: "users", label: "Quản lý người dùng & Phân quyền", label_en: "User Management & Permissions" },
+  { id: "audit", label: "Nhật ký hệ thống", label_en: "Audit Log" },
+  { id: "safety", label: "Sao lưu & An toàn dữ liệu", label_en: "Backup & Data Safety" },
 ];
 const PERM_ACTIONS = [
-  { code: "view", label: "Xem" },
-  { code: "create", label: "Thêm" },
-  { code: "edit", label: "Sửa" },
-  { code: "delete", label: "Xóa" },
-  { code: "print", label: "In ấn" },
-  { code: "export", label: "Xuất file" },
+  { code: "view", label: "Xem", label_en: "View" },
+  { code: "create", label: "Thêm", label_en: "Create" },
+  { code: "edit", label: "Sửa", label_en: "Edit" },
+  { code: "delete", label: "Xóa", label_en: "Delete" },
+  { code: "print", label: "In ấn", label_en: "Print" },
+  { code: "export", label: "Xuất file", label_en: "Export" },
 ];
+const permItemLabel = x => (getLang() === "en" && x.label_en) ? x.label_en : x.label;
 
 function renderUserPermMatrix(u) {
   const host = $("u-perm-matrix");
   if (!host) return;
+  const en = getLang() === "en";
   const blkRaw = (u && u.allowed_blocks) ? u.allowed_blocks : "ALL";
   const allBlk = blkRaw.toUpperCase() === "ALL";
   const selBlks = new Set(allBlk ? PERM_BLOCKS.map(b => b.code) : blkRaw.split(",").map(s => s.trim().toUpperCase()).filter(Boolean));
@@ -2883,39 +2905,39 @@ function renderUserPermMatrix(u) {
     const acts = new Set(actionsMap[scopeId] || (isView ? ["view"] : ["view"]));
     return `<tr>
       <td style="font-weight:600;white-space:nowrap">${esc(label)}</td>
-      <td style="text-align:center">${isView ? `<input type="checkbox" class="pm-view-cb" data-view="${esc(scopeId)}" ${selViews.has(scopeId) ? "checked" : ""}>` : `<span class="muted">CĐ</span>`}</td>
+      <td style="text-align:center">${isView ? `<input type="checkbox" class="pm-view-cb" data-view="${esc(scopeId)}" ${selViews.has(scopeId) ? "checked" : ""}>` : `<span class="muted">${en ? "Blk" : "CĐ"}</span>`}</td>
       ${PERM_ACTIONS.map(a => `<td style="text-align:center"><input type="checkbox" class="pm-act-cb" data-scope="${esc(scopeId)}" data-act="${a.code}" ${acts.has(a.code) ? "checked" : ""}></td>`).join("")}
     </tr>`;
   };
 
   host.innerHTML = `
     <div style="border:1px solid #d1d5db;border-radius:10px;padding:12px;background:#f8fafc;margin-top:6px">
-      <div style="font-weight:700;color:#1B5E20;margin-bottom:8px">1. Phạm vi 04 Chuyên đề được truy cập</div>
+      <div style="font-weight:700;color:#1B5E20;margin-bottom:8px">${en ? "1. Accessible Thematic Blocks (4 Blocks)" : "1. Phạm vi 04 Chuyên đề được truy cập"}</div>
       <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:12px">
-        <label style="font-weight:600"><input type="checkbox" id="pm-blk-all" ${allBlk ? "checked" : ""} onchange="toggleAllPermBlocks(this.checked)"> Tất cả (04 chuyên đề)</label>
-        ${PERM_BLOCKS.map(b => `<label><input type="checkbox" class="pm-blk-cb" value="${b.code}" ${selBlks.has(b.code) ? "checked" : ""} onchange="syncAllPermBlockToggle()"> ${esc(b.label)}</label>`).join("")}
+        <label style="font-weight:600"><input type="checkbox" id="pm-blk-all" ${allBlk ? "checked" : ""} onchange="toggleAllPermBlocks(this.checked)"> ${en ? "All (4 Blocks)" : "Tất cả (04 chuyên đề)"}</label>
+        ${PERM_BLOCKS.map(b => `<label><input type="checkbox" class="pm-blk-cb" value="${b.code}" ${selBlks.has(b.code) ? "checked" : ""} onchange="syncAllPermBlockToggle()"> ${esc(permItemLabel(b))}</label>`).join("")}
       </div>
 
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;border-top:1px solid #e5e7eb;padding-top:10px">
-        <label style="font-weight:700;color:#1B5E20"><input type="checkbox" id="pm-use-custom" ${useCustom ? "checked" : ""} onchange="$('pm-matrix-wrap').style.display=this.checked?'block':'none'"> 2. Phân quyền chi tiết theo từng Giao diện & Chuyên đề</label>
+        <label style="font-weight:700;color:#1B5E20"><input type="checkbox" id="pm-use-custom" ${useCustom ? "checked" : ""} onchange="$('pm-matrix-wrap').style.display=this.checked?'block':'none'"> ${en ? "2. Granular Permissions by View & Block" : "2. Phân quyền chi tiết theo từng Giao diện & Chuyên đề"}</label>
         <div style="display:flex;gap:6px">
-          <button type="button" class="btn ghost sm" onclick="setAllPermMatrix(true)">Chọn tất cả</button>
-          <button type="button" class="btn ghost sm" onclick="setAllPermMatrix(false)">Bỏ chọn tất cả</button>
+          <button type="button" class="btn ghost sm" onclick="setAllPermMatrix(true)">${en ? "Select all" : "Chọn tất cả"}</button>
+          <button type="button" class="btn ghost sm" onclick="setAllPermMatrix(false)">${en ? "Clear all" : "Bỏ chọn tất cả"}</button>
         </div>
       </div>
       <div id="pm-matrix-wrap" style="display:${useCustom ? "block" : "none"};max-height:280px;overflow:auto;border:1px solid #e5e7eb;border-radius:8px;background:#fff">
         <table style="width:100%;font-size:12px;border-collapse:collapse">
           <thead style="position:sticky;top:0;background:#1B5E20;color:#fff">
             <tr>
-              <th style="text-align:left;padding:6px 8px">Giao diện / Chuyên đề</th>
-              <th style="padding:6px">Mở trang</th>
-              ${PERM_ACTIONS.map(a => `<th style="padding:6px">${esc(a.label)}</th>`).join("")}
+              <th style="text-align:left;padding:6px 8px">${en ? "Screen / Block" : "Giao diện / Chuyên đề"}</th>
+              <th style="padding:6px">${en ? "Access" : "Mở trang"}</th>
+              ${PERM_ACTIONS.map(a => `<th style="padding:6px">${esc(permItemLabel(a))}</th>`).join("")}
             </tr>
           </thead>
           <tbody>
-            ${PERM_VIEWS.map(v => rowHtml(v.id, v.label, true)).join("")}
-            <tr style="background:#eef6ee"><td colspan="8" style="padding:5px 8px;font-weight:700;color:#1B5E20">Quyền thao tác riêng theo từng Chuyên đề (04 Chuyên đề)</td></tr>
-            ${PERM_BLOCKS.map(b => rowHtml(b.code, b.label, false)).join("")}
+            ${PERM_VIEWS.map(v => rowHtml(v.id, permItemLabel(v), true)).join("")}
+            <tr style="background:#eef6ee"><td colspan="8" style="padding:5px 8px;font-weight:700;color:#1B5E20">${en ? "Per-Block Action Permissions (4 Blocks)" : "Quyền thao tác riêng theo từng Chuyên đề (04 Chuyên đề)"}</td></tr>
+            ${PERM_BLOCKS.map(b => rowHtml(b.code, permItemLabel(b), false)).join("")}
           </tbody>
         </table>
       </div>
@@ -2989,10 +3011,16 @@ function openUserForm(id) {
 async function openUserDetail(id) {
   const u = (S.users || []).find(x => x.id === id);
   if (!u) return;
+  const en = getLang() === "en";
   const old = document.getElementById("modal-pp-dynamic");
   if (old) old.remove();
   const canEdit = canEditAccount(u);
-  const blockNames = {
+  const blockNames = en ? {
+    THT: "THT — Cooperative Teams",
+    HO: "HO — Individual Households (Agri & Non-Agri)",
+    NT: "NT — Farm Business",
+    MN: "MN — Kindergartens",
+  } : {
     THT: "THT — Tổ hợp tác",
     HO: "HO — Hộ cá thể (SXNN & Phi NN)",
     NT: "NT — SXKD Nông Trại",
@@ -3000,22 +3028,24 @@ async function openUserDetail(id) {
   };
   const blkRaw = (u.allowed_blocks || "ALL").trim().toUpperCase();
   const blkBadges = blkRaw === "ALL"
-    ? `<span class="badge ok">Toàn dự án (04 Chuyên đề)</span>`
+    ? `<span class="badge ok">${en ? "Project-wide (4 Blocks)" : "Toàn dự án (04 Chuyên đề)"}</span>`
     : blkRaw.split(",").map(b => `<span class="badge ok" style="margin:2px;">${esc(blockNames[b.trim()] || b.trim())}</span>`).join("");
   const roleObj = (S.roles || []).find(r => r.code === u.role_code);
   const permsList = (u.custom_permissions && Array.isArray(u.custom_permissions.views))
     ? u.custom_permissions.views.map(v => {
         const pv = PERM_VIEWS.find(x => x.id === v);
-        return `<span class="perm-chip">${esc(pv ? pv.label : v)}</span>`;
+        return `<span class="perm-chip">${esc(pv ? permItemLabel(pv) : v)}</span>`;
       }).join("")
     : ((roleObj && roleObj.permissions) ? roleObj.permissions.map(p => `<span class="perm-chip">${esc(p)}</span>`).join("") : "—");
-  const communeLabel = u.assigned_commune === "ALL" ? "Tất cả các xã (Hướng Phùng & Hướng Lập)" : (u.assigned_commune === "HP" ? "Xã Hướng Phùng" : "Xã Hướng Lập");
+  const communeLabel = u.assigned_commune === "ALL"
+    ? (en ? "All communes (Huong Phung & Huong Lap)" : "Tất cả các xã (Hướng Phùng & Hướng Lập)")
+    : (u.assigned_commune === "HP" ? (en ? "Huong Phung Commune" : "Xã Hướng Phùng") : (en ? "Huong Lap Commune" : "Xã Hướng Lập"));
 
   const html = `
     <div class="modal-backdrop on" id="modal-pp-dynamic" onclick="if(event.target===this)this.remove()">
       <div class="modal-box" style="max-width:680px;max-height:90vh;overflow-y:auto;">
         <div class="modal-head">
-          <h3>👤 Chi tiết Hồ sơ Người dùng • ${esc(u.username)}</h3>
+          <h3>👤 ${en ? "User Profile Details" : "Chi tiết Hồ sơ Người dùng"} • ${esc(u.username)}</h3>
           <button type="button" class="x-btn" onclick="document.getElementById('modal-pp-dynamic')?.remove()">✕</button>
         </div>
         <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:12px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;margin-bottom:12px;">
@@ -3023,59 +3053,59 @@ async function openUserDetail(id) {
             ${u.avatar_url ? `<img src="${esc(u.avatar_url)}" style="width:100%;height:100%;object-fit:cover;">` : "👤"}
           </div>
           <div style="flex:1;min-width:200px;">
-            <div style="font-size:17px;font-weight:800;color:#0F172A;">${esc(u.full_name)} ${u.is_active ? `<span class="badge ok">Hoạt động</span>` : `<span class="badge warn">Chờ duyệt</span>`}</div>
-            <div class="muted" style="font-size:12.5px;margin-top:2px;">Tài khoản: <code>${esc(u.username)}</code> • Chức vụ: <b>${esc(nm(u, "role_name"))}</b></div>
+            <div style="font-size:17px;font-weight:800;color:#0F172A;">${esc(u.full_name)} ${u.is_active ? `<span class="badge ok">${en ? "Active" : "Hoạt động"}</span>` : `<span class="badge warn">${en ? "Pending" : "Chờ duyệt"}</span>`}</div>
+            <div class="muted" style="font-size:12.5px;margin-top:2px;">${en ? "Account:" : "Tài khoản:"} <code>${esc(u.username)}</code> • ${en ? "Role:" : "Chức vụ:"} <b>${esc(nm(u, "role_name"))}</b></div>
             ${canEdit ? `
               <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
                 <label class="btn ghost sm" style="cursor:pointer;">
-                  📷 Đổi ảnh
+                  📷 ${en ? "Change Photo" : "Đổi ảnh"}
                   <input type="file" accept="image/*" style="display:none;" onchange="uploadUserAvatarQuick(${u.id}, this)">
                 </label>
-                <button type="button" class="btn ghost sm" onclick="quickEditUserPhone(${u.id})">📞 Cập nhật SĐT</button>
-                <button type="button" class="btn sm" onclick="document.getElementById('modal-pp-dynamic')?.remove();openUserForm(${u.id})">✏️ Chỉnh sửa đầy đủ</button>
-                ${isSuperAdminUser() ? `<button type="button" class="btn ghost sm" style="border-color:#B45309;color:#B45309;" onclick="document.getElementById('modal-pp-dynamic')?.remove();openAdminResetPasswordModal(${u.id})">🔑 Reset mật khẩu (Email/Zalo)</button>` : ""}
+                <button type="button" class="btn ghost sm" onclick="quickEditUserPhone(${u.id})">📞 ${en ? "Update Phone" : "Cập nhật SĐT"}</button>
+                <button type="button" class="btn sm" onclick="document.getElementById('modal-pp-dynamic')?.remove();openUserForm(${u.id})">✏️ ${en ? "Full Edit" : "Chỉnh sửa đầy đủ"}</button>
+                ${isSuperAdminUser() ? `<button type="button" class="btn ghost sm" style="border-color:#B45309;color:#B45309;" onclick="document.getElementById('modal-pp-dynamic')?.remove();openAdminResetPasswordModal(${u.id})">🔑 ${en ? "Reset Password (Email/Zalo)" : "Reset mật khẩu (Email/Zalo)"}</button>` : ""}
               </div>
             ` : ""}
           </div>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-bottom:12px;">
           <div style="padding:10px;border:1px solid #E2E8F0;border-radius:8px;">
-            <div class="muted" style="font-size:11.5px;">📞 Số điện thoại</div>
-            <div style="font-weight:700;margin-top:2px;">${u.phone ? `<a href="tel:${esc(u.phone)}" style="color:#1B5E20;text-decoration:none;">${esc(u.phone)}</a>` : "Chưa cập nhật"}</div>
+            <div class="muted" style="font-size:11.5px;">📞 ${en ? "Phone Number" : "Số điện thoại"}</div>
+            <div style="font-weight:700;margin-top:2px;">${u.phone ? `<a href="tel:${esc(u.phone)}" style="color:#1B5E20;text-decoration:none;">${esc(u.phone)}</a>` : (en ? "Not updated" : "Chưa cập nhật")}</div>
           </div>
           <div style="padding:10px;border:1px solid #E2E8F0;border-radius:8px;">
             <div class="muted" style="font-size:11.5px;">📧 Email</div>
-            <div style="font-weight:700;margin-top:2px;word-break:break-all;">${u.email ? `<a href="mailto:${esc(u.email)}" style="color:#1B5E20;text-decoration:none;">${esc(u.email)}</a>` : "Chưa cập nhật"}</div>
+            <div style="font-weight:700;margin-top:2px;word-break:break-all;">${u.email ? `<a href="mailto:${esc(u.email)}" style="color:#1B5E20;text-decoration:none;">${esc(u.email)}</a>` : (en ? "Not updated" : "Chưa cập nhật")}</div>
           </div>
           <div style="padding:10px;border:1px solid #E2E8F0;border-radius:8px;">
-            <div class="muted" style="font-size:11.5px;">🏠 Địa chỉ</div>
-            <div style="font-weight:600;margin-top:2px;">${esc(u.address || "Chưa cập nhật")}</div>
+            <div class="muted" style="font-size:11.5px;">🏠 ${en ? "Address" : "Địa chỉ"}</div>
+            <div style="font-weight:600;margin-top:2px;">${esc(u.address || (en ? "Not updated" : "Chưa cập nhật"))}</div>
           </div>
           <div style="padding:10px;border:1px solid #E2E8F0;border-radius:8px;">
-            <div class="muted" style="font-size:11.5px;">🗺️ Phạm vi Địa bàn</div>
+            <div class="muted" style="font-size:11.5px;">🗺️ ${en ? "Geographic Scope" : "Phạm vi Địa bàn"}</div>
             <div style="font-weight:600;margin-top:2px;">${esc(communeLabel)}</div>
           </div>
         </div>
         <div style="padding:10px;border:1px solid #E2E8F0;border-radius:8px;margin-bottom:10px;">
-          <div class="muted" style="font-size:11.5px;margin-bottom:4px;">🧩 Mô hình / Trụ cột / Chuyên đề phụ trách</div>
+          <div class="muted" style="font-size:11.5px;margin-bottom:4px;">🧩 ${en ? "Assigned Blocks / Pillars" : "Mô hình / Trụ cột / Chuyên đề phụ trách"}</div>
           <div>${blkBadges}</div>
         </div>
         <div style="padding:10px;border:1px solid #E2E8F0;border-radius:8px;margin-bottom:10px;">
-          <div class="muted" style="font-size:11.5px;margin-bottom:4px;">🔐 Quyền phân (${u.custom_permissions ? "Phân quyền chi tiết" : "Theo vai trò " + esc(u.role_code)})</div>
+          <div class="muted" style="font-size:11.5px;margin-bottom:4px;">🔐 ${en ? "Permissions" : "Quyền phân"} (${u.custom_permissions ? (en ? "Custom granular" : "Phân quyền chi tiết") : ((en ? "By role " : "Theo vai trò ") + esc(u.role_code))})</div>
           <div style="display:flex;flex-wrap:wrap;gap:4px;">${permsList}</div>
         </div>
         <div style="padding:10px;border:1px solid #BBF7D0;background:#F0FDF4;border-radius:8px;margin-bottom:10px;">
-          <div style="font-weight:700;font-size:12.5px;color:#166534;margin-bottom:6px;">🔗 Kết nối công việc liên quan</div>
+          <div style="font-weight:700;font-size:12.5px;color:#166534;margin-bottom:6px;">🔗 ${en ? "Related Workspace Shortcuts" : "Kết nối công việc liên quan"}</div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;">
-            <button type="button" class="btn sm" onclick="document.getElementById('modal-pp-dynamic')?.remove();openRelatedWorkForUser(${u.id})">🚀 Mở không gian công việc chính</button>
-            <button type="button" class="btn ghost sm" onclick="document.getElementById('modal-pp-dynamic')?.remove();go('propoor_plan')">📅 Kế hoạch &amp; Hoạt động</button>
-            <button type="button" class="btn ghost sm" onclick="document.getElementById('modal-pp-dynamic')?.remove();go('me')">📊 Giám sát M&amp;E</button>
-            <button type="button" class="btn ghost sm" onclick="document.getElementById('modal-pp-dynamic')?.remove();go('audit')">📜 Nhật ký chỉnh sửa</button>
+            <button type="button" class="btn sm" onclick="document.getElementById('modal-pp-dynamic')?.remove();openRelatedWorkForUser(${u.id})">🚀 ${en ? "Open Primary Workspace" : "Mở không gian công việc chính"}</button>
+            <button type="button" class="btn ghost sm" onclick="document.getElementById('modal-pp-dynamic')?.remove();go('propoor_plan')">📅 ${en ? "Workplan &amp; Activities" : "Kế hoạch &amp; Hoạt động"}</button>
+            <button type="button" class="btn ghost sm" onclick="document.getElementById('modal-pp-dynamic')?.remove();go('me')">📊 ${en ? "M&amp;E Monitoring" : "Giám sát M&amp;E"}</button>
+            <button type="button" class="btn ghost sm" onclick="document.getElementById('modal-pp-dynamic')?.remove();go('audit')">📜 ${en ? "Audit Log" : "Nhật ký chỉnh sửa"}</button>
           </div>
         </div>
         <div id="ud-audit-box" style="padding:10px;border:1px solid #E2E8F0;border-radius:8px;">
-          <div class="muted" style="font-size:11.5px;">📜 Lịch sử điều chỉnh gần đây</div>
-          <div class="muted" style="font-size:12px;margin-top:4px;">Đang tải...</div>
+          <div class="muted" style="font-size:11.5px;">📜 ${en ? "Recent Activity History" : "Lịch sử điều chỉnh gần đây"}</div>
+          <div class="muted" style="font-size:12px;margin-top:4px;">${esc(t("common_loading"))}</div>
         </div>
       </div>
     </div>`;
@@ -3085,9 +3115,9 @@ async function openUserDetail(id) {
     const rel = (logs || []).filter(a => a.target_table === "users" && Number(a.target_id) === Number(u.id)).slice(0, 5);
     const box = document.getElementById("ud-audit-box");
     if (box) {
-      box.innerHTML = `<div class="muted" style="font-size:11.5px;margin-bottom:4px;">📜 Lịch sử điều chỉnh gần đây</div>` +
+      box.innerHTML = `<div class="muted" style="font-size:11.5px;margin-bottom:4px;">📜 ${en ? "Recent Activity History" : "Lịch sử điều chỉnh gần đây"}</div>` +
         (rel.length ? rel.map(a => `<div style="font-size:12px;padding:3px 0;border-top:1px dashed #E2E8F0;"><b>${esc(a.created_at)}</b> • <code>${esc(a.username)}</code>: ${esc(a.detail)}</div>`).join("")
-          : `<div class="muted" style="font-size:12px;">Chưa có lịch sử chỉnh sửa gần đây.</div>`);
+          : `<div class="muted" style="font-size:12px;">${en ? "No recent activity logs." : "Chưa có lịch sử chỉnh sửa gần đây."}</div>`);
     }
   } catch (_) {}
 }
@@ -3637,9 +3667,17 @@ function enhanceExcelTables() {
   clearTimeout(_excelTimer);
   _excelTimer = setTimeout(() => {
     document.querySelectorAll("table").forEach(enhanceSingleTable);
-  }, 60);
+  }, 250);
 }
-new MutationObserver(() => enhanceExcelTables()).observe(document.documentElement, { childList: true, subtree: true });
+const _EXCEL_OBS_IGNORE = ".pp-clock, .pp-live-clock, .ops-ticker, #pp-bottom-ticker, #toast, #toasts, .leaflet-pane, #pp-ai-drawer, .ai-drawer";
+new MutationObserver(mutations => {
+  for (const m of mutations) {
+    const el = m.target && m.target.nodeType === 1 ? m.target : (m.target && m.target.parentElement);
+    if (el && typeof el.closest === "function" && el.closest(_EXCEL_OBS_IGNORE)) continue;
+    enhanceExcelTables();
+    break;
+  }
+}).observe(document.documentElement, { childList: true, subtree: true });
 
 // ---------------------------------------------------------------- Parent-Child Household CRUD & Print Helpers
 function _hhProdKindLabel(k) {
@@ -3717,7 +3755,7 @@ function openHhChildProdDetail(hhId, itemId) {
       </dl>
       <div class="form-actions" style="justify-content:space-between;">
         <div>
-          ${editable ? `<button type="button" class="btn sm" onclick="openHhChildProdModal(${hhId},'${esc(x.log_kind)}',${x.id})">✏️ Sửa</button>` : ""}
+          ${editable ? `<button type="button" class="btn sm" onclick="openHhChildProdModal(${hhId},'${escJs(x.log_kind)}',${x.id})">✏️ Sửa</button>` : ""}
           ${can("delete") ? `<button type="button" class="btn danger sm" onclick="deleteHhChildProd(${hhId},${x.id})">🗑️ Xóa</button>` : ""}
         </div>
         <button type="button" class="btn ghost" onclick="document.getElementById('modal-hh-child')?.remove()">Đóng</button>
@@ -4046,7 +4084,36 @@ window.setApkUpdateFreq = function (val) {
   toast(getLang() === "vi" ? "Đã lưu lịch kiểm tra cập nhật" : "Update schedule saved");
 };
 
-const APP_WEB_VERSION = 171;
+const APP_WEB_VERSION = 172;
+window.APP_WEB_VERSION = APP_WEB_VERSION;
+
+function compareSemver(a, b) {
+  const pa = String(a || "").replace(/^v/i, "").split(".").map(x => parseInt(x, 10) || 0);
+  const pb = String(b || "").replace(/^v/i, "").split(".").map(x => parseInt(x, 10) || 0);
+  const n = Math.max(pa.length, pb.length);
+  for (let i = 0; i < n; i++) {
+    const da = pa[i] || 0;
+    const db = pb[i] || 0;
+    if (da > db) return 1;
+    if (da < db) return -1;
+  }
+  return 0;
+}
+
+function showUpdateAvailableBanner(serverWebVer) {
+  const vi = getLang() === "vi";
+  const old = document.getElementById("pp-ota-update-banner");
+  if (old) old.remove();
+  const bar = document.createElement("div");
+  bar.id = "pp-ota-update-banner";
+  bar.style.cssText = "position:fixed;right:14px;bottom:70px;z-index:9997;background:#14532D;color:#FFFFFF;border:1px solid #86EFAC;border-radius:10px;padding:9px 12px;box-shadow:0 8px 24px rgba(0,0,0,0.22);display:flex;align-items:center;gap:10px;font-size:13px;max-width:min(420px,calc(100vw - 28px));";
+  bar.innerHTML = `
+    <span style="flex:1;">🔄 ${esc(vi ? `Có phiên bản mới v${serverWebVer}` : `New version v${serverWebVer} available`)}</span>
+    <button type="button" class="btn sm" style="background:#22C55E;color:#052E16;font-weight:700;" onclick="forceRefreshWebApp()">${esc(vi ? "Cập nhật ngay" : "Update now")}</button>
+    <button type="button" style="background:transparent;color:#BBF7D0;border:none;font-size:14px;cursor:pointer;" onclick="this.parentElement.remove()">✕</button>
+  `;
+  document.body.appendChild(bar);
+}
 
 window.checkSoftwareUpdate = async function (silent) {
   if (typeof closeRibbonDropdown === "function") closeRibbonDropdown();
@@ -4056,17 +4123,22 @@ window.checkSoftwareUpdate = async function (silent) {
   const curApkVer = curApkMatch ? curApkMatch[1] : "";
   let info = { versionCode: 136, versionName: "1.3.6", webVersion: APP_WEB_VERSION, apkUrl: "/downloads/propoor-latest.apk", changelog: "", available: true };
   try {
-    const r = await fetch("/api/app/version.json?t=" + Date.now());
+    const r = await fetch("/api/app/version.json?t=" + Date.now(), { cache: "no-store" });
     if (r.ok) info = await r.json();
     localStorage.setItem("pp_apk_last_check", String(Date.now()));
   } catch (_) {
     if (silent) return;
   }
   const serverWebVer = Number(info.webVersion || APP_WEB_VERSION);
-  const hasNewerApk = inApk && info.available && curApkVer && info.versionName && info.versionName !== curApkVer;
+  const hasNewerApk = inApk && info.available && curApkVer && info.versionName && compareSemver(info.versionName, curApkVer) > 0;
   const hasNewerWeb = serverWebVer > APP_WEB_VERSION;
   if (silent && !hasNewerApk && !hasNewerWeb) return;
   if (silent && hasNewerWeb) {
+    const hasOpenModal = !!document.querySelector(".modal.open, .modal-backdrop.on");
+    if (hasOpenModal) {
+      showUpdateAvailableBanner(serverWebVer);
+      return;
+    }
     toast(vi ? `🔄 Đang cập nhật giao diện mới v${serverWebVer}...` : `🔄 Updating to latest UI v${serverWebVer}...`);
     setTimeout(() => { if (typeof forceRefreshWebApp === "function") forceRefreshWebApp(); }, 1200);
     return;
@@ -4171,6 +4243,14 @@ window.restoreVaultRecord = async function (vaultId) {
 };
 
 window.forceRefreshWebApp = async function () {
+  const vi = getLang() === "vi";
+  try {
+    const probe = await fetch("/api/app/version.json?probe=" + Date.now(), { cache: "no-store" });
+    if (!probe.ok) throw new Error("offline");
+  } catch (_) {
+    toast(vi ? "Không có kết nối máy chủ — giữ nguyên bộ nhớ ngoại tuyến hiện tại." : "Server unreachable — keeping current offline cache.", true);
+    return;
+  }
   try {
     if ("caches" in window) {
       const keys = await caches.keys();

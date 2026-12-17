@@ -10,6 +10,102 @@
     "op-fin-amt", "op-att-wage", "op-prod-val"
   ]);
 
+  function isEn() {
+    return typeof getLang === "function" && getLang() === "en";
+  }
+
+  function calcTxt(vi, en) {
+    return isEn() ? en : vi;
+  }
+
+  // Safe pure-JS arithmetic evaluator (CSP-compliant, no eval/Function)
+  // Supports +, -, *, /, (, ), decimals, and unary +/-
+  function evalArithmetic(input) {
+    const s = String(input ?? "").replace(/\s+/g, "");
+    if (!s) return 0;
+    if (/[^0-9+\-*/.()]/.test(s)) throw new Error("Invalid character");
+
+    const tokens = [];
+    let i = 0;
+    while (i < s.length) {
+      const ch = s[i];
+      if ((ch >= "0" && ch <= "9") || ch === ".") {
+        let numStr = "";
+        let dots = 0;
+        while (i < s.length && ((s[i] >= "0" && s[i] <= "9") || s[i] === ".")) {
+          if (s[i] === ".") {
+            dots++;
+            if (dots > 1) throw new Error("Invalid decimal");
+          }
+          numStr += s[i++];
+        }
+        if (numStr === ".") throw new Error("Invalid number");
+        tokens.push({ type: "num", val: parseFloat(numStr) });
+      } else {
+        tokens.push({ type: "op", val: ch });
+        i++;
+      }
+    }
+
+    let pos = 0;
+    function peek() { return tokens[pos]; }
+    function consume() { return tokens[pos++]; }
+
+    function parseExpr() {
+      let left = parseTerm();
+      while (peek() && peek().type === "op" && (peek().val === "+" || peek().val === "-")) {
+        const op = consume().val;
+        const right = parseTerm();
+        left = op === "+" ? left + right : left - right;
+      }
+      return left;
+    }
+
+    function parseTerm() {
+      let left = parseUnary();
+      while (peek() && peek().type === "op" && (peek().val === "*" || peek().val === "/")) {
+        const op = consume().val;
+        const right = parseUnary();
+        left = op === "*" ? left * right : left / right;
+      }
+      return left;
+    }
+
+    function parseUnary() {
+      if (peek() && peek().type === "op" && (peek().val === "+" || peek().val === "-")) {
+        const op = consume().val;
+        const val = parseUnary();
+        return op === "-" ? -val : val;
+      }
+      return parsePrimary();
+    }
+
+    function parsePrimary() {
+      const tok = peek();
+      if (!tok) throw new Error("Unexpected end");
+      if (tok.type === "num") {
+        consume();
+        return tok.val;
+      }
+      if (tok.type === "op" && tok.val === "(") {
+        consume();
+        const val = parseExpr();
+        const close = consume();
+        if (!close || close.type !== "op" || close.val !== ")") {
+          throw new Error("Unmatched parenthesis");
+        }
+        return val;
+      }
+      throw new Error("Unexpected token");
+    }
+
+    const result = parseExpr();
+    if (pos !== tokens.length || !Number.isFinite(result)) {
+      throw new Error("Invalid expression");
+    }
+    return result;
+  }
+
   window.ppRawMoney = function (v) {
     const s = String(v ?? "").replace(/[^\d]/g, "");
     return s ? parseInt(s, 10) : 0;
@@ -47,7 +143,8 @@
         btn.type = "button";
         btn.className = "btn ghost sm pp-calc-btn";
         btn.textContent = "🧮";
-        btn.title = "Máy tính cầm tay";
+        btn.title = calcTxt("Máy tính cầm tay", "Calculator");
+        btn.addEventListener("mouseenter", () => { btn.title = calcTxt("Máy tính cầm tay", "Calculator"); });
         btn.onclick = () => window.openMoneyCalculator(el);
         wrap.appendChild(btn);
       }
@@ -74,7 +171,7 @@
       <div class="modal-backdrop on" id="pp-calc-modal" style="z-index:2600;" onclick="if(event.target===this)this.remove()">
         <div class="modal-box" style="max-width:320px;padding:12px;">
           <div class="modal-head" style="margin-bottom:8px;">
-            <h3 style="margin:0;font-size:15px;">🧮 Máy tính cầm tay</h3>
+            <h3 style="margin:0;font-size:15px;">🧮 ${calcTxt("Máy tính cầm tay", "Calculator")}</h3>
             <button type="button" class="x-btn" onclick="document.getElementById('pp-calc-modal').remove()">✕</button>
           </div>
           <input id="pp-calc-disp" readonly value="${_calcExpr ? Number(_calcExpr).toLocaleString("vi-VN") : "0"}"
@@ -82,7 +179,7 @@
           <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
             ${keys.map(k => `<button type="button" class="btn ${k === "=" ? "" : "ghost"}" style="padding:10px 4px;font-size:15px;font-weight:800;justify-content:center;" onclick="ppCalcKey('${k}')">${k === "*" ? "×" : k === "/" ? "÷" : k}</button>`).join("")}
           </div>
-          ${_calcTarget ? `<button type="button" class="btn" style="width:100%;margin-top:10px;justify-content:center;font-size:14px;" onclick="ppCalcApply()">✅ Điền số vào ô nhập</button>` : ""}
+          ${_calcTarget ? `<button type="button" class="btn" style="width:100%;margin-top:10px;justify-content:center;font-size:14px;" onclick="ppCalcApply()">✅ ${calcTxt("Điền số vào ô nhập", "Fill input")}</button>` : ""}
         </div>
       </div>`;
     document.body.insertAdjacentHTML("beforeend", html);
@@ -95,19 +192,21 @@
     if (k === "⌫") { _calcExpr = _calcExpr.slice(0, -1); disp.value = _calcExpr || "0"; return; }
     if (k === "%" && _calcExpr) {
       try {
-        const res = Function('"use strict";return (' + _calcExpr + ')')() / 100;
+        const res = evalArithmetic(_calcExpr) / 100;
+        if (!Number.isFinite(res)) throw new Error("NaN");
         _calcExpr = String(Math.round(res));
         disp.value = Number(_calcExpr).toLocaleString("vi-VN");
-      } catch (_) { disp.value = "Lỗi"; }
+      } catch (_) { disp.value = calcTxt("Lỗi", "Error"); }
       return;
     }
     if (k === "=") {
       try {
         const safe = _calcExpr.replace(/[^0-9+\-*/.()]/g, "");
-        const res = safe ? Function('"use strict";return (' + safe + ')')() : 0;
-        _calcExpr = Number.isFinite(res) ? String(Math.round(res)) : "0";
+        const res = safe ? evalArithmetic(safe) : 0;
+        if (!Number.isFinite(res)) throw new Error("NaN");
+        _calcExpr = String(Math.round(res));
         disp.value = Number(_calcExpr).toLocaleString("vi-VN");
-      } catch (_) { disp.value = "Lỗi"; }
+      } catch (_) { disp.value = calcTxt("Lỗi", "Error"); }
       return;
     }
     _calcExpr += k;

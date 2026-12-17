@@ -8,12 +8,13 @@ from typing import Optional
 
 import openpyxl
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from auth import audit, get_current_user, require, scope_commune
+from auth import audit, check_scope, get_current_user, require, require_block, require_commune, scope_commune
 from database import get_db
 from models import (
     BudgetItem,
@@ -28,6 +29,50 @@ from models import (
 router = APIRouter(prefix="/api/ho-plans", tags=["ho-plans"])
 
 DATA_JSON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data_ho_plans.json")
+_FORMULA_PREFIXES = ("=", "+", "-", "@")
+_VALID_PLAN_STATUSES = {
+    "Bản nháp", "Chờ duyệt", "Đã phê duyệt", "Đang triển khai", "Hoàn thành", "Tạm dừng",
+    "draft", "pending", "approved", "in_progress", "completed", "paused",
+}
+
+
+def _safe_excel(val):
+    if isinstance(val, str) and val and val.lstrip().startswith(_FORMULA_PREFIXES):
+        return "'" + val
+    return val
+
+
+def _apply_commune_filter(q, sc: Optional[str]):
+    if sc == "HP":
+        return q.filter(
+            or_(
+                HouseholdProductionPlan.commune_name.ilike("%Hướng Phùng%"),
+                HouseholdProductionPlan.commune_name.ilike("%Huong Phung%"),
+                HouseholdProductionPlan.commune_name == "HP",
+            )
+        )
+    if sc == "HL":
+        return q.filter(
+            or_(
+                HouseholdProductionPlan.commune_name.ilike("%Hướng Lập%"),
+                HouseholdProductionPlan.commune_name.ilike("%Huong Lap%"),
+                HouseholdProductionPlan.commune_name == "HL",
+            )
+        )
+    return q
+
+
+def _verify_plan_household(db: Session, user, household_id: Optional[int]):
+    if household_id is None:
+        return None
+    hh = db.query(Household).filter(
+        Household.id == household_id,
+        Household.archived_at.is_(None),
+    ).first()
+    if not hh:
+        raise HTTPException(404, "Không tìm thấy hộ gia đình liên kết / Linked household not found")
+    check_scope(user, hh)
+    return hh
 
 
 def _parse_vnd_int(val) -> int:
@@ -55,7 +100,16 @@ def compute_plan_totals(budget_rows: Optional[list[dict]], fallback_mcnv: int = 
             src = (row.get("source") or "").strip().lower()
             if "mcnv" in src:
                 mcnv += amt
-            elif "đối ứng" in src or "doi ung" in src or "hộ" in src or "ho" in src or "tht" in src:
+            elif (
+                "đối ứng" in src
+                or "doi ung" in src
+                or "tự có" in src
+                or "tu co" in src
+                or src.startswith("hộ")
+                or src.startswith("ho ")
+                or src in ("ho", "hộ")
+                or "tht" in src
+            ):
                 cp += amt
             else:
                 mcnv += amt
@@ -128,12 +182,19 @@ def sync_ho_budget_rollups(db: Session, household_ids: Optional[set[int]] = None
             lm.support_amount_vnd = mcnv_sum
 
         pkgs = db.query(SupportPackage).filter(SupportPackage.household_id == hh_id).order_by(SupportPackage.id.asc()).all()
-        if pkgs:
-            pkgs[0].support_cash_vnd = float(mcnv_sum)
-            pkgs[0].counterpart_vnd = float(cp_sum)
-            for extra_pkg in pkgs[1:]:
-                extra_pkg.support_cash_vnd = 0.0
-                extra_pkg.counterpart_vnd = 0.0
+        plan_pkg = next((pk for pk in pkgs if pk.funding_source == "MCNV (Kế hoạch hộ)"), None)
+        if plan_pkg is None:
+            plan_pkg = next((pk for pk in pkgs if (pk.funding_source or "").strip().upper() == "MCNV"), None)
+        if plan_pkg is not None:
+            plan_pkg.support_cash_vnd = float(mcnv_sum)
+            plan_pkg.counterpart_vnd = float(cp_sum)
+        elif mcnv_sum > 0 or cp_sum > 0:
+            db.add(SupportPackage(
+                household_id=hh_id,
+                funding_source="MCNV (Kế hoạch hộ)",
+                support_cash_vnd=float(mcnv_sum),
+                counterpart_vnd=float(cp_sum),
+            ))
 
         rec = db.query(MePeriodicRecord).filter(
             MePeriodicRecord.household_id == hh_id,
@@ -146,13 +207,24 @@ def sync_ho_budget_rollups(db: Session, household_ids: Optional[set[int]] = None
         mcnv = stats["mcnv"]
         cp = stats["counterpart"]
         tot = stats["total"]
-        for bi in db.query(BudgetItem).filter(BudgetItem.dot_ho_tro == bcode).all():
-            if bi.source == "MCNV":
-                bi.planned_vnd = mcnv
-                bi.disbursed_vnd = mcnv
-            else:
-                bi.planned_vnd = cp
-                bi.disbursed_vnd = cp
+        bi_mcnv = (
+            db.query(BudgetItem)
+            .filter(BudgetItem.dot_ho_tro == bcode, BudgetItem.source == "MCNV")
+            .order_by(BudgetItem.id.asc())
+            .first()
+        )
+        if bi_mcnv:
+            bi_mcnv.planned_vnd = mcnv
+            bi_mcnv.disbursed_vnd = mcnv
+        bi_cp = (
+            db.query(BudgetItem)
+            .filter(BudgetItem.dot_ho_tro == bcode, BudgetItem.source != "MCNV")
+            .order_by(BudgetItem.id.asc())
+            .first()
+        )
+        if bi_cp:
+            bi_cp.planned_vnd = cp
+            bi_cp.disbursed_vnd = cp
         act = db.query(ProjectActivity).filter(ProjectActivity.code == bcode).first()
         if act:
             act.budget_planned = tot
@@ -271,26 +343,40 @@ class HoPlanIn(BaseModel):
     phone: str = ""
     village_name: str = ""
     commune_name: str = "Hướng Phùng"
-    members_count: int = 4
-    labor_count: int = 2
+    members_count: int = Field(4, ge=0, le=50)
+    labor_count: int = Field(2, ge=0, le=50)
     current_income: str = ""
     model_title: str = ""
     reason: str = ""
     objective: str = ""
     advantages: str = ""
     difficulties: str = ""
-    mcnv_support_vnd: int = 0
-    counterpart_vnd: int = 0
-    total_invest_vnd: int = 0
-    year1_vnd: int = 0
-    year2_vnd: int = 0
-    year3_vnd: int = 0
+    mcnv_support_vnd: int = Field(0, ge=0, le=50_000_000_000)
+    counterpart_vnd: int = Field(0, ge=0, le=50_000_000_000)
+    total_invest_vnd: int = Field(0, ge=0, le=50_000_000_000)
+    year1_vnd: int = Field(0, ge=0, le=50_000_000_000)
+    year2_vnd: int = Field(0, ge=0, le=50_000_000_000)
+    year3_vnd: int = Field(0, ge=0, le=50_000_000_000)
     expected_income_text: str = ""
     payback_period: str = ""
     budget_rows: Optional[list[dict]] = None
     risk_rows: Optional[list[dict]] = None
     cycle_label: str = "Chu kỳ 1 (2026-2029)"
     status: str = "Đang triển khai"
+
+    @field_validator("status")
+    @classmethod
+    def _chk_status(cls, v):
+        s = (v or "Đang triển khai").strip()
+        if s not in _VALID_PLAN_STATUSES:
+            raise ValueError(f"Trạng thái kế hoạch không hợp lệ: {s}")
+        return s
+
+    @model_validator(mode="after")
+    def _chk_labor_vs_members(self):
+        if self.members_count > 0 and self.labor_count > self.members_count:
+            raise ValueError("Số lao động không thể lớn hơn số nhân khẩu / labor_count <= members_count")
+        return self
 
 
 @router.get("")
@@ -302,16 +388,14 @@ def list_ho_plans(
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
 ):
-    require(user, "view", "view_summary")
+    require(user, "view")
+    require_block(user, "HO")
     ensure_ho_plans(db)
     q = db.query(HouseholdProductionPlan)
     if household_id is not None:
+        _verify_plan_household(db, user, household_id)
         q = q.filter(HouseholdProductionPlan.household_id == household_id)
-    sc = scope_commune(user)
-    if sc == "HP":
-        q = q.filter(HouseholdProductionPlan.commune_name.ilike("%Hướng Phùng%"))
-    elif sc == "HL":
-        q = q.filter(HouseholdProductionPlan.commune_name.ilike("%Hướng Lập%"))
+    q = _apply_commune_filter(q, scope_commune(user))
     all_rows = q.order_by(HouseholdProductionPlan.category.asc(), HouseholdProductionPlan.id.asc()).all()
     hh_ids = {p.household_id for p in all_rows if p.household_id}
     hh_map = {h.id: h for h in db.query(Household).filter(Household.id.in_(hh_ids)).all()} if hh_ids else {}
@@ -368,7 +452,8 @@ def list_ho_plans(
 
 @router.get("/templates")
 def get_ho_plan_templates(db: Session = Depends(get_db), user=Depends(get_current_user)):
-    require(user, "view", "view_summary")
+    require(user, "view")
+    require_block(user, "HO")
     ensure_ho_plans(db)
     templates = {}
     for p in db.query(HouseholdProductionPlan).order_by(HouseholdProductionPlan.id.asc()).all():
@@ -395,6 +480,9 @@ def get_ho_plan_templates(db: Session = Depends(get_db), user=Depends(get_curren
 @router.post("")
 def create_ho_plan(payload: HoPlanIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
     require(user, "create", "edit")
+    require_block(user, "HO")
+    require_commune(user, payload.commune_name)
+    _verify_plan_household(db, user, payload.household_id)
     mcnv_vnd, cp_vnd, tot = compute_plan_totals(payload.budget_rows, payload.mcnv_support_vnd, payload.counterpart_vnd)
     p = HouseholdProductionPlan(
         household_id=payload.household_id,
@@ -443,15 +531,22 @@ def create_ho_plan(payload: HoPlanIn, db: Session = Depends(get_db), user=Depend
 @router.put("/{plan_id}")
 def update_ho_plan(plan_id: int, payload: HoPlanIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
     require(user, "edit", "create")
+    require_block(user, "HO")
     p = db.query(HouseholdProductionPlan).filter(HouseholdProductionPlan.id == plan_id).first()
     if not p:
         raise HTTPException(404, "Không tìm thấy kế hoạch")
+    require_commune(user, p.commune_name)
+    require_commune(user, payload.commune_name)
+    if p.household_id:
+        _verify_plan_household(db, user, p.household_id)
+    if payload.household_id is not None:
+        _verify_plan_household(db, user, payload.household_id)
     before_summary = (
         f"MCNV={_fmt_vnd_vi(p.mcnv_support_vnd)}đ, Đối ứng={_fmt_vnd_vi(p.counterpart_vnd)}đ, "
         f"Tổng={_fmt_vnd_vi(p.total_invest_vnd)}đ, Đợt={p.cycle_label}"
     )
     affected_hh = {p.household_id} if p.household_id else set()
-    data = payload.dict()
+    data = payload.model_dump()
     b_rows = data.pop("budget_rows", None)
     r_rows = data.pop("risk_rows", None)
     hh_id = data.pop("household_id", None)
@@ -486,10 +581,14 @@ def update_ho_plan(plan_id: int, payload: HoPlanIn, db: Session = Depends(get_db
 
 @router.delete("/{plan_id}")
 def delete_ho_plan(plan_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
-    require(user, "delete", "edit")
+    require(user, "delete")
+    require_block(user, "HO")
     p = db.query(HouseholdProductionPlan).filter(HouseholdProductionPlan.id == plan_id).first()
     if not p:
         raise HTTPException(404, "Không tìm thấy kế hoạch")
+    require_commune(user, p.commune_name)
+    if p.household_id:
+        _verify_plan_household(db, user, p.household_id)
     hh_id = p.household_id
     summary = f"Xóa kế hoạch hộ {p.woman_name} ({p.cycle_label}): MCNV={_fmt_vnd_vi(p.mcnv_support_vnd)}đ, Đối ứng={_fmt_vnd_vi(p.counterpart_vnd)}đ"
     db.delete(p)
@@ -504,12 +603,15 @@ def delete_ho_plan(plan_id: int, db: Session = Depends(get_db), user=Depends(get
 def export_ho_plans_excel(
     category: Optional[str] = None,
     cycle: Optional[str] = None,
+    lang: str = Query("vi"),
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
 ):
-    require(user, "view", "view_summary")
+    require(user, "export")
+    require_block(user, "HO")
     ensure_ho_plans(db)
-    q = db.query(HouseholdProductionPlan)
+    en = (lang or "vi").strip().lower().startswith("en")
+    q = _apply_commune_filter(db.query(HouseholdProductionPlan), scope_commune(user))
     if category and category != "ALL":
         q = q.filter(HouseholdProductionPlan.category == category)
     if cycle and cycle != "ALL":
@@ -518,6 +620,7 @@ def export_ho_plans_excel(
 
     wb = openpyxl.Workbook()
     wb.properties.creator = "Lộc Vũ Trung"
+    wb.properties.lastModifiedBy = "Lộc Vũ Trung"
     ws = wb.active
     ws.title = "KeHoach_HoCaThe"
 
@@ -526,17 +629,28 @@ def export_ho_plans_excel(
     thin = Side(border_style="thin", color="D0D7DE")
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
 
-    wb.properties.creator = "Lộc Vũ Trung"
     ws.merge_cells("A1:M1")
-    ws["A1"] = "TỔNG HỢP KẾ HOẠCH SẢN XUẤT HỘ CÁ THỂ — DỰ ÁN PRO-POOR MCNV"
+    ws["A1"] = (
+        "INDIVIDUAL HOUSEHOLD PRODUCTION PLANS — MCNV PRO-POOR PROJECT"
+        if en
+        else "TỔNG HỢP KẾ HOẠCH SẢN XUẤT HỘ CÁ THỂ — DỰ ÁN PRO-POOR MCNV"
+    )
     ws["A1"].font = Font(name="Arial", size=13, bold=True, color="1B5E20")
     ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
 
-    headers = [
-        "STT", "Phụ nữ hưởng lợi", "Chủ hộ", "Thôn", "Xã", "Loại hình sinh kế",
-        "Chu kỳ", "MCNV hỗ trợ (VNĐ)", "Đối ứng hộ (VNĐ)", "Tổng đầu tư (VNĐ)",
-        "Tăng thu nhập kỳ vọng", "Trạng thái", "Thu nhập hiện tại",
-    ]
+    headers = (
+        [
+            "No.", "Beneficiary Woman", "Household Head", "Village", "Commune", "Livelihood Category",
+            "Cycle", "MCNV Support (VND)", "Counterpart (VND)", "Total Investment (VND)",
+            "Expected Income Increase", "Status", "Current Income",
+        ]
+        if en
+        else [
+            "STT", "Phụ nữ hưởng lợi", "Chủ hộ", "Thôn", "Xã", "Loại hình sinh kế",
+            "Chu kỳ", "MCNV hỗ trợ (VNĐ)", "Đối ứng hộ (VNĐ)", "Tổng đầu tư (VNĐ)",
+            "Tăng thu nhập kỳ vọng", "Trạng thái", "Thu nhập hiện tại",
+        ]
+    )
     for ci, h in enumerate(headers, 1):
         cell = ws.cell(row=3, column=ci, value=h)
         cell.font = hdr_font
@@ -546,9 +660,19 @@ def export_ho_plans_excel(
 
     for ri, p in enumerate(rows, start=4):
         vals = [
-            ri - 3, p.woman_name, p.head_name, p.village_name, p.commune_name,
-            p.category, p.cycle_label, p.mcnv_support_vnd or 0, p.counterpart_vnd or 0,
-            f"=H{ri}+I{ri}", p.expected_income_text, p.status, p.current_income or "",
+            ri - 3,
+            _safe_excel(p.woman_name),
+            _safe_excel(p.head_name),
+            _safe_excel(p.village_name),
+            _safe_excel(p.commune_name),
+            _safe_excel(p.category),
+            _safe_excel(p.cycle_label),
+            p.mcnv_support_vnd or 0,
+            p.counterpart_vnd or 0,
+            f"=H{ri}+I{ri}",
+            _safe_excel(p.expected_income_text),
+            _safe_excel(p.status),
+            _safe_excel(p.current_income or ""),
         ]
         for ci, v in enumerate(vals, 1):
             c = ws.cell(row=ri, column=ci, value=v)
@@ -561,7 +685,7 @@ def export_ho_plans_excel(
                 c.alignment = Alignment(horizontal="left" if ci > 1 else "center", vertical="center")
 
     tot_row = len(rows) + 4
-    ws.cell(row=tot_row, column=1, value="TỔNG CỘNG").font = Font(name="Arial", size=10, bold=True)
+    ws.cell(row=tot_row, column=1, value="TOTAL" if en else "TỔNG CỘNG").font = Font(name="Arial", size=10, bold=True)
     for ci, col_ltr in [(8, "H"), (9, "I"), (10, "J")]:
         c = ws.cell(row=tot_row, column=ci, value=f"=SUM({col_ltr}4:{col_ltr}{tot_row - 1})" if rows else 0)
         c.font = Font(name="Arial", size=10, bold=True, color="1B5E20")
@@ -571,27 +695,56 @@ def export_ho_plans_excel(
     for col_idx, w in enumerate([6, 22, 20, 14, 14, 24, 20, 18, 18, 18, 32, 16, 26], 1):
         ws.column_dimensions[openpyxl.utils.get_column_letter(col_idx)].width = w
 
-    # Summary sheet using COUNTIF / SUMIF formulas
+    # Summary sheet using COUNTIF / SUMIF formulas across ALL categories dynamically
     ws2 = wb.create_sheet("ThongKe_LoaiHinh")
-    ws2["A1"] = "THỐNG KÊ THEO LOẠI HÌNH CHĂN NUÔI (CÔNG THỨC TỰ ĐỘNG)"
+    ws2["A1"] = (
+        "SUMMARY BY LIVELIHOOD CATEGORY (LIVE FORMULAS)"
+        if en
+        else "THỐNG KÊ THEO LOẠI HÌNH SINH KẾ (CÔNG THỨC TỰ ĐỘNG)"
+    )
     ws2["A1"].font = Font(name="Arial", size=12, bold=True, color="1B5E20")
-    s_hdrs = ["Loại hình", "Số hộ", "MCNV hỗ trợ (VNĐ)", "Đối ứng hộ (VNĐ)", "Tổng đầu tư (VNĐ)"]
+    s_hdrs = (
+        ["Category", "Households", "MCNV Support (VND)", "Counterpart (VND)", "Total Investment (VND)"]
+        if en
+        else ["Loại hình", "Số hộ", "MCNV hỗ trợ (VNĐ)", "Đối ứng hộ (VNĐ)", "Tổng đầu tư (VNĐ)"]
+    )
     for ci, h in enumerate(s_hdrs, 1):
         c = ws2.cell(row=3, column=ci, value=h)
         c.font = hdr_font
         c.fill = hdr_fill
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         c.border = border
-    cats = ["Chăn nuôi Bò", "Chăn nuôi Lợn", "Chăn nuôi Gia cầm (Ngan & Gà)", "Nuôi Cá"]
+
+    seen_cats = []
+    for p in rows:
+        cat_lbl = p.category or "Khác"
+        if cat_lbl not in seen_cats:
+            seen_cats.append(cat_lbl)
+    if not seen_cats:
+        seen_cats = ["Chăn nuôi Bò", "Chăn nuôi Lợn", "Chăn nuôi Gia cầm (Ngan & Gà)", "Nuôi Cá"]
+
     last_r = max(4, tot_row - 1)
-    for idx_c, cat in enumerate(cats, start=4):
-        ws2.cell(row=idx_c, column=1, value=cat).border = border
-        ws2.cell(row=idx_c, column=2, value=f"=COUNTIF(KeHoach_HoCaThe!$F$4:$F${last_r},A{idx_c})").border = border
+    for idx_c, cat in enumerate(seen_cats, start=4):
+        ws2.cell(row=idx_c, column=1, value=_safe_excel(cat)).border = border
+        c2 = ws2.cell(row=idx_c, column=2, value=f"=COUNTIF(KeHoach_HoCaThe!$F$4:$F${last_r},A{idx_c})")
+        c2.number_format = "#,##0"
+        c2.border = border
         c3 = ws2.cell(row=idx_c, column=3, value=f"=SUMIF(KeHoach_HoCaThe!$F$4:$F${last_r},A{idx_c},KeHoach_HoCaThe!$H$4:$H${last_r})")
         c4 = ws2.cell(row=idx_c, column=4, value=f"=SUMIF(KeHoach_HoCaThe!$F$4:$F${last_r},A{idx_c},KeHoach_HoCaThe!$I$4:$I${last_r})")
         c5 = ws2.cell(row=idx_c, column=5, value=f"=C{idx_c}+D{idx_c}")
         for c in (c3, c4, c5):
             c.number_format = "#,##0"
             c.border = border
+
+    sum_tot_row = 4 + len(seen_cats)
+    ws2.cell(row=sum_tot_row, column=1, value="TOTAL" if en else "TỔNG CỘNG").font = Font(name="Arial", size=10, bold=True)
+    ws2.cell(row=sum_tot_row, column=1).border = border
+    for ci, col_ltr in [(2, "B"), (3, "C"), (4, "D"), (5, "E")]:
+        c = ws2.cell(row=sum_tot_row, column=ci, value=f"=SUM({col_ltr}4:{col_ltr}{sum_tot_row - 1})")
+        c.font = Font(name="Arial", size=10, bold=True, color="1B5E20")
+        c.number_format = "#,##0"
+        c.border = border
+
     for col_idx, w in enumerate([32, 12, 22, 22, 22], 1):
         ws2.column_dimensions[openpyxl.utils.get_column_letter(col_idx)].width = w
 

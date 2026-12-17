@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 import csv
+import hashlib
+import html as _html_escape
 import io
 import json
 import os
@@ -10,11 +12,13 @@ import tempfile
 import threading
 import time
 import unicodedata
+import urllib.request
 import zipfile
 from datetime import date, datetime, timedelta
 from typing import Annotated, Optional, Literal
 
 from fastapi import FastAPI, Depends, HTTPException, Header, Query, Request, UploadFile, File, Form
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, Response, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints, field_validator
@@ -25,13 +29,15 @@ from sqlalchemy.orm import Session, selectinload
 import safety
 from auth import (
     ACTIVE_TOKENS, DEFAULT_PASSWORD, MIN_PASSWORD, RESTRICTED_TOKENS, TOKEN_TTL_SECONDS,
-    allowed_blocks_of, audit, check_scope, get_current_user, password_problem, perms_of, require,
-    revoke_sessions, scope_commune, strict_passwords, token_from, user_custom_perms, user_payload,
+    allowed_blocks_of, audit, check_scope, get_client_ip, get_current_user, is_admin,
+    is_read_only_role, password_problem, perms_of, require, require_block, require_commune,
+    require_view, revoke_sessions, scope_commune, strict_passwords, token_from,
+    user_custom_perms, user_payload,
 )
 from database import engine, Base, get_db, SessionLocal, ensure_schema, pending_changes
 from integrity import apply_snapshot, claim, conflict, operation_id, remember, replayed, snapshot
 from models import (
-    Role, User, Commune, Village, Household, EmailOtp,
+    Role, User, Commune, Village, Household, EmailOtp, FeedbackReport,
     LivelihoodModel, MonitoringRound, GisFeature, MediaAttachment, AuditLog, SupportPackage, RecordRevision
 )
 from seed_data import seed_database, fix_legacy_model_groups, import_field_households
@@ -154,6 +160,7 @@ app = FastAPI(
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 os.makedirs(STATIC_DIR, exist_ok=True)
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.include_router(forms_router)
 app.include_router(propoor_router)
@@ -162,6 +169,8 @@ app.include_router(ops_router)
 app.include_router(ho_plans_router)
 
 LOGIN_THROTTLE = LoginThrottle(max_attempts=5, window_seconds=600, lockout_seconds=600)
+OTP_THROTTLE = LoginThrottle(max_attempts=5, window_seconds=600, lockout_seconds=600)
+MAX_OTP_VERIFY_ATTEMPTS = 5
 
 
 # Everything runs from this server; only map tiles come from outside. An AI proxy must be allowed explicitly.
@@ -185,21 +194,28 @@ async def security_headers(request: Request, call_next):
     is_doc_frame = request.url.path.startswith(("/media/docs/", "/media/ho_docs/"))
     response.headers["X-Frame-Options"] = "SAMEORIGIN" if is_doc_frame else "DENY"
     response.headers["Referrer-Policy"] = "same-origin"
-    response.headers["Permissions-Policy"] = "camera=(), microphone=(), payment=(), geolocation=(self)"
+    response.headers["Permissions-Policy"] = "camera=(self), microphone=(), payment=(), geolocation=(self)"
     csp = content_security_policy()
     if is_doc_frame:
         csp = csp.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
     response.headers["Content-Security-Policy"] = csp
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"  # personal data must not sit in browser caches
-    if request.url.scheme == "https":
+    is_https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "") == "https"
+    if is_https:
         response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
     return response
 
 
 @app.exception_handler(IntegrityError)
 async def duplicate_write(request: Request, exc: IntegrityError):
-    """The database refused a second copy (same operation id, same visit number): ask the client to reload."""
+    """Differentiate FK constraint violations from duplicate/unique write conflicts."""
+    msg = str(getattr(exc, "orig", exc)).lower()
+    if "foreign key" in msg:
+        return JSONResponse(status_code=409, content={"detail": {
+            "code": "foreign_key",
+            "message": "Không thể thực hiện vì còn dữ liệu liên quan tham chiếu tới bản ghi này / Referenced by related records",
+        }})
     return JSONResponse(status_code=409, content={"detail": {
         "code": "duplicate", "message": "Dữ liệu vừa được lưu bởi yêu cầu khác, hãy tải lại / Saved by another request, reload"}})
 
@@ -225,12 +241,6 @@ def fmt_local(dt, fmt="%Y-%m-%d %H:%M"):
 
 def local_today() -> str:
     return fmt_local(datetime.utcnow(), "%Y-%m-%d")
-
-
-def revoke_sessions(user_id: int, keep: Optional[str] = None):
-    for tok, (uid, _) in list(ACTIVE_TOKENS.items()):
-        if uid == user_id and tok != keep:
-            ACTIVE_TOKENS.pop(tok, None)
 
 
 # --- Pydantic Schemas ---
@@ -396,7 +406,7 @@ def _serve(name: str, fallback: str) -> HTMLResponse:
         return HTMLResponse(f.read(), headers={"Cache-Control": "no-cache"})
 
 
-@app.get("/", response_class=HTMLResponse)
+@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 def serve_dashboard():
     return _serve("index.html", "<h1>MCNV PRO-POOR M&E</h1><p>UI initializing...</p>")
 
@@ -426,25 +436,34 @@ def _set_session_cookie(response: Response, request: Request, token: str):
     )
 
 
-def _require_media_token(request: Request):
+def _require_media_token(request: Request, db: Session, require_view_perm: bool = True) -> User:
     tok = ""
-    auth = request.headers.get("authorization", "")
-    if auth.lower().startswith("bearer "):
-        tok = auth[7:].strip()
+    auth_hdr = request.headers.get("authorization", "")
+    if auth_hdr.lower().startswith("bearer "):
+        tok = auth_hdr[7:].strip()
     if not tok:
         tok = request.cookies.get("mcnv_session", "").strip()
     entry = ACTIVE_TOKENS.get(tok)
     if not entry or entry[1] < time.time():
         if entry:
             ACTIVE_TOKENS.pop(tok, None)
+            RESTRICTED_TOKENS.discard(tok)
         raise HTTPException(status_code=401, detail="Authentication required")
+    if tok in RESTRICTED_TOKENS:
+        raise HTTPException(status_code=403, detail="password_change_required")
+    user = db.query(User).filter(User.id == entry[0], User.is_active == True).first()  # noqa: E712
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found or inactive")
+    if require_view_perm:
+        require(user, "view")
+    return user
 
 
 # --- Auth API ---
 @app.post("/api/auth/login")
 def login(req: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
     username = req.username.strip()
-    throttle_key = f"{username}:{request.client.host if request.client else 'unknown'}"
+    throttle_key = f"{username}:{get_client_ip(request)}"
     wait = LOGIN_THROTTLE.blocked_seconds(throttle_key)
     if wait:
         raise HTTPException(status_code=429, detail=f"Too many failed attempts. Try again in {wait}s")
@@ -636,8 +655,8 @@ async def upload_own_avatar(
 
 
 @app.get("/media/avatars/{fname}")
-def serve_user_avatar(fname: str, request: Request):
-    _require_media_token(request)
+def serve_user_avatar(fname: str, request: Request, db: Session = Depends(get_db)):
+    _require_media_token(request, db, require_view_perm=False)
     safe = os.path.basename(fname)
     path = os.path.join(media_store.UPLOAD_DIR, "avatars", safe)
     if not os.path.isfile(path):
@@ -716,12 +735,15 @@ def register_request(req: RegisterRequestIn, request: Request, db: Session = Dep
     if db.query(User).filter(User.email == email).first():
         raise HTTPException(400, "Email này đã được đăng ký tài khoản")
 
-    t_key = f"reg:{request.client.host if request.client else 'unknown'}"
-    wait = LOGIN_THROTTLE.blocked_seconds(t_key)
+    client_ip = get_client_ip(request)
+    t_key = f"reg:{client_ip}"
+    wait = OTP_THROTTLE.blocked_seconds(t_key)
     if wait:
-        raise HTTPException(429, f"Thử lại sau {wait} giây")
+        raise HTTPException(429, f"Thử lại sau {wait} giây / Try again in {wait}s")
+    OTP_THROTTLE.register_failure(t_key)
 
     code = f"{secrets.randbelow(900000) + 100000}"
+    safe_full_name = _html_escape.escape(req.full_name.strip())
     payload = {
         "username": uname,
         "full_name": req.full_name.strip(),
@@ -740,6 +762,7 @@ def register_request(req: RegisterRequestIn, request: Request, db: Session = Dep
         code_hash=_otp_hash(code, email),
         payload_json=json.dumps(payload, ensure_ascii=False),
         expires_at=datetime.utcnow() + timedelta(minutes=10),
+        failed_attempts=0,
     ))
     db.commit()
 
@@ -748,8 +771,8 @@ def register_request(req: RegisterRequestIn, request: Request, db: Session = Dep
         "[PRO-POOR MCNV] Mã xác thực đăng ký tài khoản",
         f"""<div style="font-family:Arial,sans-serif;max-width:520px;line-height:1.6;">
         <h3 style="color:#1B5E20;">Xác thực đăng ký tài khoản PRO-POOR MCNV</h3>
-        <p>Xin chào <b>{req.full_name.strip()}</b>,</p>
-        <p>Mã OTP xác thực đăng ký tài khoản <code>{uname}</code> của bạn là:</p>
+        <p>Xin chào <b>{safe_full_name}</b>,</p>
+        <p>Mã OTP xác thực đăng ký tài khoản <code>{_html_escape.escape(uname)}</code> của bạn là:</p>
         <div style="font-size:26px;font-weight:bold;letter-spacing:4px;color:#1B5E20;background:#F0FDF4;padding:12px 18px;border-radius:8px;display:inline-block;">{code}</div>
         <p>Mã có hiệu lực trong <b>10 phút</b>. Sau khi xác thực, tài khoản sẽ được gửi tới Quản trị viên phê duyệt trước khi đăng nhập.</p>
         </div>""",
@@ -758,8 +781,13 @@ def register_request(req: RegisterRequestIn, request: Request, db: Session = Dep
 
 
 @app.post("/api/auth/register/verify")
-def register_verify(req: RegisterVerifyIn, db: Session = Depends(get_db)):
+def register_verify(req: RegisterVerifyIn, request: Request, db: Session = Depends(get_db)):
     email = req.email.strip().lower()
+    v_key = f"reg_verify:{email}:{get_client_ip(request)}"
+    wait = OTP_THROTTLE.blocked_seconds(v_key)
+    if wait:
+        raise HTTPException(429, f"Thử lại sau {wait} giây / Try again in {wait}s")
+
     h = _otp_hash(req.code, email)
     otp = (
         db.query(EmailOtp)
@@ -767,8 +795,19 @@ def register_verify(req: RegisterVerifyIn, db: Session = Depends(get_db)):
         .order_by(EmailOtp.id.desc())
         .first()
     )
-    if not otp or otp.expires_at < datetime.utcnow() or not secrets.compare_digest(otp.code_hash, h):
+    if not otp or otp.expires_at < datetime.utcnow():
+        OTP_THROTTLE.register_failure(v_key)
         raise HTTPException(400, "Mã OTP không đúng hoặc đã hết hạn")
+    if (otp.failed_attempts or 0) >= MAX_OTP_VERIFY_ATTEMPTS:
+        raise HTTPException(429, "Mã OTP đã bị khóa do nhập sai quá nhiều lần. Vui lòng yêu cầu mã mới.")
+    if not secrets.compare_digest(otp.code_hash, h):
+        otp.failed_attempts = (otp.failed_attempts or 0) + 1
+        if otp.failed_attempts >= MAX_OTP_VERIFY_ATTEMPTS:
+            otp.used_at = datetime.utcnow()
+        db.commit()
+        OTP_THROTTLE.register_failure(v_key)
+        raise HTTPException(400, "Mã OTP không đúng hoặc đã hết hạn")
+    OTP_THROTTLE.clear(v_key)
 
     data = json.loads(otp.payload_json or "{}")
     if db.query(User).filter(User.username == data.get("username")).first():
@@ -814,11 +853,11 @@ def register_verify(req: RegisterVerifyIn, db: Session = Depends(get_db)):
                 f"""<div style="font-family:Arial,sans-serif;line-height:1.6;">
                 <h3 style="color:#1B5E20;">Yêu cầu duyệt tài khoản mới trên propoorqt.vn</h3>
                 <ul>
-                  <li><b>Họ tên:</b> {u.full_name}</li>
-                  <li><b>Tên đăng nhập:</b> {u.username}</li>
-                  <li><b>Email:</b> {u.email}</li>
-                  <li><b>SĐT:</b> {u.phone or '—'}</li>
-                  <li><b>Phạm vi đề nghị:</b> Xã {u.assigned_commune} | Khối {u.allowed_blocks}</li>
+                  <li><b>Họ tên:</b> {_html_escape.escape(u.full_name or '')}</li>
+                  <li><b>Tên đăng nhập:</b> {_html_escape.escape(u.username)}</li>
+                  <li><b>Email:</b> {_html_escape.escape(u.email or '')}</li>
+                  <li><b>SĐT:</b> {_html_escape.escape(u.phone or '—')}</li>
+                  <li><b>Phạm vi đề nghị:</b> Xã {_html_escape.escape(u.assigned_commune or '')} | Khối {_html_escape.escape(u.allowed_blocks or '')}</li>
                 </ul>
                 <p>Vui lòng đăng nhập <b>https://propoorqt.vn/</b> → mục <b>Người dùng &amp; Phân quyền</b> để bấm <b>Duyệt kích hoạt</b>.</p>
                 </div>""",
@@ -833,7 +872,13 @@ def forgot_password(req: ForgotPasswordIn, request: Request, db: Session = Depen
     ident = req.identifier.strip().lower()
     if not ident:
         raise HTTPException(400, "Vui lòng nhập Tên đăng nhập hoặc Gmail")
-    user = db.query(User).filter((User.username == ident) | (User.email == ident)).first()
+    f_key = f"forgot:{get_client_ip(request)}:{ident[:40]}"
+    wait = OTP_THROTTLE.blocked_seconds(f_key)
+    if wait:
+        raise HTTPException(429, f"Thử lại sau {wait} giây / Try again in {wait}s")
+    OTP_THROTTLE.register_failure(f_key)
+
+    user = db.query(User).filter(User.username == ident).first() or db.query(User).filter(User.email == ident).first()
     if user and user.email and user.is_active:
         code = f"{secrets.randbelow(900000) + 100000}"
         db.add(EmailOtp(
@@ -842,6 +887,7 @@ def forgot_password(req: ForgotPasswordIn, request: Request, db: Session = Depen
             email=user.email.lower(),
             code_hash=_otp_hash(code, user.email),
             expires_at=datetime.utcnow() + timedelta(minutes=10),
+            failed_attempts=0,
         ))
         db.commit()
         _send_email_smtp(
@@ -849,7 +895,7 @@ def forgot_password(req: ForgotPasswordIn, request: Request, db: Session = Depen
             "[PRO-POOR MCNV] Mã OTP khôi phục mật khẩu",
             f"""<div style="font-family:Arial,sans-serif;max-width:520px;line-height:1.6;">
             <h3 style="color:#1B5E20;">Khôi phục mật khẩu PRO-POOR MCNV</h3>
-            <p>Xin chào <b>{user.full_name}</b> (tài khoản <code>{user.username}</code>),</p>
+            <p>Xin chào <b>{_html_escape.escape(user.full_name or '')}</b> (tài khoản <code>{_html_escape.escape(user.username)}</code>),</p>
             <p>Mã OTP khôi phục mật khẩu của bạn là:</p>
             <div style="font-size:26px;font-weight:bold;letter-spacing:4px;color:#1B5E20;background:#F0FDF4;padding:12px 18px;border-radius:8px;display:inline-block;">{code}</div>
             <p>Mã có hiệu lực trong <b>10 phút</b>. Nếu không phải bạn yêu cầu, vui lòng bỏ qua email này.</p>
@@ -859,10 +905,16 @@ def forgot_password(req: ForgotPasswordIn, request: Request, db: Session = Depen
 
 
 @app.post("/api/auth/reset-password")
-def reset_password(req: ResetPasswordIn, db: Session = Depends(get_db)):
+def reset_password(req: ResetPasswordIn, request: Request, db: Session = Depends(get_db)):
     ident = req.identifier.strip().lower()
-    user = db.query(User).filter((User.username == ident) | (User.email == ident)).first()
+    r_key = f"reset:{get_client_ip(request)}:{ident[:40]}"
+    wait = OTP_THROTTLE.blocked_seconds(r_key)
+    if wait:
+        raise HTTPException(429, f"Thử lại sau {wait} giây / Try again in {wait}s")
+
+    user = db.query(User).filter(User.username == ident).first() or db.query(User).filter(User.email == ident).first()
     if not user or not user.email:
+        OTP_THROTTLE.register_failure(r_key)
         raise HTTPException(400, "Thông tin tài khoản hoặc mã OTP không hợp lệ")
     prob = password_problem(req.new_password, user.username)
     if prob:
@@ -870,12 +922,28 @@ def reset_password(req: ResetPasswordIn, db: Session = Depends(get_db)):
     h = _otp_hash(req.code, user.email)
     otp = (
         db.query(EmailOtp)
-        .filter(EmailOtp.purpose == "reset", EmailOtp.email == user.email.lower(), EmailOtp.used_at.is_(None))
+        .filter(
+            EmailOtp.purpose == "reset",
+            EmailOtp.username == user.username,
+            EmailOtp.email == user.email.lower(),
+            EmailOtp.used_at.is_(None),
+        )
         .order_by(EmailOtp.id.desc())
         .first()
     )
-    if not otp or otp.expires_at < datetime.utcnow() or not secrets.compare_digest(otp.code_hash, h):
+    if not otp or otp.expires_at < datetime.utcnow():
+        OTP_THROTTLE.register_failure(r_key)
         raise HTTPException(400, "Mã OTP không đúng hoặc đã hết hạn")
+    if (otp.failed_attempts or 0) >= MAX_OTP_VERIFY_ATTEMPTS:
+        raise HTTPException(429, "Mã OTP đã bị khóa do nhập sai quá nhiều lần. Vui lòng yêu cầu mã mới.")
+    if not secrets.compare_digest(otp.code_hash, h):
+        otp.failed_attempts = (otp.failed_attempts or 0) + 1
+        if otp.failed_attempts >= MAX_OTP_VERIFY_ATTEMPTS:
+            otp.used_at = datetime.utcnow()
+        db.commit()
+        OTP_THROTTLE.register_failure(r_key)
+        raise HTTPException(400, "Mã OTP không đúng hoặc đã hết hạn")
+    OTP_THROTTLE.clear(r_key)
 
     user.password_hash = hash_password(req.new_password)
     user.must_change_password = False
@@ -903,13 +971,15 @@ def android_app_version():
     apk_dir = os.path.join(media_store.UPLOAD_DIR, "apk")
     meta_path = os.path.join(apk_dir, "version.json")
     web_ver = _current_web_version(164)
+    apk_path = os.path.join(apk_dir, "propoor-latest.apk")
     data = {
-        "versionCode": 136,
-        "versionName": "1.3.6",
+        "versionCode": 137,
+        "versionName": "1.3.7",
         "webVersion": web_ver,
         "apkUrl": "https://propoorqt.vn/downloads/propoor-latest.apk",
         "changelog": "Bản phát hành PRO-POOR MCNV trên propoorqt.vn",
-        "available": os.path.isfile(os.path.join(apk_dir, "propoor-latest.apk")),
+        "available": os.path.isfile(apk_path),
+        "sha256": "",
     }
     if os.path.isfile(meta_path):
         try:
@@ -917,6 +987,15 @@ def android_app_version():
                 loaded = json.load(f)
                 data.update(loaded)
                 data["webVersion"] = web_ver
+        except Exception:
+            pass
+    if os.path.isfile(apk_path) and not data.get("sha256"):
+        try:
+            h = hashlib.sha256()
+            with open(apk_path, "rb") as af:
+                for chunk in iter(lambda: af.read(65536), b""):
+                    h.update(chunk)
+            data["sha256"] = h.hexdigest()
         except Exception:
             pass
     return data
@@ -1115,7 +1194,11 @@ def dashboard_summary(
     import json, re
     from models import CooperativeTeam, HouseholdMember
     all_rows = scoped_households(user, db)
-    tht_teams = db.query(CooperativeTeam).all()
+    sc_tht = scope_commune(user)
+    tht_q = db.query(CooperativeTeam)
+    if sc_tht:
+        tht_q = tht_q.filter(CooperativeTeam.commune_code == sc_tht)
+    tht_teams = tht_q.all()
     tht_hh_total = 0
     for tm in tht_teams:
         try:
@@ -1371,7 +1454,10 @@ def _next_smart_id(db: Session, village: Village) -> str:
     n = max((int(sid.rsplit("-", 1)[-1]) for sid in existing if sid.rsplit("-", 1)[-1].isdigit()), default=0)
     while True:
         n += 1
-        sid = f"{village.commune.code}{village.code}-{n:03d}"
+        vcode = village.code or ""
+        ccode = village.commune.code or ""
+        prefix = vcode if vcode.upper().startswith(ccode.upper()) else f"{ccode}{vcode}"
+        sid = f"{prefix}-{n:03d}"
         if sid not in existing:
             return sid
 
@@ -1516,8 +1602,11 @@ def update_household(
     changes = []
     for k in ("head_name", "beneficiary_woman_name", "is_woman_headed", "ethnicity",
               "poverty_status", "member_count", "phone", "lat", "lng", "status", "verified",
-              "key_person_name", "key_person_phone", "current_cycle", "current_stage", "household_status"):
+              "key_person_name", "key_person_phone", "current_cycle", "current_stage",
+              "household_status", "target_group_code"):
         if k in data and (data[k] is not None or k in ("lat", "lng")):
+            if k == "target_group_code":
+                require_block(user, data[k])
             old_val = getattr(h, k, None)
             if old_val != data[k]:
                 changes.append((k, old_val, data[k]))
@@ -1636,8 +1725,8 @@ def analytics_overview(user: User = Depends(get_current_user), db: Session = Dep
         for p in h.support_packages:
             bucket = by_funding_source.setdefault(p.funding_source, {"count": 0, "support_vnd": 0.0, "counterpart_vnd": 0.0})
             bucket["count"] += 1
-            bucket["support_vnd"] += p.support_cash_vnd
-            bucket["counterpart_vnd"] += p.counterpart_vnd
+            bucket["support_vnd"] += (p.support_cash_vnd or 0.0) + (p.support_inkind_value_vnd or 0.0)
+            bucket["counterpart_vnd"] += (p.counterpart_vnd or 0.0)
     totals = {
         "support_vnd": sum(b["support_vnd"] for b in by_funding_source.values()),
         "counterpart_vnd": sum(b["counterpart_vnd"] for b in by_funding_source.values()),
@@ -1771,6 +1860,7 @@ async def upload_media(
     lat: Optional[float] = Form(None),
     lng: Optional[float] = Form(None),
     watermark: bool = Form(False),
+    captured_at_client: Optional[str] = Form(None),
     op_id: Optional[str] = Depends(operation_id),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
@@ -1800,6 +1890,16 @@ async def upload_media(
 
     watermark_gps = ""
     captured_at = datetime.utcnow()
+    if captured_at_client:
+        try:
+            parsed_dt = datetime.fromisoformat(captured_at_client.strip().replace("Z", "+00:00"))
+            if parsed_dt.tzinfo is not None:
+                parsed_dt = parsed_dt.utctimetuple()
+                captured_at = datetime(*parsed_dt[:6])
+            else:
+                captured_at = parsed_dt
+        except Exception:
+            captured_at = datetime.utcnow()
     if media_type == "photo" and watermark:
         if lat is None or lng is None:
             raise HTTPException(status_code=400, detail="Cần tọa độ GPS để đóng dấu lên ảnh")
@@ -1848,8 +1948,8 @@ def _get_media_or_404(db: Session, user: User, media_id: int, write: bool = Fals
 
 
 @app.get("/media/leaders/{fname}")
-def serve_leader_photo(fname: str, request: Request):
-    _require_media_token(request)
+def serve_leader_photo(fname: str, request: Request, db: Session = Depends(get_db)):
+    _require_media_token(request, db, require_view_perm=True)
     safe = os.path.basename(fname)
     path = os.path.join(media_store.UPLOAD_DIR, "leaders", safe)
     if not os.path.isfile(path):
@@ -1858,8 +1958,8 @@ def serve_leader_photo(fname: str, request: Request):
 
 
 @app.get("/media/field_logs/{fname}")
-def serve_field_log_photo(fname: str, request: Request):
-    _require_media_token(request)
+def serve_field_log_photo(fname: str, request: Request, db: Session = Depends(get_db)):
+    _require_media_token(request, db, require_view_perm=True)
     safe = os.path.basename(fname)
     path = os.path.join(media_store.UPLOAD_DIR, "field_logs", safe)
     if not os.path.isfile(path):
@@ -1879,28 +1979,39 @@ def _pdf_inline_headers(safe: str) -> dict:
     }
 
 
+def _safe_attachment_headers(safe: str) -> dict:
+    from urllib.parse import quote
+    ascii_name = re.sub(r"[^A-Za-z0-9._-]+", "_", safe).strip("._") or "download.bin"
+    return {
+        "Content-Disposition": f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{quote(safe)}',
+        "Cache-Control": "private, max-age=3600",
+    }
+
+
 @app.get("/media/docs/{fname}")
-def serve_project_doc(fname: str, request: Request):
-    _require_media_token(request)
+def serve_project_doc(fname: str, request: Request, db: Session = Depends(get_db)):
+    _require_media_token(request, db, require_view_perm=True)
     safe = os.path.basename(fname)
     path = os.path.join(media_store.UPLOAD_DIR, "docs", safe)
     if not os.path.isfile(path):
         raise HTTPException(404, "Document not found")
     if safe.lower().endswith(".pdf"):
         return FileResponse(path, media_type="application/pdf", headers=_pdf_inline_headers(safe))
-    return FileResponse(path, headers={"Cache-Control": "private, max-age=3600"})
+    if safe.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+        return FileResponse(path, headers={"Cache-Control": "private, max-age=3600"})
+    return FileResponse(path, media_type="application/octet-stream", headers=_safe_attachment_headers(safe))
 
 
 @app.get("/media/ho_docs/{fname}")
-def serve_ho_plan_doc(fname: str, request: Request):
-    _require_media_token(request)
+def serve_ho_plan_doc(fname: str, request: Request, db: Session = Depends(get_db)):
+    _require_media_token(request, db, require_view_perm=True)
     safe = os.path.basename(fname)
     path = os.path.join(media_store.UPLOAD_DIR, "ho_docs", safe)
     if not os.path.isfile(path):
         raise HTTPException(404, "Document not found")
     if safe.lower().endswith(".pdf"):
         return FileResponse(path, media_type="application/pdf", headers=_pdf_inline_headers(safe))
-    return FileResponse(path, headers={"Cache-Control": "private, max-age=3600"})
+    return FileResponse(path, media_type="application/octet-stream", headers=_safe_attachment_headers(safe))
 
 
 @app.get("/api/media/{media_id}/file")
@@ -2181,6 +2292,7 @@ def export_selection(
     current_stage: Optional[str] = None,
     household_status: Optional[str] = None,
     funding_source: Optional[str] = None,
+    target_group_code: Optional[str] = None,
     ids: Optional[str] = None,  # comma-separated: exactly the rows the user has filtered on screen
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
@@ -2190,24 +2302,43 @@ def export_selection(
     if ids is not None:  # still limited to the caller's commune scope by scoped_households
         wanted = {int(x) for x in ids.split(",") if x.strip().isdigit()}
         rows = [h for h in rows if h.id in wanted]
+    elif target_group_code and target_group_code.upper() != "ALL":
+        rows = [h for h in rows if (h.target_group_code or "HO").upper() == target_group_code.upper()]
+    else:
+        # Match dashboard_summary default: exclude MN kindergartens from household list export
+        rows = [h for h in rows if (h.target_group_code or "HO").upper() != "MN"]
     return rows
 
 
 @app.get("/api/export/households.csv")
 def export_households_csv(
+    lang: str = Query("vi"),
     hh_objs: list = Depends(export_selection),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     rows = [household_dict(h) for h in hh_objs]
+    is_en = lang.strip().lower() == "en"
     cols = [
-        ("smart_id", "Smart_ID"), ("model_type", "Model"), ("commune_vi", "Commune"), ("village_vi", "Village"),
-        ("head_name", "Head_Name"), ("beneficiary_woman_name", "Beneficiary_Woman"),
-        ("is_woman_headed", "Woman_Headed"), ("ethnicity", "Ethnicity"), ("poverty_status", "Poverty_Status"),
-        ("member_count", "Members"), ("phone", "Phone"), ("lat", "Lat"), ("lng", "Lng"),
-        ("activity_vi", "Activity"), ("support_amount_vnd", "Support_VND"), ("status", "Status"),
-        ("verified", "Verified"), ("rounds_done", "Monitoring_Rounds"), ("progress", "Latest_Progress_Pct"),
-        ("risk_flag", "Risk_Flag"),
+        ("smart_id", "Smart_ID"),
+        ("model_type", "Model" if is_en else "Mo_Hinh"),
+        ("commune_en" if is_en else "commune_vi", "Commune" if is_en else "Xa"),
+        ("village_en" if is_en else "village_vi", "Village" if is_en else "Thon"),
+        ("head_name", "Head_Name" if is_en else "Chu_Ho"),
+        ("beneficiary_woman_name", "Beneficiary_Woman" if is_en else "Phu_Nu_Huong_Loi"),
+        ("is_woman_headed", "Woman_Headed" if is_en else "Chu_Ho_Nu"),
+        ("ethnicity", "Ethnicity" if is_en else "Dan_Toc"),
+        ("poverty_status", "Poverty_Status" if is_en else "Hoan_Canh"),
+        ("member_count", "Members" if is_en else "Nhan_Khau"),
+        ("phone", "Phone" if is_en else "Dien_Thoai"),
+        ("lat", "Lat"), ("lng", "Lng"),
+        ("activity_en" if is_en else "activity_vi", "Activity" if is_en else "Hoat_Dong"),
+        ("support_amount_vnd", "Support_VND" if is_en else "Ho_Tro_VND"),
+        ("status", "Status" if is_en else "Trang_Thai"),
+        ("verified", "Verified" if is_en else "Da_Xac_Minh"),
+        ("rounds_done", "Monitoring_Rounds" if is_en else "So_Dot_Giam_Sat"),
+        ("progress", "Latest_Progress_Pct" if is_en else "Tien_Do_Pct"),
+        ("risk_flag", "Risk_Flag" if is_en else "Canh_Bao_Rui_Ro"),
     ]
     buf = io.StringIO()
     w = csv.writer(buf)
@@ -2225,6 +2356,7 @@ def export_households_csv(
 
 @app.get("/api/export/households.xlsx")
 def export_households_xlsx(
+    lang: str = Query("vi"),
     hh_objs: list = Depends(export_selection),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
@@ -2239,7 +2371,7 @@ def export_households_xlsx(
             rounds.append({"smart_id": h.smart_id, **{k: getattr(r, k) for k in (
                 "round_number", "monitoring_date", "field_officer_name", "progress_percent", "health_status",
                 "risk_flag", "notes", "difficulties", "needs_support", "next_due_date", "update_frequency")}})
-    wb = build_households_workbook(rows, rounds, packages)
+    wb = build_households_workbook(rows, rounds, packages, lang="en" if lang.strip().lower() == "en" else "vi")
     buf = io.BytesIO()
     wb.save(buf)
     audit(db, user, "EXPORT", "households", "xlsx", f"{len(rows)} rows")
@@ -2262,11 +2394,13 @@ def sync_bundle(user: User = Depends(get_current_user), db: Session = Depends(ge
         if str(m.household_id) in media:
             media[str(m.household_id)].append(media_dict(m, rounds_of[m.household_id]))
     names = {u.id: u.full_name for u in db.query(User).all()}
+    from routes_propoor import list_blocks as _pp_blocks
     bundle = {
         "generated_at": fmt_local(datetime.utcnow()),
         "user": user_payload(user),
         "meta": meta(user, db),
-        "summary": dashboard_summary(user, db),
+        "summary": dashboard_summary(target_group_code=None, user=user, db=db),
+        "blocks": _pp_blocks(user=user, db=db),
         "households": [detail_dict(db, h) for h in households],
         "gis": list_gis_features(user, db),
         "media": media,
@@ -2431,9 +2565,12 @@ def admin_reset_user_password(
         raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản")
     pwd = (req.new_password or "").strip()
     if not pwd:
-        pwd = f"Mcnv@{secrets.randbelow(9000) + 1000}"
-    elif len(pwd) < 6:
-        raise HTTPException(status_code=400, detail="Mật khẩu mới phải có ít nhất 6 ký tự")
+        _alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789@#%&*"
+        pwd = "Mc@" + "".join(secrets.choice(_alphabet) for _ in range(9))
+    else:
+        prob = password_problem(pwd, target.username)
+        if prob:
+            raise HTTPException(status_code=400, detail=prob)
 
     target.password_hash = hash_password(pwd)
     target.must_change_password = bool(req.require_change) if target.id != user.id else False
@@ -2646,10 +2783,15 @@ def download_backup(user: User = Depends(get_current_user), db: Session = Depend
     archive = os.path.join(work, "backup.zip")
     with zipfile.ZipFile(archive, "w") as z:
         z.write(snapshot_path, "mcnv_propoor.db", compress_type=zipfile.ZIP_DEFLATED)
-        for name in sorted(os.listdir(media_store.UPLOAD_DIR)):
-            path = os.path.join(media_store.UPLOAD_DIR, name)
-            if os.path.isfile(path):
-                z.write(path, f"media_uploads/{name}")  # photos/audio are already compressed
+        for dirpath, dirnames, filenames in os.walk(media_store.UPLOAD_DIR):
+            dirnames[:] = sorted(d for d in dirnames if d not in ("apk",) and not d.startswith("."))
+            for name in sorted(filenames):
+                if name.endswith(".part"):
+                    continue
+                full = os.path.join(dirpath, name)
+                rel = os.path.relpath(full, media_store.UPLOAD_DIR).replace(os.sep, "/")
+                if os.path.isfile(full):
+                    z.write(full, f"media_uploads/{rel}")  # photos/audio/docs recursive backup
     return FileResponse(archive, media_type="application/zip",
                         filename=f"MCNV_PROPOOR_backup_{local_today()}.zip",
                         background=BackgroundTask(shutil.rmtree, work, ignore_errors=True))
@@ -2726,3 +2868,161 @@ def list_audit_logs(
         "target_table": a.target_table, "target_id": a.target_id, "detail": a.detail,
         "created_at": fmt_local(a.created_at, "%Y-%m-%d %H:%M:%S") or "",
     } for a in logs]
+
+
+# --- Fix Center: User Error & Feedback Reporting (Webapp & APK -> VPS -> Mac mini Bot) ---
+FIX_CENTER_RELAY_URL = os.getenv("FIX_CENTER_RELAY_URL", "https://lvtfield.lvtcenter.it.com/api/fix-center/report")
+FIX_CENTER_INGEST_KEY = os.getenv("FIX_CENTER_INGEST_KEY", "lvt4u-fixcenter-submit-2026")
+FIX_CENTER_THROTTLE = LoginThrottle(max_attempts=15, window_seconds=300, lockout_seconds=300)
+
+
+class FixCenterReportIn(BaseModel):
+    source: str = "webapp"          # webapp | apk
+    report_type: str = "manual"     # crash | manual
+    module_name: str = "general"
+    error_message: str = ""
+    stack_trace: str = ""
+    user_note: str = ""
+    user_contact: str = ""
+    app_version: str = ""
+    device_info: str = ""
+    language: str = "vi"
+    screenshot_png_b64: str = ""
+
+
+def _forward_to_lvt_fix_center(relay_payload: dict):
+    """Best-effort async forward to central VPS Fix Center -> Mac mini @LVT_MACMINI_BOT."""
+    if os.getenv("MCNV_DISABLE_FIX_RELAY") == "1" or not FIX_CENTER_RELAY_URL:
+        return
+    try:
+        body = json.dumps(relay_payload, ensure_ascii=False).encode("utf-8")
+        req = urllib.request.Request(
+            FIX_CENTER_RELAY_URL,
+            data=body,
+            method="POST",
+            headers={
+                "Content-Type": "application/json; charset=utf-8",
+                "Accept": "application/json",
+                "User-Agent": "ProPoor-FixCenter/1.0",
+                "X-LVT-Ingest-Key": FIX_CENTER_INGEST_KEY,
+            },
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            resp.read()
+    except Exception:
+        pass
+
+
+@app.post("/api/fix-center/report")
+def submit_fix_center_report(
+    req: FixCenterReportIn,
+    request: Request,
+    authorization: Optional[str] = Header(None),
+    db: Session = Depends(get_db),
+):
+    ip = get_client_ip(request)
+    t_key = f"fc:{ip}"
+    wait = FIX_CENTER_THROTTLE.blocked_seconds(t_key)
+    if wait:
+        raise HTTPException(429, f"Too many reports. Try again in {wait}s")
+    FIX_CENTER_THROTTLE.register_failure(t_key)
+
+    # Identify authenticated user if present; allow unauthenticated APK startup crash reports only
+    actor = None
+    tok = token_from(authorization) or request.cookies.get("mcnv_session", "").strip()
+    if tok and tok in ACTIVE_TOKENS and ACTIVE_TOKENS[tok][1] >= time.time():
+        actor = db.query(User).filter(User.id == ACTIVE_TOKENS[tok][0], User.is_active == True).first()  # noqa: E712
+    is_apk_crash = req.source == "apk" and req.report_type == "crash"
+    if actor is None and not is_apk_crash:
+        raise HTTPException(401, "Authentication required")
+
+    if not (req.error_message.strip() or req.user_note.strip() or req.stack_trace.strip()):
+        raise HTTPException(400, "Vui lòng nhập mô tả sự cố / Please describe the issue")
+
+    shot_rel = ""
+    shot_b64 = (req.screenshot_png_b64 or "").strip()
+    if shot_b64:
+        import base64 as _b64
+        try:
+            raw_img = _b64.b64decode(shot_b64.split(",", 1)[-1])
+            if 0 < len(raw_img) <= 1_600_000 and media_store.is_readable_image(raw_img):
+                fc_dir = os.path.join(media_store.UPLOAD_DIR, "fix_center")
+                os.makedirs(fc_dir, exist_ok=True)
+                fname = f"fc_{int(time.time())}_{secrets.token_hex(4)}.png"
+                with open(os.path.join(fc_dir, fname), "wb") as f:
+                    f.write(raw_img)
+                shot_rel = f"fix_center/{fname}"
+            else:
+                shot_b64 = ""
+        except Exception:
+            shot_b64 = ""
+
+    rec = FeedbackReport(
+        source="apk" if req.source == "apk" else "webapp",
+        report_type="crash" if req.report_type == "crash" else "manual",
+        user_id=actor.id if actor else None,
+        username=actor.username if actor else "apk_crash",
+        module_name=(req.module_name or "general")[:80],
+        error_message=(req.error_message or "")[:1500],
+        stack_trace=(req.stack_trace or "")[:12000],
+        user_note=(req.user_note or "")[:2000],
+        app_version=(req.app_version or f"web-v{_current_web_version(171)}")[:40],
+        device_info=(req.device_info or request.headers.get("user-agent", ""))[:240],
+        screenshot_path=shot_rel,
+        status="open",
+    )
+    db.add(rec)
+    db.flush()
+    rec.ticket_id = f"PP-{rec.id:04d}"
+    if actor:
+        audit(db, actor, "CREATE", "feedback_reports", rec.id, f"Fix Center {rec.ticket_id} ({rec.module_name})")
+    db.commit()
+
+    err_hash = hashlib.sha256(
+        f"PROPOOR|{rec.module_name}|{rec.report_type}|{rec.error_message[:120]}".encode("utf-8", errors="ignore")
+    ).hexdigest()[:16]
+    relay_payload = {
+        "source": "PROPOOR_MCNV",
+        "report_type": rec.report_type,
+        "error_hash": err_hash,
+        "environment": {
+            "plugin_version": rec.app_version,
+            "qgis_version": f"PROPOOR-{rec.source}",
+            "os": rec.device_info[:80],
+            "language": (req.language or "vi")[:10],
+        },
+        "error": {
+            "module": f"propoor/{rec.module_name}",
+            "function": rec.source,
+            "exception_type": "CrashReport" if rec.report_type == "crash" else "UserFeedback",
+            "message": rec.error_message or rec.user_note[:200],
+            "traceback": rec.stack_trace,
+        },
+        "user": {
+            "note": f"[{rec.ticket_id}] ({rec.username}) {rec.user_note}".strip(),
+            "contact": (req.user_contact or (actor.phone if actor else "") or (actor.email if actor else ""))[:200],
+        },
+    }
+    if shot_b64:
+        relay_payload["screenshot_png_b64"] = shot_b64.split(",", 1)[-1]
+    threading.Thread(target=_forward_to_lvt_fix_center, args=(relay_payload,), daemon=True).start()
+    return {"ok": True, "ticket_id": rec.ticket_id, "id": rec.id}
+
+
+@app.get("/api/fix-center/reports")
+def list_fix_center_reports(
+    limit: int = Query(100, ge=1, le=500),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    require(user, "manage_users", "view_audit")
+    rows = db.query(FeedbackReport).order_by(FeedbackReport.id.desc()).limit(limit).all()
+    return [
+        {
+            "id": r.id, "ticket_id": r.ticket_id, "source": r.source, "report_type": r.report_type,
+            "username": r.username, "module_name": r.module_name, "error_message": r.error_message,
+            "user_note": r.user_note, "app_version": r.app_version, "status": r.status,
+            "created_at": fmt_local(r.created_at, "%Y-%m-%d %H:%M:%S") or "",
+        }
+        for r in rows
+    ]

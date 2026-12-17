@@ -214,18 +214,22 @@ def run_weekly():
     for d in (dir_rep, dir_img, dir_doc, dir_db):
         os.makedirs(d, exist_ok=True)
 
-    # 1. Consistent DB snapshot
+    # 1. Consistent standalone DB snapshot + integrity check
     snap_db = os.path.join(dir_db, f"mcnv_propoor_{today_str}.db")
     src_con = sqlite3.connect(DB_PATH)
     dst_con = sqlite3.connect(snap_db)
     src_con.backup(dst_con)
+    dst_con.execute("PRAGMA journal_mode=DELETE")
+    chk = dst_con.execute("PRAGMA integrity_check").fetchone()[0]
     dst_con.close()
+    if chk != "ok":
+        raise RuntimeError(f"Weekly DB snapshot failed integrity_check: {chk}")
 
     # 2. Excel backup
     xlsx_path = os.path.join(dir_rep, f"PROPOOR_Backup_{today_str}.xlsx")
     build_excel_backup(src_con, xlsx_path)
 
-    # 3. Logical photo & doc archive on VPS
+    # 3. Full recursive photo, avatar & document archive on VPS
     photo_logs = src_con.execute("SELECT target_group_code, village_name, image_url FROM field_photo_logs").fetchall()
     copied_photos = 0
     for grp, vname, furl in photo_logs:
@@ -237,7 +241,8 @@ def run_weekly():
             shutil.copy2(src_p, os.path.join(sub, fname))
             copied_photos += 1
 
-    for sub_name in ("docs", "ho_docs"):
+    # Also archive root media_uploads evidence files and all subdirectories (avatars, leaders, docs, ho_docs)
+    for sub_name in ("docs", "ho_docs", "avatars", "leaders"):
         src_sub = os.path.join(MEDIA_DIR, sub_name)
         if os.path.isdir(src_sub):
             dst_sub = os.path.join(dir_doc, sub_name)
@@ -246,6 +251,24 @@ def run_weekly():
                 fp = os.path.join(src_sub, fn)
                 if os.path.isfile(fp):
                     shutil.copy2(fp, os.path.join(dst_sub, fn))
+    if os.path.isdir(MEDIA_DIR):
+        dst_root_media = os.path.join(dir_img, "Ho_MinhChung")
+        os.makedirs(dst_root_media, exist_ok=True)
+        for fn in os.listdir(MEDIA_DIR):
+            fp = os.path.join(MEDIA_DIR, fn)
+            if os.path.isfile(fp):
+                shutil.copy2(fp, os.path.join(dst_root_media, fn))
+
+    # Retain only the 8 most recent weekly backup folders to prevent unbounded disk growth
+    try:
+        week_dirs = sorted(
+            d for d in os.listdir(BACKUP_ROOT)
+            if os.path.isdir(os.path.join(BACKUP_ROOT, d)) and len(d) == 10 and d[4] == "-"
+        )
+        for old_d in week_dirs[:-8]:
+            shutil.rmtree(os.path.join(BACKUP_ROOT, old_d), ignore_errors=True)
+    except Exception as exc:
+        print(f"WEEKLY_PRUNE_WARN: {exc}")
 
     # 4. Summary HTML report
     usage = shutil.disk_usage("/")

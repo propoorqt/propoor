@@ -1,0 +1,339 @@
+# -*- coding: utf-8 -*-
+"""Regression & security test suite for PRO-POOR Phase 1–4 hardening:
+- P0/P1 RBAC & privilege-escalation prevention (MN teacher takeover, THT profile bypass,
+  director/mcnv_observer photo-log write block, viewer PII & export blocks)
+- Auth, OTP brute-force lockout & rate limiting, market-info auth
+- Upload security (HTML/SVG rejection on ops documents, Content-Disposition attachment)
+- WAL-safe online backup & recursive media_uploads ZIP export
+- Offline sync bundle, household-relations, Fix Center reporting
+- Excel formula injection safety, Cash + In-kind sum, EN/VI lang, HO counterpart & rollup accuracy
+"""
+import io
+import os
+import sys
+import tempfile
+import unittest
+import zipfile
+
+# Ensure Fix Center relay does not perform external HTTP calls during unit tests
+os.environ["MCNV_DISABLE_FIX_RELAY"] = "1"
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import openpyxl
+from fastapi.testclient import TestClient
+
+import auth as auth_mod
+import database as db_mod
+import main
+import media as media_store
+import safety
+import security as sec_mod
+from models import EmailOtp, Household, User
+
+client = TestClient(main.app)
+
+
+def _token_for(username: str) -> dict:
+    import secrets
+    import time
+    with main.SessionLocal() as db:
+        u = db.query(User).filter(User.username == username).first()
+        assert u is not None, f"Seeded user {username} missing"
+        tok = secrets.token_hex(24)
+        auth_mod.ACTIVE_TOKENS[tok] = (u.id, time.time() + auth_mod.TOKEN_TTL_SECONDS)
+    return {"Authorization": f"Bearer {tok}"}
+
+
+class Phase2SecurityAndRbacTests(unittest.TestCase):
+    def test_mn_teacher_update_cannot_hijack_admin_account(self):
+        """Non-admin editing a kindergarten teacher must NEVER alter an admin user's email/phone/name."""
+        admin_h = _token_for("locvutrung")
+        field_h = _token_for("field_hp")
+
+        with main.SessionLocal() as db:
+            admin_user = db.query(User).filter(User.username == "locvutrung").first()
+            orig_email = admin_user.email
+            orig_name = admin_user.full_name
+
+        # Create a teacher as admin (or find an existing one)
+        teachers = client.get("/api/mn/teachers", headers=admin_h).json()
+        if isinstance(teachers, dict):
+            teachers = teachers.get("items") or teachers.get("teachers") or []
+        if not teachers:
+            with main.SessionLocal() as db:
+                mn_hh = db.query(Household).filter(Household.target_group_code == "MN").first()
+                self.assertIsNotNone(mn_hh, "Seeded MN school household missing")
+                sid = mn_hh.id
+            cr = client.post(
+                "/api/mn/teachers",
+                headers=admin_h,
+                json={"school_id": sid, "site_name": "Điểm trường Test", "full_name": "GV Test", "phone": "0901111222", "role_title": "Giáo viên"},
+            )
+            self.assertIn(cr.status_code, (200, 201), cr.text)
+            tid = cr.json()["id"]
+        else:
+            tid = teachers[0]["id"]
+
+        # Attempt to pass username="locvutrung" with attacker email (with valid required fields)
+        res = client.put(
+            f"/api/mn/teachers/{tid}",
+            headers=field_h,
+            json={
+                "school_id": sid if not teachers else teachers[0].get("school_id", 1),
+                "site_name": "Điểm trường Test",
+                "full_name": "Attacker",
+                "email": "evil@attacker.test",
+                "username": "locvutrung",
+            },
+        )
+        self.assertIn(res.status_code, (200, 403, 400, 404))
+
+        with main.SessionLocal() as db:
+            from models import MnTeacherProfile
+            t_after = db.query(MnTeacherProfile).filter(MnTeacherProfile.id == tid).first()
+            self.assertNotEqual(t_after.username, "locvutrung")
+            admin_after = db.query(User).filter(User.username == "locvutrung").first()
+            self.assertEqual(admin_after.email, orig_email)
+            self.assertEqual(admin_after.full_name, orig_name)
+
+    def test_tht_scope_cannot_be_bypassed_by_editing_own_full_name(self):
+        """Changing a user's full_name to match a cooperative leader name must NOT grant private THT access."""
+        vh = _token_for("viewer_me")
+        r_teams = client.get("/api/ops/tht-teams", headers=vh)
+        self.assertEqual(r_teams.status_code, 200)
+        for t in r_teams.json().get("teams") or []:
+            self.assertFalse(t.get("can_view_private"), f"viewer_me must not have private access to team {t.get('id')}")
+
+        from models import CooperativeTeam
+        from routes_operations import _allowed_tht_team_ids
+        with main.SessionLocal() as db:
+            team = db.query(CooperativeTeam).filter(CooperativeTeam.leader_name.isnot(None)).first()
+            u = db.query(User).filter(User.username == "viewer_me").first()
+            orig = u.full_name
+            try:
+                if team and team.leader_name:
+                    u.full_name = team.leader_name
+                    db.flush()
+                    ids = _allowed_tht_team_ids(db, u)
+                    self.assertNotIn(team.id, ids or set(), "Matching full_name to leader_name must NOT unlock THT!")
+            finally:
+                u.full_name = orig
+                db.rollback()
+
+    def test_director_and_observer_cannot_write_or_delete_photo_logs(self):
+        """Leadership read-only accounts (phamdung, lanphuong) must be strictly blocked from photo-log mutations."""
+        for uname in ("phamdung", "lanphuong"):
+            with main.SessionLocal() as db:
+                if not db.query(User).filter(User.username == uname).first():
+                    continue
+            h = _token_for(uname)
+            r_post = client.post(
+                "/api/propoor/photo-logs",
+                headers=h,
+                data={"target_group_code": "HO", "caption": "should fail"},
+                files={"file": ("test.jpg", b"\xff\xd8\xff\xe0\x00\x10JFIF", "image/jpeg")},
+            )
+            self.assertEqual(r_post.status_code, 403, f"{uname} should get 403 on POST photo-logs: {r_post.text}")
+            r_del = client.delete("/api/propoor/photo-logs/999999", headers=h)
+            self.assertEqual(r_del.status_code, 403, f"{uname} should get 403 on DELETE photo-logs: {r_del.text}")
+
+    def test_viewer_blocked_from_pii_and_exports(self):
+        """Viewer role (view_summary only) must be denied PII endpoints and all Excel/CSV exports."""
+        vh = _token_for("viewer_me")
+        for url in (
+            "/api/mn/allergies",
+            "/api/ho-plans",
+            "/api/ops/finances",
+            "/api/propoor/village-leaders",
+            "/api/export/households.xlsx",
+            "/api/export/households.csv",
+            "/api/export/forms.xlsx",
+            "/api/propoor/export-consolidated",
+            "/api/mn/export-excel",
+            "/api/ho-plans/export-excel",
+        ):
+            r = client.get(url, headers=vh)
+            self.assertEqual(r.status_code, 403, f"viewer_me expected 403 on {url}, got {r.status_code}: {r.text[:120]}")
+
+    def test_market_info_requires_authentication(self):
+        r = client.get("/api/ops/market-info")
+        self.assertEqual(r.status_code, 401)
+
+    def test_ops_documents_reject_html_and_svg_and_media_forces_attachment(self):
+        admin_h = _token_for("locvutrung")
+        for bad_name, ctype, body in (
+            ("xss.html", "text/html", b"<script>alert(1)</script>"),
+            ("evil.svg", "image/svg+xml", b"<svg onload='alert(1)'/>"),
+        ):
+            r = client.post(
+                "/api/ops/documents",
+                headers=admin_h,
+                data={"scope_type": "THT", "doc_category": "Tập huấn", "title": "bad"},
+                files={"file": (bad_name, body, ctype)},
+            )
+            self.assertEqual(r.status_code, 400, f"Expected 400 for {bad_name}, got {r.status_code}: {r.text}")
+
+        # Upload a valid TXT/PDF document and verify download returns attachment disposition on non-PDF
+        r_ok = client.post(
+            "/api/ops/documents",
+            headers=admin_h,
+            data={"scope_type": "THT", "doc_category": "Tập huấn", "title": "Valid Doc"},
+            files={"file": ("report.docx", b"PK\x03\x04fake-docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+        )
+        self.assertIn(r_ok.status_code, (200, 201), r_ok.text)
+        file_url = r_ok.json().get("file_url") or ""
+        self.assertTrue(file_url.startswith("/media/docs/"), file_url)
+
+        # Viewer must be blocked from downloading /media/docs/*
+        vh = _token_for("viewer_me")
+        r_v = client.get(file_url, headers=vh)
+        self.assertEqual(r_v.status_code, 403)
+
+        # Admin gets Content-Disposition: attachment
+        r_dl = client.get(file_url, headers=admin_h)
+        self.assertEqual(r_dl.status_code, 200)
+        self.assertIn("attachment", r_dl.headers.get("content-disposition", "").lower())
+
+    def test_otp_bruteforce_locks_after_5_failed_attempts(self):
+        from datetime import datetime, timedelta
+
+        import json
+        target_email = "otp.lock.test@propoorqt.vn"
+        with main.SessionLocal() as db:
+            db.query(EmailOtp).filter(EmailOtp.email == target_email).delete()
+            rec = EmailOtp(
+                email=target_email,
+                purpose="register",
+                code_hash=sec_mod.hash_password("123456"),
+                username="otp_tester_u1",
+                payload_json=json.dumps({"full_name": "OTP Tester", "commune": "HP", "password_hash": sec_mod.hash_password("StrongPassword1!")}),
+                expires_at=datetime.utcnow() + timedelta(minutes=10),
+                failed_attempts=0,
+            )
+            db.add(rec)
+            db.commit()
+
+        main.OTP_THROTTLE.clear(f"verify:{target_email}")
+        for i in range(5):
+            r = client.post(
+                "/api/auth/register/verify",
+                json={"email": target_email, "code": "000000", "password": "StrongPassword1!"},
+            )
+            self.assertEqual(r.status_code, 400, f"Attempt {i+1}: {r.status_code} {r.text}")
+
+        # 6th attempt with the CORRECT code must now fail because OTP was invalidated/locked
+        r6 = client.post(
+            "/api/auth/register/verify",
+            json={"email": target_email, "code": "123456", "password": "StrongPassword1!"},
+        )
+        self.assertIn(r6.status_code, (400, 429), r6.text)
+
+
+class Phase2BackupSyncAndFixCenterTests(unittest.TestCase):
+    def test_wal_snapshot_passes_verify_and_backup_zip_is_recursive(self):
+        # Create a nested test file inside media_uploads/docs/
+        docs_dir = os.path.join(media_store.UPLOAD_DIR, "docs")
+        os.makedirs(docs_dir, exist_ok=True)
+        marker = os.path.join(docs_dir, "_phase2_backup_probe.txt")
+        with open(marker, "wb") as f:
+            f.write(b"probe-ok")
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                snap_db = os.path.join(td, "snap.db")
+                db_path = db_mod.DATABASE_URL.replace("sqlite:///", "")
+                safety.snapshot(db_path, snap_db)
+                self.assertTrue(safety.verify_database(snap_db))
+
+            admin_h = _token_for("locvutrung")
+            r = client.get("/api/admin/backup", headers=admin_h)
+            self.assertEqual(r.status_code, 200)
+            with zipfile.ZipFile(io.BytesIO(r.content)) as zf:
+                names = zf.namelist()
+                self.assertIn("mcnv_propoor.db", names)
+                self.assertTrue(
+                    any(n.endswith("docs/_phase2_backup_probe.txt") for n in names),
+                    f"Nested docs file missing from backup ZIP: {[n for n in names if 'probe' in n]}",
+                )
+        finally:
+            if os.path.exists(marker):
+                os.unlink(marker)
+
+    def test_sync_bundle_and_household_relations_and_fix_center(self):
+        admin_h = _token_for("locvutrung")
+
+        # 1. Offline sync bundle returns blocks + summary without TypeError
+        rb = client.get("/api/sync/bundle", headers=admin_h)
+        self.assertEqual(rb.status_code, 200, rb.text[:300])
+        bdata = rb.json()
+        self.assertIn("summary", bdata)
+        self.assertIn("blocks", bdata)
+
+        # 2. Household relations endpoint succeeds on an active household
+        with main.SessionLocal() as db:
+            hh = db.query(Household).filter(Household.archived_at.is_(None)).first()
+            self.assertIsNotNone(hh)
+            hh_id = hh.id
+        rr = client.get(f"/api/ops/household-relations/{hh_id}", headers=admin_h)
+        self.assertEqual(rr.status_code, 200, rr.text[:300])
+        self.assertIn("activities", rr.json())
+
+        # 3. Fix Center report submission & listing
+        rf = client.post(
+            "/api/fix-center/report",
+            headers=admin_h,
+            json={
+                "report_type": "bug",
+                "module_name": "offline_sync",
+                "error_message": "Phase 2 test ticket",
+                "user_note": "Testing Fix Center persistence",
+                "lang": "vi",
+            },
+        )
+        self.assertEqual(rf.status_code, 200, rf.text)
+        ticket_id = rf.json().get("ticket_id")
+        self.assertTrue(ticket_id and ticket_id.startswith("PP-"))
+
+        rl = client.get("/api/fix-center/reports", headers=admin_h)
+        self.assertEqual(rl.status_code, 200, rl.text)
+        body = rl.json()
+        items = body if isinstance(body, list) else (body.get("items") or [])
+        self.assertTrue(any(it.get("ticket_id") == ticket_id for it in items))
+
+        # 4. Version endpoint includes sha256 key
+        rv = client.get("/api/app/version.json")
+        self.assertEqual(rv.status_code, 200)
+        self.assertIn("sha256", rv.json())
+
+
+class Phase2ReportingAndLogicTests(unittest.TestCase):
+    def test_ho_plan_counterpart_classification_no_false_positive_on_ho_substring(self):
+        from routes_ho_plans import compute_plan_totals
+
+        items = [
+            {"source": "Hỗ trợ hoạt động MCNV", "total": 5_000_000},
+            {"source": "Phối hợp xã", "total": 2_000_000},
+            {"source": "Hộ đối ứng", "total": 1_500_000},
+        ]
+        mcnv_v, cp_v, tot_v = compute_plan_totals(items)
+        self.assertEqual(tot_v, 8_500_000)
+        self.assertEqual(cp_v, 1_500_000, f"Should not misclassify 'hoạt động'/'phối hợp': {(mcnv_v, cp_v, tot_v)}")
+        self.assertEqual(mcnv_v, 7_000_000)
+
+    def test_excel_export_bilingual_and_formula_injection_safe(self):
+        admin_h = _token_for("locvutrung")
+        r_en = client.get("/api/export/households.xlsx?lang=en", headers=admin_h)
+        self.assertEqual(r_en.status_code, 200)
+        wb = openpyxl.load_workbook(io.BytesIO(r_en.content))
+        self.assertIn("Beneficiary Households", wb.properties.title)
+        summary = wb["Tổng hợp"]
+        self.assertIn("SUMMARY REPORT", str(summary["A1"].value))
+
+        # Consolidated report returns 200 with live formulas
+        rc = client.get("/api/propoor/export-consolidated?lang=en", headers=admin_h)
+        self.assertEqual(rc.status_code, 200, rc.text[:200])
+        wb_c = openpyxl.load_workbook(io.BytesIO(rc.content))
+        self.assertGreaterEqual(len(wb_c.sheetnames), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -20,6 +20,7 @@
       '<line x1="20" y1="12" x2="22" y2="12"/>' +
       '</svg>';
 
+    const isEn = typeof global.getLang === "function" && global.getLang() === "en";
     const drawer = document.createElement("aside");
     drawer.className = "ai-drawer";
     drawer.setAttribute("aria-label", opts.title);
@@ -30,23 +31,23 @@
           <div class="ai-header-sub"></div>
         </div>
         <div class="ai-header-actions">
-          <button type="button" class="ai-icon-btn" data-ai-settings>Cài đặt</button>
-          <button type="button" class="ai-icon-btn" data-ai-close title="Đóng">✕</button>
+          <button type="button" class="ai-icon-btn" data-ai-settings>${isEn ? "Settings" : "Cài đặt"}</button>
+          <button type="button" class="ai-icon-btn" data-ai-close title="${isEn ? "Close" : "Đóng"}">✕</button>
         </div>
       </div>
       <div class="ai-settings">
-        <div class="ai-settings-label">Cấu hình máy chủ AI mở rộng (Tùy chọn — không lưu khóa bí mật trên trình duyệt)</div>
-        <input type="url" data-ai-proxy-input placeholder="https://... (để trống để dùng Trợ lý nội bộ)" autocomplete="off" />
+        <div class="ai-settings-label">${isEn ? "Optional external AI proxy URL (no secrets stored in browser)" : "Cấu hình máy chủ AI mở rộng (Tùy chọn — không lưu khóa bí mật trên trình duyệt)"}</div>
+        <input type="url" data-ai-proxy-input placeholder="${isEn ? "https://... (leave blank for local assistant)" : "https://... (để trống để dùng Trợ lý nội bộ)"}" autocomplete="off" />
         <div class="ai-settings-btns">
-          <button type="button" class="ai-btn ai-btn-outline" data-ai-clear-proxy>Xóa</button>
-          <button type="button" class="ai-btn ai-btn-primary" data-ai-save-proxy>Lưu cấu hình</button>
+          <button type="button" class="ai-btn ai-btn-outline" data-ai-clear-proxy>${isEn ? "Clear" : "Xóa"}</button>
+          <button type="button" class="ai-btn ai-btn-primary" data-ai-save-proxy>${isEn ? "Save" : "Lưu cấu hình"}</button>
         </div>
       </div>
       <div class="ai-quick-chips"></div>
       <div class="ai-messages"></div>
       <form class="ai-input-row">
         <input type="text" data-ai-input autocomplete="off" />
-        <button type="submit" class="ai-btn ai-btn-primary">Gửi</button>
+        <button type="submit" class="ai-btn ai-btn-primary">${isEn ? "Send" : "Gửi"}</button>
       </form>
     `;
 

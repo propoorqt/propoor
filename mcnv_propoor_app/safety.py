@@ -47,27 +47,44 @@ def snapshot(source: str, target: str):
     try:
         with closing(sqlite3.connect(source)) as src, closing(sqlite3.connect(partial)) as dst:
             src.backup(dst)
+            # Convert snapshot to standalone DELETE journal mode so a single .db file
+            # is always self-contained and passes read-only integrity_check without -wal/-shm.
+            dst.execute("PRAGMA journal_mode=DELETE")
+            dst.commit()
         if not verify_database(partial):
             raise BackupError(f"Snapshot of {source} failed the integrity check")
         os.replace(partial, target)
     finally:
-        if os.path.exists(partial):
-            os.remove(partial)
+        for suffix in ("", "-wal", "-shm"):
+            p = partial + suffix
+            if os.path.exists(p):
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
 
 
 def copy_new_files(source: str, target: str) -> int:
-    """Copies files missing from (or differing in size in) target. Never deletes."""
+    """Recursively copies files missing from (or differing in size in) target. Never deletes."""
     if not source or not os.path.isdir(source):
         return 0
     os.makedirs(target, exist_ok=True)
     copied = 0
-    for name in os.listdir(source):
-        src, dst = os.path.join(source, name), os.path.join(target, name)
-        if not os.path.isfile(src) or (os.path.exists(dst) and os.path.getsize(dst) == os.path.getsize(src)):
-            continue
-        shutil.copy2(src, dst + ".part")
-        os.replace(dst + ".part", dst)
-        copied += 1
+    for dirpath, dirnames, filenames in os.walk(source):
+        dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
+        rel_dir = os.path.relpath(dirpath, source)
+        dst_dir = target if rel_dir == "." else os.path.join(target, rel_dir)
+        os.makedirs(dst_dir, exist_ok=True)
+        for name in sorted(filenames):
+            if name.endswith(".part"):
+                continue
+            src = os.path.join(dirpath, name)
+            dst = os.path.join(dst_dir, name)
+            if not os.path.isfile(src) or (os.path.exists(dst) and os.path.getsize(dst) == os.path.getsize(src)):
+                continue
+            shutil.copy2(src, dst + ".part")
+            os.replace(dst + ".part", dst)
+            copied += 1
     return copied
 
 

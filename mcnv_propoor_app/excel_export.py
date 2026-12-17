@@ -85,10 +85,10 @@ def _style_header(ws, ncols, row=1):
 
 
 def _text_cell(ws, row, column, value):
-    """Writes user-entered text. openpyxl turns any string starting with "=" into a live formula,
-    so force those back to plain text (spreadsheet formula injection)."""
+    """Writes user-entered text safely. Forces data_type='s' on strings starting with
+    =, +, -, @ so openpyxl/Excel stores them as literal text (never a live formula)."""
     cell = ws.cell(row=row, column=column, value=value)
-    if isinstance(value, str) and value.startswith("="):
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@"):
         cell.data_type = "s"
     return cell
 
@@ -109,7 +109,7 @@ def _table(ws, columns, rows):
                 v = 1 if v else 0  # numeric 1/0 so SUM()/COUNTIF() on the summary can total them directly
             elif kind == "code":
                 v = CODE_LABELS.get(v, v)
-            if isinstance(v, str) and v.startswith("="):
+            if isinstance(v, str) and v[:1] in ("=", "+", "-", "@"):
                 cell = _text_cell(ws, r, c, v)
             else:
                 cell = ws.cell(row=r, column=c, value=v)
@@ -185,11 +185,13 @@ def _breakdown_table(ws, start_row, title, key_rng, money_rng, labels, count_lab
     return r + 1
 
 
-def build_households_workbook(rows: list, rounds: list, packages: list) -> Workbook:
+def build_households_workbook(rows: list, rounds: list = None, packages: list = None, lang: str = "vi") -> Workbook:
+    rounds, packages = rounds or [], packages or []
+    is_en = (lang or "vi").strip().lower() == "en"
     wb = Workbook()
     wb.properties.creator = AUTHOR
     wb.properties.lastModifiedBy = AUTHOR
-    wb.properties.title = "MCNV PRO-POOR - Danh sách hộ hưởng lợi"
+    wb.properties.title = "MCNV PRO-POOR - Beneficiary Households Report" if is_en else "MCNV PRO-POOR - Danh sách hộ hưởng lợi"
 
     data_ws = wb.active
     data_ws.title = "Dữ liệu hộ"
@@ -198,38 +200,74 @@ def build_households_workbook(rows: list, rounds: list, packages: list) -> Workb
     _table(rounds_ws, ROUND_COLUMNS, rounds)
     package_ws = wb.create_sheet(PACKAGE_SHEET)
     pkg_last = _table(package_ws, PACKAGE_COLUMNS, packages)
-    pkg = lambda col: f"'{PACKAGE_SHEET}'!${col}$2:${col}${pkg_last}"  # B source, C cash, F counterpart
-    # a household can hold several packages: total them with formulas rather than showing only the first
+    pkg = lambda col: f"'{PACKAGE_SHEET}'!${col}$2:${col}${pkg_last}"  # B source, C cash, E in-kind, F counterpart
+    # a household can hold several packages: total cash + in-kind and counterpart via formulas
     for r in range(2, len(rows) + 2):
-        for key, col in (("support_cash_vnd", "C"), ("counterpart_vnd", "F")):
-            cell = data_ws.cell(row=r, column=COL[key], value=f"=SUMIF({pkg('A')},$A{r},{pkg(col)})")
-            cell.number_format = "#,##0"
-            cell.border = BORDER
-            cell.alignment = Alignment(horizontal="right", vertical="top")
+        cell_deliv = data_ws.cell(
+            row=r, column=COL["support_cash_vnd"],
+            value=f"=SUMIF({pkg('A')},$A{r},{pkg('C')})+SUMIF({pkg('A')},$A{r},{pkg('E')})"
+        )
+        cell_deliv.number_format = "#,##0"
+        cell_deliv.border = BORDER
+        cell_deliv.alignment = Alignment(horizontal="right", vertical="top")
+        cell_cp = data_ws.cell(
+            row=r, column=COL["counterpart_vnd"],
+            value=f"=SUMIF({pkg('A')},$A{r},{pkg('F')})"
+        )
+        cell_cp.number_format = "#,##0"
+        cell_cp.border = BORDER
+        cell_cp.alignment = Alignment(horizontal="right", vertical="top")
 
     summary = wb.create_sheet("Tổng hợp")
     summary.sheet_view.showGridLines = True
-    summary.column_dimensions["A"].width = 28
+    summary.column_dimensions["A"].width = 30
     summary.column_dimensions["B"].width = 18
-    summary.column_dimensions["C"].width = 18
-    summary.cell(row=1, column=1, value="BÁO CÁO TỔNG HỢP HỖ TRỢ SINH KẾ - DỰ ÁN PRO-POOR")
+    summary.column_dimensions["C"].width = 22
+    summary.cell(
+        row=1, column=1,
+        value="PRO-POOR LIVELIHOOD SUPPORT SUMMARY REPORT" if is_en else "BÁO CÁO TỔNG HỢP HỖ TRỢ SINH KẾ - DỰ ÁN PRO-POOR"
+    )
     summary.cell(row=1, column=1).font = Font(bold=True, size=14, color=GREEN)
 
-    row = _kpi_block(summary, 3, last_row, "1. Chỉ số chung")
+    row = _kpi_block(summary, 3, last_row, "1. Key Indicators" if is_en else "1. Chỉ số chung")
     communes = sorted({h["commune_vi"] for h in rows})
     villages = sorted({h["village_vi"] for h in rows})
     groups = sorted({h["model_type"] for h in rows})
     data_rng = lambda key: f"'Dữ liệu hộ'!${_col_letter(key)}$2:${_col_letter(key)}${last_row}"
-    for title, key, labels in (("2. Theo xã", "commune_vi", communes), ("3. Theo thôn", "village_vi", villages),
-                               ("4. Theo mô hình sinh kế", "model_type", groups)):
+    for title, key, labels in (
+        ("2. By Commune" if is_en else "2. Theo xã", "commune_vi", communes),
+        ("3. By Village" if is_en else "3. Theo thôn", "village_vi", villages),
+        ("4. By Livelihood Model" if is_en else "4. Theo mô hình sinh kế", "model_type", groups),
+    ):
         row = _breakdown_table(summary, row, title, data_rng(key), data_rng("support_amount_vnd"), labels)
     funding_sources = sorted({p["funding_source"] for p in packages})
-    row = _breakdown_table(summary, row, "5. Theo nguồn tiền", pkg("B"), pkg("C"), funding_sources,
-                           count_label="Số gói", money_label="Tiền mặt hỗ trợ (VND)")
+    row = _breakdown_table(
+        summary, row,
+        "5. By Funding Source" if is_en else "5. Theo nguồn tiền",
+        pkg("B"), pkg("C"), funding_sources,
+        count_label="Packages" if is_en else "Số gói",
+        money_label="Delivered (VND)" if is_en else "Hỗ trợ đã giao (VND)",
+    )
+    if funding_sources:
+        first_src_row = row - len(funding_sources) - 2
+        for i in range(len(funding_sources)):
+            r_idx = first_src_row + i
+            c_val = summary.cell(
+                row=r_idx, column=3,
+                value=f"=SUMIF({pkg('B')},A{r_idx},{pkg('C')})+SUMIF({pkg('B')},A{r_idx},{pkg('E')})"
+            )
+            c_val.number_format = "#,##0"
+            c_val.border = BORDER
 
-    summary.cell(row=row, column=1,
-                 value=f"Dữ liệu tham chiếu trực tiếp từ {len(rows)} dòng trong sheet 'Dữ liệu hộ'. "
-                       "Mọi số liệu trên sheet này là công thức, tự cập nhật khi sửa dữ liệu nguồn.")
+    summary.cell(
+        row=row, column=1,
+        value=(
+            f"All figures use live formulas referencing {len(rows)} rows in 'Dữ liệu hộ' and {len(packages)} rows in '{PACKAGE_SHEET}'."
+            if is_en else
+            f"Dữ liệu tham chiếu trực tiếp từ {len(rows)} dòng trong sheet 'Dữ liệu hộ'. "
+            "Mọi số liệu trên sheet này là công thức, tự cập nhật khi sửa dữ liệu nguồn."
+        ),
+    )
     summary.cell(row=row, column=1).font = Font(italic=True, color="64748B", size=10)
     wb.move_sheet("Tổng hợp", offset=-(len(wb.sheetnames) - 1))  # summary sheet shown first when the file opens
     wb.active = 0

@@ -661,12 +661,12 @@
                   <td>${esc(d.created_at)}</td>
                   <td style="white-space:nowrap;">
                     ${(d.file_url || "").toLowerCase().endsWith(".pdf") && typeof openPdfViewerModal === "function"
-                      ? `<button type="button" class="btn ghost sm" onclick="openPdfViewerModal('${esc(encodeURI(d.file_url))}','${esc((d.title || d.file_name || "Tài liệu PDF").replace(/'/g, "\\'"))}')">📖 Đọc PDF</button> `
+                      ? `<button type="button" class="btn ghost sm" onclick="openPdfViewerModal('${escJs(encodeURI(d.file_url))}','${escJs(d.title || d.file_name || "PDF")}')">📖 ${en ? "Read PDF" : "Đọc PDF"}</button> `
                       : ""}
-                    <a class="btn ghost sm" href="${esc(encodeURI(d.file_url || ""))}" target="_blank" rel="noopener">⬇️ Tải</a>
+                    <a class="btn ghost sm" href="${esc(encodeURI(d.file_url || ""))}" target="_blank" rel="noopener">⬇️ ${en ? "Download" : "Tải"}</a>
                   </td>
-                  <td>${can("delete", "edit") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/documents/${d.id}')">🗑️</button>` : ""}</td>
-                </tr>`).join("") || `<tr><td colspan="6" class="empty">Chưa có tài liệu nào</td></tr>`}
+                  <td>${can("delete") ? `<button class="btn ghost sm" onclick="delOpsItem('/api/ops/documents/${d.id}')">🗑️</button>` : ""}</td>
+                </tr>`).join("") || `<tr><td colspan="6" class="empty">${en ? "No documents yet" : "Chưa có tài liệu nào"}</td></tr>`}
               </tbody>
             </table>
           </div>` : "";
@@ -680,7 +680,7 @@
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <button type="button" class="btn ghost sm" onclick="go('dashboard')">📊 ${en ? "Model Intro & KPI" : "Giới thiệu & KPI"}</button>
-          ${pdfDoc ? `<button type="button" class="btn ghost sm" onclick="if(typeof openPdfViewerModal==='function'){openPdfViewerModal('${esc(encodeURI(pdfDoc.file_url))}','${esc((pdfDoc.title || "Hợp đồng PDF").replace(/'/g, "\\'"))}');}else{window.open('${esc(encodeURI(pdfDoc.file_url))}','_blank');}">📄 ${en ? "Contract PDF" : "Hợp đồng PDF"}</button>` : ""}
+          ${pdfDoc ? `<button type="button" class="btn ghost sm" onclick="if(typeof openPdfViewerModal==='function'){openPdfViewerModal('${escJs(encodeURI(pdfDoc.file_url))}','${escJs(pdfDoc.title || "Contract PDF")}');}else{window.open('${escJs(encodeURI(pdfDoc.file_url))}','_blank');}">📄 ${en ? "Contract PDF" : "Hợp đồng PDF"}</button>` : ""}
           <button type="button" class="btn ghost sm" onclick="openMoneyCalculator(null)">🧮 ${en ? "Calculator" : "Máy tính"}</button>
         </div>
       </div>
@@ -1334,54 +1334,83 @@
     if (out) out.innerHTML = chk ? `<b>${act}h</b> (${Math.round((act / 8) * 100) / 100} công)` : `<span class="muted">Bỏ qua</span>`;
   };
 
-  window.openBatchAttendanceModal = async function (preTeamId) {
-    const tid = preTeamId || (OPS.teams[0] && OPS.teams[0].id) || 1;
-    let members = (OPS.currentThtContext && OPS.currentThtContext.contractMembers) || [];
-    if (!members.length) {
+  async function _loadTeamMembers(teamId) {
+    const team = (OPS.teams || []).find(t => Number(t.id) === Number(teamId));
+    const hhIds = (team && Array.isArray(team.member_household_ids)) ? team.member_household_ids : [];
+    const out = [];
+    for (const hid of hhIds) {
       try {
-        const res = await api("/api/ops/members?household_id=46");
-        members = res.members || [];
+        const res = await api(`/api/ops/members?household_id=${encodeURIComponent(hid)}`);
+        if (res && Array.isArray(res.members)) out.push(...res.members);
       } catch (_) {}
+    }
+    return out;
+  }
+
+  function _renderBatchRowsHtml(members) {
+    const en = typeof getLang === "function" && getLang() === "en";
+    if (!members.length) {
+      return `<tr><td colspan="4" class="empty">${en ? "No members linked to this cooperative team yet." : "Chưa có thành viên nào gắn với Tổ hợp tác này."}</td></tr>`;
+    }
+    return members.map(m => `<tr>
+      <td class="ba-head-cell">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:0;">
+          <input type="checkbox" class="ba-chk" checked onchange="recalcBatchRow(this.closest('tr'))" style="width:17px;height:17px;">
+          <span><b class="ba-name">${esc(m.full_name)}</b> <span class="muted" style="font-size:11px;">(${esc(m.relation || "")})</span></span>
+        </label>
+        <span class="ba-act" style="white-space:nowrap;font-size:12px;"><b>4h</b> (0.5 ${en ? "day" : "công"})</span>
+      </td>
+      <td data-lbl="${en ? "Status" : "Trạng thái"}"><select class="ba-st" onchange="recalcBatchRow(this.closest('tr'))">
+        <option value="Có mặt">${en ? "Present" : "Có mặt"}</option>
+        <option value="Đến muộn">${en ? "Late" : "Đến muộn"}</option>
+        <option value="Vắng mặt">${en ? "Absent" : "Vắng mặt"}</option>
+      </select></td>
+      <td data-lbl="${en ? "Deduct (h)" : "Trừ muộn (giờ)"}"><input type="number" step="0.5" min="0" max="8" class="ba-ded" value="0" oninput="if(Number(this.value)>0)this.closest('tr').querySelector('.ba-st').value='Đến muộn';recalcBatchRow(this.closest('tr'))" style="width:82px;text-align:right;"></td>
+      <td data-lbl="${en ? "Wage (VND)" : "Tiền công (đ)"}"><input type="number" min="0" step="10000" class="ba-wage" value="0" style="width:100px;text-align:right;"></td>
+    </tr>`).join("");
+  }
+
+  window.reloadBatchTeamMembers = async function (teamId) {
+    const tbody = document.getElementById("ba-tbody");
+    if (!tbody) return;
+    const en = typeof getLang === "function" && getLang() === "en";
+    tbody.innerHTML = `<tr><td colspan="4" class="muted">${en ? "Loading team members..." : "Đang tải danh sách thành viên..."}</td></tr>`;
+    const members = await _loadTeamMembers(teamId);
+    tbody.innerHTML = _renderBatchRowsHtml(members);
+    tbody.querySelectorAll("tr").forEach(recalcBatchRow);
+  };
+
+  window.openBatchAttendanceModal = async function (preTeamId) {
+    const en = typeof getLang === "function" && getLang() === "en";
+    const tid = preTeamId || (OPS.teams[0] && OPS.teams[0].id) || 1;
+    let members = (OPS.currentThtContext && Number(OPS.currentThtContext.teamId) === Number(tid) && OPS.currentThtContext.contractMembers) || [];
+    if (!members.length) {
+      members = await _loadTeamMembers(tid);
     }
     const html = `
       <div class="modal-backdrop on" id="modal-pp-dynamic">
         <div class="modal-box" style="max-width:860px;max-height:92vh;overflow-y:auto;">
-          <div class="modal-head"><h3>⚡ Chấm công nhanh (Bấm 1 lần cho cả Tổ hợp tác)</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
+          <div class="modal-head"><h3>⚡ ${en ? "Quick Batch Attendance (Cooperative Team)" : "Chấm công nhanh (Bấm 1 lần cho cả Tổ hợp tác)"}</h3><button class="x-btn" onclick="closeDynModal()">✕</button></div>
           <form onsubmit="submitBatchAttendance(event)">
             <div class="form-grid" style="margin-bottom:10px;">
-              <div><label class="fl">Ngày công *</label><input type="date" id="ba-dt" value="${today()}" required></div>
-              <div><label class="fl">Buổi làm việc</label><select id="ba-ses" onchange="document.querySelectorAll('#ba-tbody tr').forEach(recalcBatchRow)">
-                <option value="Sáng">Sáng (4 giờ)</option>
-                <option value="Chiều">Chiều (4 giờ)</option>
-                <option value="Cả ngày">Cả ngày (8 giờ)</option>
+              <div><label class="fl">${en ? "Work Date *" : "Ngày công *"}</label><input type="date" id="ba-dt" value="${today()}" required></div>
+              <div><label class="fl">${en ? "Session" : "Buổi làm việc"}</label><select id="ba-ses" onchange="document.querySelectorAll('#ba-tbody tr').forEach(recalcBatchRow)">
+                <option value="Sáng">${en ? "Morning (4h)" : "Sáng (4 giờ)"}</option>
+                <option value="Chiều">${en ? "Afternoon (4h)" : "Chiều (4 giờ)"}</option>
+                <option value="Cả ngày">${en ? "Full day (8h)" : "Cả ngày (8 giờ)"}</option>
               </select></div>
-              <div><label class="fl">Tổ hợp tác</label><select id="ba-team">${OPS.teams.map(t => `<option value="${t.id}" ${Number(tid) === Number(t.id) ? "selected" : ""}>${esc(t.name_vi)}</option>`).join("")}</select></div>
-              <div><label class="fl">Nội dung công việc chung</label><input id="ba-task" placeholder="VD: Chăm sóc vườn ươm, đóng bầu, tưới cây..."></div>
+              <div><label class="fl">${en ? "Cooperative Team" : "Tổ hợp tác"}</label><select id="ba-team" onchange="reloadBatchTeamMembers(this.value)">${OPS.teams.map(t => `<option value="${t.id}" ${Number(tid) === Number(t.id) ? "selected" : ""}>${esc(t.name_vi)}</option>`).join("")}</select></div>
+              <div><label class="fl">${en ? "Work Description" : "Nội dung công việc chung"}</label><input id="ba-task" placeholder="${en ? "e.g., Nursery care, potting, watering..." : "VD: Chăm sóc vườn ươm, đóng bầu, tưới cây..."}"></div>
             </div>
             <div class="tbl-wrap"><table class="pp-batch-att-tbl">
-              <thead><tr><th><label style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer;"><input type="checkbox" checked onchange="document.querySelectorAll('.ba-chk').forEach(c=>{c.checked=this.checked;recalcBatchRow(c.closest('tr'));})"> Thành viên &amp; Thực tế</label></th><th>Trạng thái</th><th style="width:95px;">Trừ muộn (h)</th><th style="width:110px;">Tiền công (đ)</th></tr></thead>
+              <thead><tr><th><label style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer;"><input type="checkbox" checked onchange="document.querySelectorAll('.ba-chk').forEach(c=>{c.checked=this.checked;recalcBatchRow(c.closest('tr'));})"> ${en ? "Member & Hours" : "Thành viên &amp; Thực tế"}</label></th><th>${en ? "Status" : "Trạng thái"}</th><th style="width:95px;">${en ? "Deduct (h)" : "Trừ muộn (h)"}</th><th style="width:110px;">${en ? "Wage (VND)" : "Tiền công (đ)"}</th></tr></thead>
               <tbody id="ba-tbody">
-                ${members.map(m => `<tr>
-                  <td class="ba-head-cell">
-                    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:0;">
-                      <input type="checkbox" class="ba-chk" checked onchange="recalcBatchRow(this.closest('tr'))" style="width:17px;height:17px;">
-                      <span><b class="ba-name">${esc(m.full_name)}</b> <span class="muted" style="font-size:11px;">(${esc(m.relation || "")})</span></span>
-                    </label>
-                    <span class="ba-act" style="white-space:nowrap;font-size:12px;"><b>4h</b> (0.5 công)</span>
-                  </td>
-                  <td data-lbl="Trạng thái"><select class="ba-st" onchange="recalcBatchRow(this.closest('tr'))">
-                    <option value="Có mặt">Có mặt</option>
-                    <option value="Đến muộn">Đến muộn</option>
-                    <option value="Vắng mặt">Vắng mặt</option>
-                  </select></td>
-                  <td data-lbl="Trừ muộn (giờ)"><input type="number" step="0.5" min="0" max="8" class="ba-ded" value="0" oninput="if(Number(this.value)>0)this.closest('tr').querySelector('.ba-st').value='Đến muộn';recalcBatchRow(this.closest('tr'))" style="width:82px;text-align:right;"></td>
-                  <td data-lbl="Tiền công (đ)"><input type="number" min="0" step="10000" class="ba-wage" value="0" style="width:100px;text-align:right;"></td>
-                </tr>`).join("")}
+                ${_renderBatchRowsHtml(members)}
               </tbody>
             </table></div>
             <div class="form-actions">
-              <button type="button" class="btn ghost" onclick="closeDynModal()">Hủy</button>
-              <button type="submit" class="btn">💾 Lưu chấm công nhanh</button>
+              <button type="button" class="btn ghost" onclick="closeDynModal()">${en ? "Cancel" : "Hủy"}</button>
+              <button type="submit" class="btn">💾 ${en ? "Save Batch Attendance" : "Lưu chấm công nhanh"}</button>
             </div>
           </form>
         </div>

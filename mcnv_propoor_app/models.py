@@ -755,7 +755,29 @@ class EmailOtp(Base):
     payload_json = Column(Text, default="{}")
     expires_at = Column(DateTime, nullable=False)
     used_at = Column(DateTime, nullable=True)
+    failed_attempts = Column(Integer, nullable=False, default=0)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class FeedbackReport(Base):
+    """Fix Center user error / feedback reports (Webapp & Android APK)."""
+    __tablename__ = "feedback_reports"
+
+    id = Column(Integer, primary_key=True, index=True)
+    ticket_id = Column(String(40), default="", index=True)
+    source = Column(String(30), default="webapp")  # webapp | apk
+    report_type = Column(String(20), default="manual")  # crash | manual
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    username = Column(String(80), default="")
+    module_name = Column(String(80), default="")
+    error_message = Column(Text, default="")
+    stack_trace = Column(Text, default="")
+    user_note = Column(Text, default="")
+    app_version = Column(String(40), default="")
+    device_info = Column(String(240), default="")
+    screenshot_path = Column(String(255), default="")
+    status = Column(String(30), default="open")
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
 
 
 class DeletedRecordVault(Base):

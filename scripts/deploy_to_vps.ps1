@@ -20,9 +20,9 @@ if ([string]::IsNullOrWhiteSpace($Message)) {
 }
 if ($LASTEXITCODE -ne 0) { throw "GitHub push failed." }
 
-Write-Host "=== STEP 2: Snapshot live DB on VPS ===" -ForegroundColor Cyan
+Write-Host "=== STEP 2: Online verified snapshot of live DB on VPS ===" -ForegroundColor Cyan
 $ts = Get-Date -Format "yyyyMMdd_HHmmss"
-ssh -o StrictHostKeyChecking=no $VpsHost "mkdir -p $VpsDir/backups && cp -f $VpsDir/mcnv_propoor.db $VpsDir/backups/pre_deploy_$ts.db"
+ssh -o StrictHostKeyChecking=no $VpsHost "mkdir -p $VpsDir/backups && python3 -c `"import sqlite3; s=sqlite3.connect('$VpsDir/mcnv_propoor.db'); d=sqlite3.connect('$VpsDir/backups/pre_deploy_$ts.db'); s.backup(d); assert d.execute('PRAGMA integrity_check').fetchone()[0]=='ok'; d.close(); s.close(); print('PRE_DEPLOY_BACKUP_OK')`""
 if ($LASTEXITCODE -ne 0) { throw "VPS DB backup failed." }
 
 Write-Host "=== STEP 3: Package & Upload App Code (excluding live data) ===" -ForegroundColor Cyan

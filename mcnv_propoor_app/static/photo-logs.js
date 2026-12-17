@@ -8,6 +8,7 @@
 
 (function () {
   function isVi() {
+    if (typeof getLang === "function") return getLang() !== "en";
     return typeof ppIsVi === "function" ? ppIsVi() : true;
   }
 
@@ -54,7 +55,9 @@
             <button class="x-btn" onclick="closeDynModal()">✕</button>
           </div>
           <div style="text-align:center;background:#0F172A;border-radius:6px;overflow:hidden;margin-bottom:10px;">
-            <img src="${esc(p.image_url)}" alt="${esc(p.location_label)}" style="max-width:100%;max-height:500px;object-fit:contain;display:block;margin:0 auto;">
+            ${p.image_url
+              ? `<img src="${esc(p.image_url)}" alt="${esc(p.location_label)}" style="max-width:100%;max-height:500px;object-fit:contain;display:block;margin:0 auto;">`
+              : `<div style="padding:36px 16px;color:#E2E8F0;font-weight:700;">⏳ ${vi ? "Ảnh đang chờ đồng bộ lên máy chủ" : "Photo queued offline — waiting to sync"}</div>`}
           </div>
           <div style="font-size:13px;line-height:1.55;color:#1E293B;">
             <div><b>${vi ? "Thôn / Địa danh" : "Village / Location"}:</b> ${esc(p.village_name)} ${p.location_label ? `— ${esc(p.location_label)}` : ""}</div>
@@ -227,15 +230,19 @@
                   <option value="">${vi ? "-- Chọn thôn (tùy chọn) --" : "-- Optional village --"}</option>
                   ${vils.map(v => {
                     const vc = v.code || v.short_code || "";
-                    return `<option value="${esc(vc)}" data-name="${esc(v.name_vi)}" data-com="${esc(v.commune_code || "")}" ${lastVil && lastVil === vc ? "selected" : ""}>${esc(v.name_vi)} (${esc(v.commune_code || "")})</option>`;
+                    const vDisp = vi ? (v.name_vi || vc) : (v.name_en || v.name_vi || vc);
+                    return `<option value="${esc(vc)}" data-name="${esc(v.name_vi || vDisp)}" data-com="${esc(v.commune_code || "")}" ${lastVil && lastVil === vc ? "selected" : ""}>${esc(vDisp)} (${esc(v.commune_code || "")})</option>`;
                   }).join("")}
                 </select>
               </div>
               <div class="full">
                 <label class="fl">${vi ? "Sự kiện / Ghi chú nhanh (Bấm 1 chạm hoặc bỏ trống)" : "Quick Event / Caption (Optional)"}</label>
                 <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px;">
-                  ${["Tập huấn", "Cấp phát giống", "Kiểm tra mô hình", "Thu hoạch / Đầu ra", "Sữa học đường", "Họp thôn"].map(tag =>
-                    `<button type="button" class="btn ghost sm" onclick="var c=$('dph-cap');if(c){c.value=c.value?(c.value+', ${tag}'):'${tag}';}">+ ${tag}</button>`
+                  ${(vi
+                    ? ["Tập huấn", "Cấp phát giống", "Kiểm tra mô hình", "Thu hoạch / Đầu ra", "Sữa học đường", "Họp thôn"]
+                    : ["Training", "Seed / Input Delivery", "Model Inspection", "Harvest / Market", "School Milk", "Village Meeting"]
+                  ).map(tag =>
+                    `<button type="button" class="btn ghost sm" data-tag="${esc(tag)}" onclick="var c=$('dph-cap'),tg=this.dataset.tag;if(c&&tg){c.value=c.value?(c.value+', '+tg):tg;}">+ ${esc(tag)}</button>`
                   ).join("")}
                 </div>
                 <input id="dph-cap" placeholder="${vi ? "Ghi chú sự kiện (nếu cần)..." : "Optional caption..."}">
@@ -257,10 +264,11 @@
   };
 
   window.capturePhotoGps = function (silent) {
+    const vi = isVi();
     const st = $("dph-gps-status");
     if (!navigator.geolocation) {
-      if (st) st.textContent = "📍 GPS không khả dụng";
-      if (!silent && typeof toast === "function") toast("Trình duyệt không hỗ trợ GPS", true);
+      if (st) st.textContent = vi ? "📍 GPS không khả dụng" : "📍 GPS unavailable";
+      if (!silent && typeof toast === "function") toast(vi ? "Trình duyệt không hỗ trợ GPS" : "Browser does not support GPS", true);
       return;
     }
     navigator.geolocation.getCurrentPosition(
@@ -270,11 +278,11 @@
         if ($("dph-lat")) $("dph-lat").value = lat;
         if ($("dph-lng")) $("dph-lng").value = lng;
         if (st) st.textContent = `📍 GPS: ${lat}, ${lng}`;
-        if (!silent && typeof toast === "function") toast("Đã lấy tọa độ GPS");
+        if (!silent && typeof toast === "function") toast(vi ? "Đã lấy tọa độ GPS" : "GPS coordinates captured");
       },
       err => {
-        if (st) st.textContent = "📍 Chưa có GPS";
-        if (!silent && typeof toast === "function") toast("Không lấy được GPS: " + err.message, true);
+        if (st) st.textContent = vi ? "📍 Chưa có GPS" : "📍 No GPS signal";
+        if (!silent && typeof toast === "function") toast((vi ? "Không lấy được GPS: " : "Failed to get GPS: ") + err.message, true);
       },
       { enableHighAccuracy: true, timeout: 8000 }
     );
@@ -282,41 +290,69 @@
 
   window.submitPhotoLog = async function (e, srcMode) {
     e.preventDefault();
+    const vi = isVi();
     const fileInput = $("dph-file");
     const pickedFile = fileInput && fileInput.files && fileInput.files[0];
     const fileToSend = _capturedBlob || pickedFile;
     if (!fileToSend) {
-      toast(isVi() ? "Vui lòng bấm 'Chụp ảnh ngay' hoặc chọn ảnh trước khi lưu" : "Capture or select an image first", true);
+      toast(vi ? "Vui lòng bấm 'Chụp ảnh ngay' hoặc chọn ảnh trước khi lưu" : "Capture or select an image first", true);
       return;
     }
     const vilSel = $("dph-vil");
     const opt = vilSel && vilSel.options[vilSel.selectedIndex];
     const vilCode = val("dph-vil") || "";
     if (vilCode) { try { localStorage.setItem("pp_last_photo_village", vilCode); } catch (_) {} }
+    const capturedAtClient = new Date().toISOString();
     const fd = new FormData();
     fd.append("file", fileToSend, fileToSend.name || "camera_capture.jpg");
     fd.append("target_group_code", val("dph-tg") || "ALL");
     fd.append("village_code", vilCode);
-    fd.append("village_name", (vilCode && opt) ? (opt.dataset.name || opt.textContent) : "Chưa phân thôn");
+    fd.append("village_name", (vilCode && opt) ? (opt.dataset.name || opt.textContent) : (vi ? "Chưa phân thôn" : "Unassigned village"));
     fd.append("commune_code", (vilCode && opt) ? (opt.dataset.com || "") : "");
     fd.append("location_label", val("dph-loc") || "");
     fd.append("caption", val("dph-cap") || "");
     fd.append("capture_source", srcMode);
+    fd.append("captured_at_client", capturedAtClient);
     if (val("dph-lat")) fd.append("lat", String(ppParseNum(val("dph-lat")) || ""));
     if (val("dph-lng")) fd.append("lng", String(ppParseNum(val("dph-lng")) || ""));
 
     try {
-      const res = await fetch("/api/propoor/photo-logs", {
-        method: "POST",
-        headers: { "Authorization": "Bearer " + token },
-        body: fd,
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || t("err_generic"));
+      let saved = null;
+      const isOff = !navigator.onLine || (typeof Offline !== "undefined" && Offline.active && Offline.active());
+      if (isOff && typeof Offline !== "undefined") {
+        if (!Offline.ready()) {
+          if (Offline.enabled()) {
+            const ok = await Offline.promptUnlock();
+            if (!ok) {
+              toast(vi ? "Cần mở khóa dữ liệu ngoại tuyến để lưu ảnh khi mất mạng." : "Unlock offline data to queue photos while offline.", true);
+              return;
+            }
+            Offline.setOffline(true);
+          } else {
+            toast(vi ? "Đang mất mạng. Hãy bật chế độ Ngoại tuyến trước để lưu ảnh chờ đồng bộ." : "You are offline. Enable Offline mode first to queue photos for sync.", true);
+            return;
+          }
+        }
+        const opId = typeof newOpId === "function" ? newOpId() : ("photo-" + Date.now());
+        saved = await Offline.handle("/api/propoor/photo-logs", { method: "POST", form: fd, opId });
+      } else if (typeof api === "function") {
+        saved = await api("/api/propoor/photo-logs", { method: "POST", form: fd });
+      } else {
+        const res = await fetch("/api/propoor/photo-logs", {
+          method: "POST",
+          headers: { "Authorization": "Bearer " + token },
+          body: fd,
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || t("err_generic"));
+        }
+        saved = await res.json();
       }
       window.closePhotoModal();
-      toast(isVi() ? "Đã lưu ảnh (tối đa 500px) và tự đóng dấu thông tin!" : "Photo saved & watermarked!");
+      if (!saved || !saved.pending) {
+        toast(vi ? "Đã lưu ảnh (tối đa 500px) và tự đóng dấu thông tin!" : "Photo saved & watermarked!");
+      }
       if (window.S && S.view === "portal") await renderPortalGallery();
       else await renderPropoorPhotos();
     } catch (err) { toast(err.message, true); }
@@ -353,8 +389,10 @@
     return `
       <div class="pp-photo-card">
         <div class="pp-photo-thumb" onclick="openPhotoLightbox(${p.id})">
-          <img src="${esc(p.image_url)}" alt="${esc(p.location_label)}" loading="lazy">
-          <span class="pp-photo-tag ${isUp ? "up" : "cam"}">${isUp ? (vi ? "📤 Tải lên" : "Upload") : (vi ? "📷 Chụp ảnh" : "Camera")}</span>
+          ${p.image_url
+            ? `<img src="${esc(p.image_url)}" alt="${esc(p.location_label)}" loading="lazy">`
+            : `<div style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;min-height:120px;background:#1E293B;color:#E2E8F0;font-size:12px;font-weight:700;padding:8px;text-align:center;">⏳ ${vi ? "Chờ đồng bộ" : "Queued offline"}</div>`}
+          <span class="pp-photo-tag ${isUp ? "up" : "cam"}">${p.pending ? (vi ? "⏳ Chờ gửi" : "⏳ Queued") : (isUp ? (vi ? "📤 Tải lên" : "Upload") : (vi ? "📷 Chụp ảnh" : "Camera"))}</span>
           <span class="pp-photo-grp">${esc(p.target_group_code)}</span>
         </div>
         <div class="pp-photo-info">
@@ -390,9 +428,10 @@
     const vil = (window.PP && PP.photoVillageFilter) || "ALL";
     const blks = typeof allowedBlockCodes === "function" ? allowedBlockCodes() : ["THT", "HO", "NT", "MN"];
 
+    const otherLbl = vi ? "Khác" : "Other";
     let filtered = pillar === "ALL" ? allPhotos : allPhotos.filter(p => p.target_group_code === pillar);
-    const villageNames = [...new Set(filtered.map(p => p.village_name || "Khác"))].sort((a, b) => a.localeCompare(b, "vi"));
-    if (vil !== "ALL") filtered = filtered.filter(p => (p.village_name || "Khác") === vil);
+    const villageNames = [...new Set(filtered.map(p => p.village_name || otherLbl))].sort((a, b) => a.localeCompare(b, vi ? "vi" : "en"));
+    if (vil !== "ALL") filtered = filtered.filter(p => (p.village_name || otherLbl) === vil);
 
     const groups = groupPhotosByVillage(filtered);
     const grpLabel = c => (typeof ppGroupLabel === "function" ? ppGroupLabel(c) : c);
@@ -464,8 +503,9 @@
     const vi = isVi();
     const selVil = host.dataset.vilFilter || "ALL";
     const allPhotos = PP.photos || [];
-    const villageNames = [...new Set(allPhotos.map(p => p.village_name || "Khác"))].sort((a, b) => a.localeCompare(b, "vi"));
-    const shown = selVil === "ALL" ? allPhotos : allPhotos.filter(p => (p.village_name || "Khác") === selVil);
+    const otherLbl = vi ? "Khác" : "Other";
+    const villageNames = [...new Set(allPhotos.map(p => p.village_name || otherLbl))].sort((a, b) => a.localeCompare(b, vi ? "vi" : "en"));
+    const shown = selVil === "ALL" ? allPhotos : allPhotos.filter(p => (p.village_name || otherLbl) === selVil);
     const groups = groupPhotosByVillage(shown);
 
     host.innerHTML = `

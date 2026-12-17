@@ -16,118 +16,229 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
-from auth import allowed_blocks_of, audit, get_current_user, perms_of, require
+from auth import (
+    allowed_blocks_of, audit, check_scope, get_current_user, is_admin,
+    is_read_only_role, perms_of, require, require_block, require_commune,
+    scope_commune,
+)
 from database import get_db
 from models import (
-    ActivityEvaluation, BudgetItem, Commune, CoordinationMember, FieldPhotoLog, GisFeature, Household,
-    LivelihoodModel, MeIndicator, MePeriodicRecord, ProjectActivity, SupportPackage,
-    TargetGroup, Village,
+    ActivityEvaluation, BudgetItem, Commune, CooperativeTeam, CoordinationMember,
+    FieldPhotoLog, FormSubmission, GisFeature, Household, HouseholdMember,
+    LeaderCheckLog, LivelihoodModel, MeIndicator, MePeriodicRecord,
+    ProjectActivity, SupportPackage, TargetGroup, Village,
 )
-from media import UPLOAD_DIR as MEDIA_DIR
+from media import UPLOAD_DIR as MEDIA_DIR, is_readable_image
 
 router = APIRouter(prefix="/api/propoor", tags=["propoor"])
 
+_FORMULA_PREFIXES = ("=", "+", "-", "@")
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_COMMUNE_CENTROIDS = {
+    "HP": (16.6850, 106.6050),
+    "HL": (16.8450, 106.5650),
+}
+
+
+def _safe_excel(val):
+    if isinstance(val, str) and val and val.lstrip().startswith(_FORMULA_PREFIXES):
+        return "'" + val
+    return val
+
+
+def _validate_opt_iso_date(v: str, label: str = "date") -> str:
+    s = (v or "").strip()
+    if not s:
+        return ""
+    if not _ISO_DATE_RE.match(s):
+        raise ValueError(f"{label} phải đúng định dạng YYYY-MM-DD / must be YYYY-MM-DD")
+    try:
+        datetime.strptime(s, "%Y-%m-%d")
+    except ValueError as exc:
+        raise ValueError(f"{label} không hợp lệ / invalid date") from exc
+    return s
+
+
+def _normalize_eval_phase(v: str) -> str:
+    raw = (v or "").strip()
+    low = raw.lower()
+    if not low or "kế hoạch" in low or "ke hoach" in low or "planned" in low or "scheduled" in low or "activity" in low or "theo hoạt động" in low:
+        return "Theo hoạt động kế hoạch"
+    if "baseline" in low or "đầu kỳ" in low or "dau ky" in low or low == "bl":
+        return "Đầu kỳ (Baseline)"
+    if "midline" in low or "giữa kỳ" in low or "giua ky" in low or low == "ml":
+        return "Giữa kỳ (Midline)"
+    if "endline" in low or "cuối kỳ" in low or "cuoi ky" in low or low == "el":
+        return "Cuối kỳ (Endline)"
+    return raw
+
 
 def _is_privileged(user) -> bool:
-    return user.role.code in ("admin", "project_manager") or "manage_users" in perms_of(user)
+    return is_admin(user) or (user.role and user.role.code == "project_manager") or "manage_users" in perms_of(user)
 
 
 def _is_viewer(user) -> bool:
-    return user.role.code == "viewer"
+    return bool(user and user.role and user.role.code in ("viewer", "guest"))
 
 
-# ------------------------------------------------------------------------------
-# 1. 05 TARGET GROUPS (BLOCKS) & CONSOLIDATED REPORT
-# ------------------------------------------------------------------------------
+def _hh_commune_code(h: Household) -> str:
+    return h.village.commune.code if h.village and h.village.commune else ""
 
-@router.get("/blocks")
-def list_blocks(db: Session = Depends(get_db), user=Depends(get_current_user)):
-    groups = db.query(TargetGroup).order_by(TargetGroup.sort_order).all()
-    households = db.query(Household).filter(Household.archived_at.is_(None)).all()
-    models_all = db.query(LivelihoodModel).all()
-    budget_items = db.query(BudgetItem).all()
-    budget_by_hh = {}
-    for m in models_all:
-        budget_by_hh[m.household_id] = budget_by_hh.get(m.household_id, 0) + (m.support_amount_vnd or 0)
-    bi_mcnv_by_grp = {}
-    bi_cp_by_grp = {}
-    for b in budget_items:
-        gc = b.target_group_code or "HO"
-        if b.source == "MCNV":
-            bi_mcnv_by_grp[gc] = bi_mcnv_by_grp.get(gc, 0) + (b.planned_vnd or 0)
-        else:
-            bi_cp_by_grp[gc] = bi_cp_by_grp.get(gc, 0) + (b.planned_vnd or 0)
 
-    from models import CooperativeTeam
-    tht_teams_cnt = db.query(CooperativeTeam).count()
-    out = []
+def _parse_first_number(text: str) -> Optional[float]:
+    if not text:
+        return None
+    m = re.search(r"-?\d+(?:[.,]\d+)?", str(text))
+    if not m:
+        return None
+    try:
+        return float(m.group(0).replace(",", "."))
+    except ValueError:
+        return None
+
+
+def _build_indicator_progress(db: Session, user, scoped_hh_ids: Optional[set[int]] = None) -> list[dict]:
     blks = allowed_blocks_of(user)
-    for g in groups:
-        if blks and g.code not in blks:
-            continue
-        ghh = [h for h in households if (h.target_group_code or "HO") == g.code]
-        hh_mcnv = sum(budget_by_hh.get(h.id, 0) for h in ghh)
-        hh_cp = sum(int(round(sum(p.counterpart_vnd or 0 for p in h.support_packages))) for h in ghh)
-        mcnv_vnd = hh_mcnv if g.code == "HO" else (bi_mcnv_by_grp.get(g.code, 0) or hh_mcnv)
-        cp_vnd = hh_cp if g.code == "HO" else (bi_cp_by_grp.get(g.code, 0) or hh_cp)
-        ent_cnt = max(len(ghh), tht_teams_cnt) if g.code == "THT" else len(ghh)
-        out.append({
-            "code": g.code,
-            "sort_order": g.sort_order,
-            "name_vi": g.name_vi,
-            "name_en": g.name_en,
-            "description_vi": g.description_vi,
-            "description_en": g.description_en,
-            "unit_vi": g.unit_vi,
-            "unit_en": g.unit_en,
-            "image_url": g.image_url,
-            "entity_count": ent_cnt,
-            "budget_vnd": mcnv_vnd,
-            "counterpart_vnd": cp_vnd,
-            "total_invest_vnd": mcnv_vnd + cp_vnd,
+    sc = scope_commune(user)
+    inds = db.query(MeIndicator).order_by(MeIndicator.id.asc()).all()
+    if blks:
+        inds = [
+            i for i in inds
+            if i.applicable_groups == "ALL"
+            or any(b in (i.applicable_groups or "").split(",") for b in blks)
+        ]
+    per_rows = db.query(MePeriodicRecord).order_by(MePeriodicRecord.collected_date.desc(), MePeriodicRecord.id.desc()).all()
+    if sc and scoped_hh_ids is not None:
+        per_rows = [r for r in per_rows if not r.household_id or r.household_id in scoped_hh_ids]
+
+    by_code: dict[str, list[MePeriodicRecord]] = {}
+    for r in per_rows:
+        by_code.setdefault(r.indicator_code, []).append(r)
+
+    progress = []
+    for ind in inds:
+        recs = by_code.get(ind.code, [])
+        nums = [r.value_num for r in recs if r.value_num is not None]
+        latest_rec = recs[0] if recs else None
+        latest_num = next((r.value_num for r in recs if r.value_num is not None), None)
+        latest_txt = next((r.value_text for r in recs if (r.value_text or "").strip()), "")
+        sum_val = round(sum(nums), 2) if nums else None
+        unit_low = (ind.unit or "").lower()
+        is_rate_or_score = any(tok in unit_low for tok in ("%", "điểm", "score", "tỷ lệ", "rate"))
+        if is_rate_or_score:
+            actual_val = latest_num
+        else:
+            actual_val = sum_val if (len(nums) > 1 and sum_val is not None) else latest_num
+        target_num = _parse_first_number(ind.target_value or "")
+        pct = None
+        if actual_val is not None and target_num is not None and target_num > 0:
+            pct = round((actual_val * 100.0) / target_num, 1)
+        progress.append({
+            "code": ind.code,
+            "scope": ind.scope,
+            "applicable_groups": ind.applicable_groups,
+            "frequency": ind.frequency,
+            "name_vi": ind.name_vi,
+            "name_en": ind.name_en or ind.name_vi,
+            "unit": ind.unit,
+            "baseline_value": ind.baseline_value,
+            "target_value": ind.target_value,
+            "target_num": target_num,
+            "record_count": len(recs),
+            "latest_value": latest_num,
+            "sum_value": sum_val,
+            "actual_value": actual_val,
+            "pct_achieved": pct,
+            "latest_text": latest_txt,
+            "latest_period": latest_rec.period_code if latest_rec else "",
+            "latest_date": latest_rec.collected_date if latest_rec else "",
+            "latest_note": latest_rec.note if latest_rec else "",
         })
-    return {"blocks": out}
+    return progress
 
 
-@router.get("/consolidated-report")
-def consolidated_report(db: Session = Depends(get_db), user=Depends(get_current_user)):
+def _compute_scoped_blocks(db: Session, user):
+    """Single reconciled source of truth for blocks, entities, budgets and indicator progress."""
+    sc = scope_commune(user)
+    blks = allowed_blocks_of(user)
+
     groups = db.query(TargetGroup).order_by(TargetGroup.sort_order).all()
-    households = db.query(Household).filter(Household.archived_at.is_(None)).all()
-    models_all = db.query(LivelihoodModel).all()
-    budget_items = db.query(BudgetItem).all()
-    activities = db.query(ProjectActivity).all()
-    indicators = db.query(MeIndicator).all()
-    periodic = db.query(MePeriodicRecord).order_by(MePeriodicRecord.id.desc()).all()
-    villages = db.query(Village).all()
+    if blks:
+        groups = [g for g in groups if g.code in blks]
 
+    households = db.query(Household).filter(Household.archived_at.is_(None)).order_by(Household.id).all()
+    if sc:
+        households = [h for h in households if _hh_commune_code(h) == sc]
+    if blks:
+        households = [h for h in households if (h.target_group_code or "HO") in blks]
+    hh_ids = {h.id for h in households}
+
+    models_all = db.query(LivelihoodModel).all()
     budget_by_hh = {}
     for m in models_all:
         budget_by_hh[m.household_id] = budget_by_hh.get(m.household_id, 0) + (m.support_amount_vnd or 0)
+
+    acts_q = db.query(ProjectActivity)
+    if sc:
+        acts_q = acts_q.filter(ProjectActivity.commune_code.in_([sc, "ALL", ""]))
+    if blks:
+        acts_q = acts_q.filter(ProjectActivity.target_group_code.in_(list(blks) + ["ALL"]))
+    activities = acts_q.all()
+    act_commune_by_id = {a.id: (a.commune_code or "ALL") for a in db.query(ProjectActivity).all()}
+
+    budget_items = db.query(BudgetItem).all()
+    if blks:
+        budget_items = [b for b in budget_items if (b.target_group_code or "HO") in blks or b.target_group_code == "ALL"]
+    if sc:
+        budget_items = [
+            b for b in budget_items
+            if not b.activity_id or act_commune_by_id.get(b.activity_id, "ALL") in (sc, "ALL", "")
+        ]
+
     bi_mcnv_by_grp = {}
     bi_cp_by_grp = {}
+    bi_disb_by_grp = {}
     for b in budget_items:
         gc = b.target_group_code or "HO"
         if b.source == "MCNV":
             bi_mcnv_by_grp[gc] = bi_mcnv_by_grp.get(gc, 0) + (b.planned_vnd or 0)
         else:
             bi_cp_by_grp[gc] = bi_cp_by_grp.get(gc, 0) + (b.planned_vnd or 0)
+        bi_disb_by_grp[gc] = bi_disb_by_grp.get(gc, 0) + (b.disbursed_vnd or 0)
 
-    from models import CooperativeTeam
     tht_teams = db.query(CooperativeTeam).all()
+    if sc:
+        tht_teams = [tm for tm in tht_teams if (tm.commune_code or "").upper() == sc]
+    if blks and "THT" not in blks:
+        tht_teams = []
+
     blocks_summary = []
     for g in groups:
         ghh = [h for h in households if (h.target_group_code or "HO") == g.code]
-        hp_cnt = sum(1 for h in ghh if h.village and h.village.commune and h.village.commune.code == "HP")
-        hl_cnt = sum(1 for h in ghh if h.village and h.village.commune and h.village.commune.code == "HL")
-        hh_mcnv = sum(budget_by_hh.get(h.id, 0) for h in ghh)
-        hh_cp = sum(int(round(sum(p.counterpart_vnd or 0 for p in h.support_packages))) for h in ghh)
-        mcnv_vnd = hh_mcnv if g.code == "HO" else (bi_mcnv_by_grp.get(g.code, 0) or hh_mcnv)
-        cp_vnd = hh_cp if g.code == "HO" else (bi_cp_by_grp.get(g.code, 0) or hh_cp)
+        hp_cnt = sum(1 for h in ghh if _hh_commune_code(h) == "HP")
+        hl_cnt = sum(1 for h in ghh if _hh_commune_code(h) == "HL")
+        hh_mcnv = 0
+        hh_cp = 0
+        hh_disb = 0
+        for h in ghh:
+            pkg_support = int(round(sum((p.support_cash_vnd or 0) + (p.support_inkind_value_vnd or 0) for p in h.support_packages)))
+            lm_support = budget_by_hh.get(h.id, 0)
+            hh_mcnv += lm_support if lm_support > 0 else pkg_support
+            hh_cp += int(round(sum(p.counterpart_vnd or 0 for p in h.support_packages)))
+            hh_disb += pkg_support
+
+        if g.code == "HO":
+            mcnv_vnd = hh_mcnv if hh_mcnv > 0 else bi_mcnv_by_grp.get(g.code, 0)
+            cp_vnd = hh_cp if hh_cp > 0 else bi_cp_by_grp.get(g.code, 0)
+            disb_vnd = hh_disb if hh_disb > 0 else bi_disb_by_grp.get(g.code, 0)
+        else:
+            mcnv_vnd = bi_mcnv_by_grp.get(g.code, 0) or hh_mcnv
+            cp_vnd = bi_cp_by_grp.get(g.code, 0) or hh_cp
+            disb_vnd = bi_disb_by_grp.get(g.code, 0) or hh_disb
+
         ent_cnt = len(ghh)
         unit_lbl = "hộ"
         if g.code == "THT":
-            import json, re
-            from models import HouseholdMember
             tht_hh_total = 0
             for tm in tht_teams:
                 try:
@@ -146,13 +257,14 @@ def consolidated_report(db: Session = Depends(get_db), user=Depends(get_current_
                 else:
                     tht_hh_total += len(m_ids)
             ent_cnt = max(len(ghh), len(tht_teams))
-            hp_cnt = max(hp_cnt, sum(1 for tm in tht_teams if tm.commune_code == "HP"))
-            hl_cnt = max(hl_cnt, sum(1 for tm in tht_teams if tm.commune_code == "HL"))
+            hp_cnt = max(hp_cnt, sum(1 for tm in tht_teams if (tm.commune_code or "").upper() == "HP"))
+            hl_cnt = max(hl_cnt, sum(1 for tm in tht_teams if (tm.commune_code or "").upper() == "HL"))
             unit_lbl = f"tổ ({tht_hh_total} hộ)"
         elif g.code == "MN":
             unit_lbl = "trường"
         elif g.code == "NT":
             unit_lbl = "nông trại"
+
         blocks_summary.append({
             "code": g.code,
             "name_vi": g.name_vi,
@@ -164,26 +276,89 @@ def consolidated_report(db: Session = Depends(get_db), user=Depends(get_current_
             "mcnv_vnd": mcnv_vnd,
             "counterpart_vnd": cp_vnd,
             "total_invest_vnd": mcnv_vnd + cp_vnd,
+            "disbursed_vnd": disb_vnd,
         })
 
-    total_mcnv = sum(b.planned_vnd for b in budget_items if b.source == "MCNV")
-    total_counterpart = sum(b.planned_vnd for b in budget_items if b.source != "MCNV")
-    total_disbursed = sum(b.disbursed_vnd for b in budget_items)
+    return {
+        "groups": groups,
+        "households": households,
+        "hh_ids": hh_ids,
+        "budget_by_hh": budget_by_hh,
+        "budget_items": budget_items,
+        "activities": activities,
+        "tht_teams": tht_teams,
+        "blocks": blocks_summary,
+    }
+
+
+# ------------------------------------------------------------------------------
+# 1. 05 TARGET GROUPS (BLOCKS) & CONSOLIDATED REPORT
+# ------------------------------------------------------------------------------
+
+@router.get("/blocks")
+def list_blocks(db: Session = Depends(get_db), user=Depends(get_current_user)):
+    data = _compute_scoped_blocks(db, user)
+    g_by_code = {g.code: g for g in data["groups"]}
+    out = []
+    for b in data["blocks"]:
+        g = g_by_code[b["code"]]
+        out.append({
+            "code": g.code,
+            "sort_order": g.sort_order,
+            "name_vi": g.name_vi,
+            "name_en": g.name_en,
+            "description_vi": g.description_vi,
+            "description_en": g.description_en,
+            "unit_vi": g.unit_vi,
+            "unit_en": g.unit_en,
+            "image_url": g.image_url,
+            "entity_count": b["total_entities"],
+            "budget_vnd": b["mcnv_vnd"],
+            "counterpart_vnd": b["counterpart_vnd"],
+            "total_invest_vnd": b["total_invest_vnd"],
+        })
+    return {"blocks": out}
+
+
+@router.get("/consolidated-report")
+def consolidated_report(db: Session = Depends(get_db), user=Depends(get_current_user)):
+    sc = scope_commune(user)
+    data = _compute_scoped_blocks(db, user)
+    blocks_summary = data["blocks"]
+    activities = data["activities"]
+    hh_ids = data["hh_ids"]
+
+    v_q = db.query(Village)
+    if sc:
+        v_q = v_q.join(Commune).filter(Commune.code == sc)
+    villages = v_q.all()
+
+    indicator_progress = _build_indicator_progress(db, user, hh_ids)
+
+    per_rows = db.query(MePeriodicRecord).order_by(MePeriodicRecord.id.desc()).all()
+    if sc:
+        per_rows = [r for r in per_rows if not r.household_id or r.household_id in hh_ids]
+
+    total_entities = sum(b["total_entities"] for b in blocks_summary)
+    total_mcnv = sum(b["mcnv_vnd"] for b in blocks_summary)
+    total_counterpart = sum(b["counterpart_vnd"] for b in blocks_summary)
+    total_disbursed = sum(b["disbursed_vnd"] for b in blocks_summary)
 
     return {
         "totals": {
-            "entities": len(households),
+            "entities": total_entities,
             "villages": len(villages),
-            "indicators": len(indicators),
+            "indicators": len(indicator_progress),
             "activities": len(activities),
             "activities_completed": sum(1 for a in activities if a.status == "completed"),
             "budget_mcnv_vnd": total_mcnv,
             "budget_counterpart_vnd": total_counterpart,
             "budget_total_vnd": total_mcnv + total_counterpart,
             "budget_disbursed_vnd": total_disbursed,
-            "periodic_records": len(periodic),
+            "periodic_records": len(per_rows),
         },
         "blocks": blocks_summary,
+        "indicator_progress": indicator_progress,
         "recent_periodic": [
             {
                 "chat_id": p.chat_id,
@@ -196,18 +371,48 @@ def consolidated_report(db: Session = Depends(get_db), user=Depends(get_current_
                 "unit": p.unit,
                 "note": p.note,
             }
-            for p in periodic[:15]
+            for p in per_rows[:15]
         ],
     }
 
 
 @router.get("/export-consolidated")
-def export_consolidated_excel(db: Session = Depends(get_db), user=Depends(get_current_user)):
-    """Export unified 5-block Pro Poor report as formula-driven XLSX."""
+def export_consolidated_excel(
+    lang: str = Query("vi"),
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Export unified 5-block Pro Poor report as formula-driven XLSX (scope-checked & formula-injection safe)."""
+    require(user, "export")
+    en = (lang or "vi").strip().lower().startswith("en")
+    sc = scope_commune(user)
+    data = _compute_scoped_blocks(db, user)
+    blocks_summary = data["blocks"]
+    households = data["households"]
+    hh_ids = data["hh_ids"]
+    budget_by_hh = data["budget_by_hh"]
+    budget_items = data["budget_items"]
+    activities = data["activities"]
+    tht_teams = data["tht_teams"]
+    indicator_progress = _build_indicator_progress(db, user, hh_ids)
+
+    per_rows = db.query(MePeriodicRecord).order_by(MePeriodicRecord.collected_date.desc(), MePeriodicRecord.id.desc()).all()
+    if sc:
+        per_rows = [r for r in per_rows if not r.household_id or r.household_id in hh_ids]
+
+    v_q = db.query(Village).order_by(Village.short_code, Village.id)
+    if sc:
+        v_q = v_q.join(Commune).filter(Commune.code == sc)
+    vls = v_q.all()
+
     wb = openpyxl.Workbook()
     wb.properties.creator = "Lộc Vũ Trung"
     wb.properties.lastModifiedBy = "Lộc Vũ Trung"
-    wb.properties.title = "Báo cáo Hợp nhất 05 Khối — Dự án Pro Poor"
+    wb.properties.title = (
+        "Consolidated 5-Block Report — MCNV Pro-Poor Project"
+        if en
+        else "Báo cáo Hợp nhất 05 Khối — Dự án Pro Poor"
+    )
 
     navy = "002060"
     thin = Side(style="thin", color="D0D7DE")
@@ -217,57 +422,109 @@ def export_consolidated_excel(db: Session = Depends(get_db), user=Depends(get_cu
     body_font = Font(name="Arial", size=10)
     bold_font = Font(name="Arial", size=10, bold=True)
 
-    def style_sheet(ws, headers, rows):
+    def _write_cell(ws, ri, ci, val, is_formula=False):
+        v = val if is_formula else _safe_excel(val)
+        c = ws.cell(ri, ci, v)
+        if not is_formula and isinstance(v, str) and v.startswith("'"):
+            c.data_type = "s"
+        c.font = body_font
+        c.border = bdr
+        c.alignment = Alignment(vertical="center", wrap_text=True)
+        return c
+
+    def style_sheet(ws, headers, rows, formula_cols=None, num_cols=None):
+        formula_cols = set(formula_cols or ())
+        num_cols = set(num_cols or ())
         for ci, h in enumerate(headers, 1):
             c = ws.cell(1, ci, h)
             c.font = hdr_font
             c.fill = hdr_fill
             c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             c.border = bdr
-            ws.column_dimensions[openpyxl.utils.get_column_letter(ci)].width = max(16, min(38, len(h) + 6))
+            ws.column_dimensions[openpyxl.utils.get_column_letter(ci)].width = max(16, min(38, len(str(h)) + 6))
         for ri, row in enumerate(rows, 2):
             for ci, val in enumerate(row, 1):
-                c = ws.cell(ri, ci, val)
-                c.font = body_font
-                c.border = bdr
-                c.alignment = Alignment(vertical="center", wrap_text=True)
+                is_f = ci in formula_cols and isinstance(val, str) and val.startswith("=")
+                c = _write_cell(ws, ri, ci, val, is_formula=is_f)
+                if ci in num_cols:
+                    c.number_format = "#,##0"
+                    c.alignment = Alignment(horizontal="right", vertical="center")
         ws.freeze_panes = "A2"
 
-    # Sheet 1: Tong Hop 05 Khoi (formula-driven from Bang Cha)
+    # Sheet 1: Tong Hop 05 Khoi (reconciled with consolidated_report via live formulas)
     ws_sum = wb.active
     ws_sum.title = "00_TongHop_05Khoi"
-    groups = db.query(TargetGroup).order_by(TargetGroup.sort_order).all()
-    households = db.query(Household).filter(Household.archived_at.is_(None)).order_by(Household.id).all()
-    models_all = db.query(LivelihoodModel).all()
-    amt_by_hh = {}
-    for m in models_all:
-        amt_by_hh[m.household_id] = amt_by_hh.get(m.household_id, 0) + (m.support_amount_vnd or 0)
-
     hh_last = max(2, 1 + len(households))
-    sum_headers = ["Mã Khối", "Tên Khối Đối Tượng", "Số Đối Tượng (CT)", "Kinh Phí Hỗ Trợ (VNĐ - CT)"]
-    style_sheet(ws_sum, sum_headers, [])
-    for idx, g in enumerate(groups, 2):
-        ws_sum.cell(idx, 1, g.code).font = bold_font
-        ws_sum.cell(idx, 2, g.name_vi).font = body_font
-        ws_sum.cell(idx, 3, f"=COUNTIF('01_DoiTuong_05Khoi'!$B$2:$B${hh_last}, A{idx})").number_format = "#,##0"
-        ws_sum.cell(idx, 4, f"=SUMIF('01_DoiTuong_05Khoi'!$B$2:$B${hh_last}, A{idx}, '01_DoiTuong_05Khoi'!$H$2:$H${hh_last})").number_format = "#,##0"
-        for ci in range(1, 5):
-            ws_sum.cell(idx, ci).border = bdr
-    tot_r = 2 + len(groups)
-    ws_sum.cell(tot_r, 1, "TỔNG CỘNG").font = bold_font
-    ws_sum.cell(tot_r, 3, f"=SUM(C2:C{tot_r-1})").number_format = "#,##0"
-    ws_sum.cell(tot_r, 4, f"=SUM(D2:D{tot_r-1})").number_format = "#,##0"
-    for ci in range(1, 5):
-        ws_sum.cell(tot_r, ci).font = bold_font
-        ws_sum.cell(tot_r, ci).border = bdr
+    bi_last = max(2, 1 + len(budget_items))
+    tht_cnt = len(tht_teams)
 
-    # Sheet 2: Doi Tuong 05 Khoi
+    sum_headers = (
+        [
+            "Block Code", "Target Group", "Entities (Formula)", "Unit",
+            "MCNV Support (VND)", "Counterpart (VND)", "Total Investment (VND)",
+        ]
+        if en
+        else [
+            "Mã Khối", "Tên Khối Đối Tượng", "Số Đối Tượng (CT)", "Đơn vị",
+            "Kinh phí MCNV (VNĐ - CT)", "Đối ứng (VNĐ - CT)", "Tổng đầu tư (VNĐ - CT)",
+        ]
+    )
+    style_sheet(ws_sum, sum_headers, [])
+    for idx, b in enumerate(blocks_summary, 2):
+        _write_cell(ws_sum, idx, 1, b["code"]).font = bold_font
+        _write_cell(ws_sum, idx, 2, b["name_en"] if en else b["name_vi"])
+        hh_cnt_f = f"COUNTIF('01_DoiTuong_05Khoi'!$B$2:$B${hh_last}, A{idx})"
+        ent_formula = f"=MAX({hh_cnt_f}, {tht_cnt})" if b["code"] == "THT" else f"={hh_cnt_f}"
+        c_ent = _write_cell(ws_sum, idx, 3, ent_formula, is_formula=True)
+        c_ent.number_format = "#,##0"
+        c_ent.alignment = Alignment(horizontal="right", vertical="center")
+        _write_cell(ws_sum, idx, 4, b["unit_label"])
+
+        hh_mcnv_f = f"SUMIF('01_DoiTuong_05Khoi'!$B$2:$B${hh_last}, A{idx}, '01_DoiTuong_05Khoi'!$H$2:$H${hh_last})"
+        hh_cp_f = f"SUMIF('01_DoiTuong_05Khoi'!$B$2:$B${hh_last}, A{idx}, '01_DoiTuong_05Khoi'!$I$2:$I${hh_last})"
+        bi_mcnv_f = (
+            f"SUMIFS('05_NganSach_ChiTiet'!$E$2:$E${bi_last}, "
+            f"'05_NganSach_ChiTiet'!$A$2:$A${bi_last}, A{idx}, "
+            f"'05_NganSach_ChiTiet'!$D$2:$D${bi_last}, \"MCNV\")"
+        )
+        bi_cp_f = (
+            f"SUMIFS('05_NganSach_ChiTiet'!$E$2:$E${bi_last}, "
+            f"'05_NganSach_ChiTiet'!$A$2:$A${bi_last}, A{idx}, "
+            f"'05_NganSach_ChiTiet'!$D$2:$D${bi_last}, \"<>MCNV\")"
+        )
+        if b["code"] == "HO":
+            mcnv_f = f"=IF({hh_mcnv_f}>0, {hh_mcnv_f}, {bi_mcnv_f})"
+            cp_f = f"=IF({hh_cp_f}>0, {hh_cp_f}, {bi_cp_f})"
+        else:
+            mcnv_f = f"=IF({bi_mcnv_f}>0, {bi_mcnv_f}, {hh_mcnv_f})"
+            cp_f = f"=IF({bi_cp_f}>0, {bi_cp_f}, {hh_cp_f})"
+
+        for col_i, f_str in ((5, mcnv_f), (6, cp_f), (7, f"=E{idx}+F{idx}")):
+            cell = _write_cell(ws_sum, idx, col_i, f_str, is_formula=True)
+            cell.number_format = "#,##0"
+            cell.alignment = Alignment(horizontal="right", vertical="center")
+
+    tot_r = 2 + len(blocks_summary)
+    _write_cell(ws_sum, tot_r, 1, "TOTAL" if en else "TỔNG CỘNG").font = bold_font
+    _write_cell(ws_sum, tot_r, 2, "").font = bold_font
+    _write_cell(ws_sum, tot_r, 4, "").font = bold_font
+    for col_i, col_l in ((3, "C"), (5, "E"), (6, "F"), (7, "G")):
+        cell = _write_cell(ws_sum, tot_r, col_i, f"=SUM({col_l}2:{col_l}{tot_r-1})" if blocks_summary else 0, is_formula=bool(blocks_summary))
+        cell.font = bold_font
+        cell.number_format = "#,##0"
+        cell.alignment = Alignment(horizontal="right", vertical="center")
+
+    # Sheet 2: Doi Tuong 05 Khoi (includes MCNV, SupportPackage in-kind, Counterpart, Total)
     ws_hh = wb.create_sheet("01_DoiTuong_05Khoi")
     hide_pii = _is_viewer(user)
     hh_rows = []
-    for h in households:
-        vname = h.village.name_vi if h.village else ""
-        cname = h.village.commune.name_vi if h.village and h.village.commune else ""
+    for idx_h, h in enumerate(households, 2):
+        vname = h.village.name_en if (en and h.village and h.village.name_en) else (h.village.name_vi if h.village else "")
+        cname = h.village.commune.name_en if (en and h.village and h.village.commune and h.village.commune.name_en) else (h.village.commune.name_vi if h.village and h.village.commune else "")
+        pkg_sup = int(round(sum((p.support_cash_vnd or 0) + (p.support_inkind_value_vnd or 0) for p in h.support_packages)))
+        lm_sup = budget_by_hh.get(h.id, 0)
+        mcnv_val = lm_sup if lm_sup > 0 else pkg_sup
+        cp_val = int(round(sum(p.counterpart_vnd or 0 for p in h.support_packages)))
         hh_rows.append([
             h.cha_id or h.smart_id,
             h.target_group_code or "HO",
@@ -276,28 +533,149 @@ def export_consolidated_excel(db: Session = Depends(get_db), user=Depends(get_cu
             "***" if hide_pii else h.head_name,
             "***" if hide_pii else h.beneficiary_woman_name,
             h.model_type,
-            amt_by_hh.get(h.id, 0),
+            mcnv_val,
+            cp_val,
+            f"=H{idx_h}+I{idx_h}",
             h.status,
         ])
-    style_sheet(ws_hh, ["Mã Cha_ID", "Khối", "Xã", "Thôn", "Chủ hộ / Đại diện", "Phụ nữ hưởng lợi", "Mô hình", "Kinh phí (VNĐ)", "Trạng thái"], hh_rows)
+    style_sheet(
+        ws_hh,
+        [
+            "Cha_ID", "Block", "Commune", "Village", "Head / Representative", "Beneficiary Woman",
+            "Model", "MCNV Support (VND)", "Counterpart (VND)", "Total (VND)", "Status",
+        ] if en else [
+            "Mã Cha_ID", "Khối", "Xã", "Thôn", "Chủ hộ / Đại diện", "Phụ nữ hưởng lợi",
+            "Mô hình", "Kinh phí MCNV (VNĐ)", "Đối ứng (VNĐ)", "Tổng đầu tư (VNĐ)", "Trạng thái",
+        ],
+        hh_rows,
+        formula_cols={10},
+        num_cols={8, 9, 10},
+    )
 
-    # Sheet 3: Chi so M&E
+    # Sheet 3: Chi so M&E (catalog)
     ws_ind = wb.create_sheet("02_ChiSo_ME")
-    inds = db.query(MeIndicator).all()
-    style_sheet(ws_ind, ["Mã Chỉ Số", "Phạm Vi", "Nhóm", "Chu Kỳ", "Tên Chỉ Số", "ĐVT", "Baseline", "Mục Tiêu"],
-                [[i.code, i.scope, i.applicable_groups, i.frequency, i.name_vi, i.unit, i.baseline_value, i.target_value] for i in inds])
+    style_sheet(
+        ws_ind,
+        ["Code", "Scope", "Groups", "Frequency", "Indicator Name", "Unit", "Baseline", "Target"]
+        if en
+        else ["Mã Chỉ Số", "Phạm Vi", "Nhóm", "Chu Kỳ", "Tên Chỉ Số", "ĐVT", "Baseline", "Mục Tiêu"],
+        [
+            [
+                i["code"], i["scope"], i["applicable_groups"], i["frequency"],
+                i["name_en"] if en else i["name_vi"], i["unit"], i["baseline_value"], i["target_value"],
+            ]
+            for i in indicator_progress
+        ],
+    )
 
-    # Sheet 4: Hoat dong & Ngan sach
+    # Sheet 4: Hoat dong & Ke hoach
     ws_act = wb.create_sheet("03_HoatDong_KeHoach")
-    acts = db.query(ProjectActivity).all()
-    style_sheet(ws_act, ["Mã HĐ", "Tên Hoạt Động", "Khối", "Từ Ngày", "Đến Ngày", "Địa Điểm", "Chỉ Số Áp Dụng", "Nguồn Vốn", "Dự Toán (VNĐ)", "Trạng Thái"],
-                [[a.code, a.title_vi, a.target_group_code, a.start_date, a.end_date, a.location_detail, a.indicator_codes, a.budget_source, a.budget_planned, a.status] for a in acts])
+    style_sheet(
+        ws_act,
+        [
+            "Activity Code", "Activity Title", "Block", "Start Date", "End Date",
+            "Location", "Indicators", "Budget Source", "Planned (VND)", "Actual (VND)", "Status",
+        ] if en else [
+            "Mã HĐ", "Tên Hoạt Động", "Khối", "Từ Ngày", "Đến Ngày",
+            "Địa Điểm", "Chỉ Số Áp Dụng", "Nguồn Vốn", "Dự Toán (VNĐ)", "Thực Chi (VNĐ)", "Trạng Thái",
+        ],
+        [
+            [
+                a.code, (a.title_en or a.title_vi) if en else a.title_vi, a.target_group_code,
+                a.start_date, a.end_date, a.location_detail, a.indicator_codes,
+                a.budget_source, a.budget_planned, a.budget_actual, a.status,
+            ]
+            for a in activities
+        ],
+        num_cols={9, 10},
+    )
 
     # Sheet 5: Truong Thon
     ws_vl = wb.create_sheet("04_TruongThon")
-    vls = db.query(Village).all()
-    style_sheet(ws_vl, ["Mã Thôn", "Tên Thôn", "Thôn Cũ Gộp", "Tổng Hộ", "Hộ Nghèo", "Trưởng Thôn", "SĐT", "Địa Chỉ"],
-                [[v.short_code or v.code, v.name_vi, v.old_villages, v.total_households, v.poor_households, v.leader_name, v.leader_phone, v.leader_address] for v in vls])
+    style_sheet(
+        ws_vl,
+        ["Village Code", "Village Name", "Merged Old Villages", "Total HH", "Poor HH", "Village Leader", "Phone", "Address"]
+        if en
+        else ["Mã Thôn", "Tên Thôn", "Thôn Cũ Gộp", "Tổng Hộ", "Hộ Nghèo", "Trưởng Thôn", "SĐT", "Địa Chỉ"],
+        [
+            [
+                v.short_code or v.code, (v.name_en or v.name_vi) if en else v.name_vi, v.old_villages,
+                v.total_households, v.poor_households, v.leader_name,
+                "***" if hide_pii else v.leader_phone,
+                "***" if hide_pii else v.leader_address,
+            ]
+            for v in vls
+        ],
+        num_cols={4, 5},
+    )
+
+    # Sheet 6: Ngan sach chi tiet (referenced by Sheet 1 formulas)
+    ws_bi = wb.create_sheet("05_NganSach_ChiTiet")
+    style_sheet(
+        ws_bi,
+        ["Block", "Batch / Activity", "Category", "Source", "Planned (VND)", "Disbursed (VND)", "Notes"]
+        if en
+        else ["Khối", "Đợt / Hoạt động", "Hạng mục", "Nguồn vốn", "Dự toán (VNĐ)", "Đã giải ngân (VNĐ)", "Ghi chú"],
+        [
+            [b.target_group_code or "HO", b.dot_ho_tro, b.category, b.source, b.planned_vnd or 0, b.disbursed_vnd or 0, b.notes]
+            for b in budget_items
+        ],
+        num_cols={5, 6},
+    )
+
+    # Sheet 7: 06_ChiSo_ME_ThucDat — all 30 CS-* indicators vs MePeriodicRecord actual values
+    ws_me = wb.create_sheet("06_ChiSo_ME_ThucDat")
+    per_last = max(2, 1 + len(per_rows))
+    me_rows = []
+    for idx_m, ip in enumerate(indicator_progress, 2):
+        cnt_f = f"=COUNTIF('07_DuLieu_DinhKy'!$C$2:$C${per_last}, A{idx_m})"
+        sum_f = f"=SUMIF('07_DuLieu_DinhKy'!$C$2:$C${per_last}, A{idx_m}, '07_DuLieu_DinhKy'!$F$2:$F${per_last})"
+        me_rows.append([
+            ip["code"],
+            ip["scope"],
+            ip["applicable_groups"],
+            ip["name_en"] if en else ip["name_vi"],
+            ip["unit"],
+            ip["baseline_value"],
+            ip["target_value"],
+            cnt_f,
+            ip["latest_value"] if ip["latest_value"] is not None else "",
+            sum_f,
+            ip["actual_value"] if ip["actual_value"] is not None else (ip["latest_text"] or ""),
+            ip["pct_achieved"] if ip["pct_achieved"] is not None else "",
+            ip["latest_period"],
+            ip["latest_date"],
+            ip["latest_note"],
+        ])
+    style_sheet(
+        ws_me,
+        [
+            "Code", "Scope", "Groups", "Indicator Name", "Unit", "Baseline", "Target",
+            "Records (CT)", "Latest Value", "Sum Value (CT)", "Actual Value", "% Achieved",
+            "Latest Period", "Latest Date", "Notes",
+        ] if en else [
+            "Mã Chỉ Số", "Phạm Vi", "Nhóm", "Tên Chỉ Số", "ĐVT", "Baseline", "Mục Tiêu",
+            "Số bản ghi (CT)", "Giá trị mới nhất", "Tổng cộng (CT)", "Giá trị thực đạt", "% Đạt mục tiêu",
+            "Kỳ mới nhất", "Ngày thu thập", "Ghi chú",
+        ],
+        me_rows,
+        formula_cols={8, 10},
+        num_cols={8, 9, 10},
+    )
+
+    # Sheet 8: Raw Periodic Records (backing formulas in 06_ChiSo_ME_ThucDat)
+    ws_per = wb.create_sheet("07_DuLieu_DinhKy")
+    style_sheet(
+        ws_per,
+        ["Chat_ID", "Cha_ID", "Indicator Code", "Period", "Collected Date", "Numeric Value", "Text Value", "Unit", "Notes"]
+        if en
+        else ["Mã Chắt", "Mã Cha", "Mã Chỉ Số", "Kỳ thu thập", "Ngày thu thập", "Giá trị số", "Giá trị chữ", "ĐVT", "Ghi chú"],
+        [
+            [p.chat_id, p.cha_id, p.indicator_code, p.period_code, p.collected_date, p.value_num, p.value_text, p.unit, p.note]
+            for p in per_rows
+        ],
+        num_cols={6},
+    )
 
     buf = io.BytesIO()
     wb.save(buf)
@@ -833,7 +1211,7 @@ class LeaderIn(BaseModel):
 
 @router.post("/village-leaders")
 def create_village_leader(payload: LeaderIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
-    if user.role != "admin" and "manage_users" not in perms_of(user):
+    if not is_admin(user) and "manage_users" not in perms_of(user):
         require(user, "create")
     name_vi = (payload.name_vi or "").strip()
     if not name_vi:
@@ -868,6 +1246,7 @@ def create_village_leader(payload: LeaderIn, db: Session = Depends(get_db), user
 
 @router.get("/village-leaders")
 def list_village_leaders(db: Session = Depends(get_db), user=Depends(get_current_user)):
+    require(user, "view")
     villages = db.query(Village).order_by(Village.short_code, Village.id).all()
     return {
         "leaders": [
@@ -948,7 +1327,7 @@ def list_map_points(
 
 @router.put("/village-leaders/{village_id}")
 def update_village_leader(village_id: int, payload: LeaderIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
-    if user.role != "admin" and "manage_users" not in perms_of(user):
+    if not is_admin(user) and "manage_users" not in perms_of(user):
         require(user, "edit")
     v = db.query(Village).filter(Village.id == village_id).first()
     if not v:
@@ -976,7 +1355,7 @@ def update_village_leader(village_id: int, payload: LeaderIn, db: Session = Depe
 
 @router.delete("/village-leaders/{village_id}")
 def delete_village_leader(village_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
-    if user.role != "admin" and "manage_users" not in perms_of(user):
+    if not is_admin(user) and "manage_users" not in perms_of(user):
         require(user, "delete")
     v = db.query(Village).filter(Village.id == village_id).first()
     if not v:
@@ -1319,8 +1698,8 @@ async def create_photo_log(
     user=Depends(get_current_user),
 ):
     role_code = getattr(getattr(user, "role", None), "code", "") or ""
-    if role_code == "guest":
-        raise HTTPException(403, "Tài khoản khách chỉ có quyền xem")
+    if is_read_only_role(user):
+        raise HTTPException(403, "Tài khoản chỉ có quyền xem, không có quyền thêm/chụp ảnh")
     cp = None
     try:
         from auth import user_custom_perms
@@ -1329,10 +1708,12 @@ async def create_photo_log(
         cp = None
     photo_acts = (cp or {}).get("actions", {}).get("propoor_photos") if cp else None
     if isinstance(photo_acts, list):
-        if "create" not in photo_acts and "edit" not in photo_acts and role_code != "admin":
+        if "create" not in photo_acts and "edit" not in photo_acts and not is_admin(user):
             raise HTTPException(403, "Bạn chưa được phân quyền thêm/chụp ảnh")
-    elif role_code == "viewer" and "create" not in perms_of(user) and "edit" not in perms_of(user):
+    elif not is_admin(user) and "create" not in perms_of(user) and "edit" not in perms_of(user):
         raise HTTPException(403, "Tài khoản này chỉ có quyền xem, không có quyền thêm/chụp ảnh")
+    if commune_code:
+        require_commune(user, commune_code)
     blks = allowed_blocks_of(user)
     if blks and target_group_code not in blks:
         raise HTTPException(403, f"Bạn không có quyền thêm ảnh cho trụ cột {target_group_code}")
@@ -1396,11 +1777,12 @@ async def create_photo_log(
 
 @router.delete("/photo-logs/{photo_id}")
 def delete_photo_log(photo_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    if is_read_only_role(user):
+        raise HTTPException(403, "Tài khoản chỉ có quyền xem, không có quyền xóa ảnh")
     row = db.query(FieldPhotoLog).filter(FieldPhotoLog.id == photo_id).first()
     if not row:
         raise HTTPException(404, "Photo not found")
-    role_code = getattr(getattr(user, "role", None), "code", "") or ""
-    if role_code != "admin":
+    if not is_admin(user):
         if row.created_by != user.id:
             raise HTTPException(403, "Không có quyền xóa ảnh của người khác")
         age_sec = (datetime.utcnow() - row.created_at).total_seconds() if row.created_at else 999999

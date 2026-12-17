@@ -526,7 +526,7 @@ async function renderPropoorIndicators() {
           ${visPeriodic.map(p => `<tr>
             <td><b>${esc(p.chat_id)}</b></td>
             <td>
-              ${p.cha_id && can("view") ? `<b class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="openProfileByChaId('${esc(p.cha_id)}')">${esc(p.cha_id)}</b><a class="row-detail-only" href="javascript:void(0)" onclick="openProfileByChaId('${esc(p.cha_id)}')">👤 ${vi ? "Mở Hồ sơ thành viên →" : "Open Member Profile →"}</a>` : esc(p.cha_id)}
+              ${p.cha_id && can("view") ? `<b class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="openProfileByChaId('${escJs(p.cha_id)}')">${esc(p.cha_id)}</b><a class="row-detail-only" href="javascript:void(0)" onclick="openProfileByChaId('${escJs(p.cha_id)}')">👤 ${vi ? "Mở Hồ sơ thành viên →" : "Open Member Profile →"}</a>` : esc(p.cha_id)}
             </td>
             <td><b class="clickable" style="color:#1B5E20;" onclick="go('propoor_plan')">${esc(p.indicator_code)}</b></td>
             <td>${esc(p.period_code)}</td>
@@ -584,7 +584,7 @@ function filterPropoorIndicators() {
         <td>${esc(r.target_value)}</td>
         ${isPriv ? `<td style="white-space:nowrap">
           <button class="btn ghost sm" onclick="openIndicatorForm(${r.id})">✏️</button>
-          <button class="btn danger sm" onclick="deleteIndicator(${r.id}, '${esc(r.code)}')">🗑️</button>
+          <button class="btn danger sm" onclick="deleteIndicator(${r.id}, '${escJs(r.code)}')">🗑️</button>
         </td>` : ""}
       </tr>`;
     }).join("")}</tbody>
@@ -730,9 +730,14 @@ function periodicUseGps() {
 
 async function submitPeriodic(e, editId) {
   e.preventDefault();
+  const chaVal = val("dp-cha");
+  const matchedHh = (typeof S !== "undefined" && Array.isArray(S.households))
+    ? S.households.find(h => (h.cha_id && h.cha_id === chaVal) || (h.smart_id && h.smart_id === chaVal))
+    : null;
   const body = {
+    household_id: matchedHh ? matchedHh.id : null,
     indicator_code: val("dp-ind"),
-    cha_id: val("dp-cha"),
+    cha_id: chaVal,
     period_code: val("dp-period"),
     collected_date: val("dp-date"),
     value_num: val("dp-vnum") ? Number(val("dp-vnum")) : null,
@@ -1013,9 +1018,14 @@ function openActivityEvalForm(activityId, editId) {
   const actList = activeBlk
     ? (PP.activities || []).filter(a => a.target_group_code === activeBlk || a.target_group_code === "ALL")
     : (PP.activities || []);
-  const phases = vi
-    ? ["Theo hoạt động kế hoạch", "Đầu kỳ", "Giữa kỳ", "Cuối kỳ"]
-    : ["By Workplan Activity", "Baseline", "Midline", "Endline"];
+  // Always store canonical DB phase codes regardless of active UI language
+  const phases = [
+    { val: "Theo hoạt động kế hoạch", vi: "Theo hoạt động kế hoạch", en: "By Workplan Activity" },
+    { val: "Đầu kỳ (Baseline)", vi: "Đầu kỳ (Baseline)", en: "Baseline" },
+    { val: "Giữa kỳ (Midline)", vi: "Giữa kỳ (Midline)", en: "Midline" },
+    { val: "Cuối kỳ (Endline)", vi: "Cuối kỳ (Endline)", en: "Endline" },
+  ];
+  const curPhase = ev ? (ev.eval_phase || "") : "";
   const html = `
     <div class="modal-backdrop on" id="modal-pp-dynamic">
       <div class="modal-box pp-eval-modal" style="width:min(1140px, 96vw);max-width:1140px;max-height:92vh;overflow-y:auto">
@@ -1034,7 +1044,7 @@ function openActivityEvalForm(activityId, editId) {
             </div>
             <div><label class="fl">${vi ? "2. Giai đoạn đánh giá" : "Evaluation Phase"}</label>
               <select id="de-phase">
-                ${phases.map(ph => `<option value="${esc(ph)}" ${(ev && ev.eval_phase === ph) ? "selected" : ""}>${esc(ph)}</option>`).join("")}
+                ${phases.map(ph => `<option value="${esc(ph.val)}" ${(curPhase === ph.val || curPhase === ph.vi || curPhase === ph.en) ? "selected" : ""}>${esc(vi ? ph.vi : ph.en)}</option>`).join("")}
               </select>
             </div>
             <div><label class="fl">${vi ? "Ngày đánh giá" : "Evaluation Date"}</label><input type="date" id="de-date" value="${esc(ev ? ev.eval_date : today())}" required></div>
@@ -1291,7 +1301,7 @@ async function renderPropoorBudget() {
           let detailLink = "";
           if (isHoBatch) {
             const lbl = vi ? (b.dot_ho_tro === "ACT-2026-02" ? "Xem chi tiết 3 hộ Đợt 1 →" : "Xem chi tiết 42 hộ Đợt 2 →") : "View household breakdown →";
-            detailLink = `<div class="row-detail-ignore"><a href="javascript:void(0)" style="font-size:11.5px;color:#1B5E20;font-weight:700;" onclick="openHoPlansByBatch('${esc(b.dot_ho_tro)}')">👥 ${lbl}</a></div>`;
+            detailLink = `<div class="row-detail-ignore"><a href="javascript:void(0)" style="font-size:11.5px;color:#1B5E20;font-weight:700;" onclick="openHoPlansByBatch('${escJs(b.dot_ho_tro)}')">👥 ${lbl}</a></div>`;
           } else if (b.target_group_code === "THT") {
             detailLink = `<div class="row-detail-ignore"><a href="javascript:void(0)" style="font-size:11.5px;color:#1B5E20;font-weight:700;" onclick="openBlockView('THT','tht_portal')">🏢 ${vi ? "Xem chi tiết Tổ hợp tác →" : "View Cooperatives →"}</a></div>`;
           } else if (b.target_group_code === "NT") {

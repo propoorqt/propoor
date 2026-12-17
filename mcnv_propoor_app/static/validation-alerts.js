@@ -9,13 +9,18 @@
 
 (function () {
   const INT_IDS = new Set([
-    "f-members", "mr-round", "mr-prog", "de-prog", "da-bplan", "da-bact",
-    "db-plan", "db-disb", "dl-tot", "dl-poor", "dp-year",
-    "mn-m-children", "mn-m-served", "mn-i-age"
+    "f-members", "rnd-number", "rnd-progress", "de-pct",
+    "dl-tot", "dl-poor", "dp-year",
+    "mn-m-present", "mn-m-full", "mn-i-age"
+  ]);
+  const FORMATTED_MONEY_IDS = new Set([
+    "da-bplan", "da-bact", "db-plan", "db-disb",
+    "f-amount", "sup-cash", "sup-inkind-value", "sup-counterpart",
+    "op-fin-amt", "op-att-wage", "op-prod-val"
   ]);
   const DEC_IDS = new Set([
     "f-lat", "f-lng", "dp-lat", "dp-lng", "dp-vnum",
-    "sp-cash", "sp-kind", "sp-counter", "f-support", "mn-m-liters"
+    "sup-cash", "sup-inkind-value", "sup-counterpart", "f-amount", "mn-m-liters"
   ]);
 
   window.ppParseNum = function (val) {
@@ -80,7 +85,7 @@
     const el = e.target;
     if (!el || el.tagName !== "INPUT") return;
     clearInvalid(el);
-    if (el.dataset.calcReady === "1" || el.dataset.money === "1") return;
+    if (el.dataset.calcReady === "1" || el.dataset.money === "1" || FORMATTED_MONEY_IDS.has(el.id)) return;
 
     const isInt = el.dataset.num === "int" || INT_IDS.has(el.id);
     const isDec = el.dataset.num === "dec" || el.dataset.num === "coord" || DEC_IDS.has(el.id) || el.type === "number";
@@ -137,30 +142,47 @@
       if (!el || el.disabled) return true;
       const raw = (el.value || "").trim();
       if (!raw) return true;
-      if (integerOnly && /[.,]/.test(raw)) {
-        markInvalid(el, vi ? `${labelVi}: chỉ nhập số nguyên, không dùng dấu chấm/phẩy.` : `${labelEn}: integer only.`);
-        return false;
-      }
-      const n = window.ppParseNum(raw);
-      if (Number.isNaN(n)) {
-        markInvalid(el, vi ? `${labelVi}: chỉ được nhập số hợp lệ.` : `${labelEn}: must be a valid number.`);
-        return false;
+      const isMoneyField = FORMATTED_MONEY_IDS.has(id) || el.dataset.calcReady === "1" || el.dataset.money === "1";
+      let n;
+      if (isMoneyField) {
+        if (!/^[\d.,\s]+$/.test(raw)) {
+          markInvalid(el, vi ? `${labelVi}: chỉ được nhập số nguyên không âm hợp lệ.` : `${labelEn}: must be a valid non-negative integer.`);
+          return false;
+        }
+        const digits = raw.replace(/[.,\s]/g, "");
+        n = digits ? Number(digits) : NaN;
+        if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0) {
+          markInvalid(el, vi ? `${labelVi}: chỉ được nhập số nguyên không âm hợp lệ.` : `${labelEn}: must be a valid non-negative integer.`);
+          return false;
+        }
+      } else {
+        if (integerOnly && /[.,]/.test(raw)) {
+          markInvalid(el, vi ? `${labelVi}: chỉ nhập số nguyên, không dùng dấu chấm/phẩy.` : `${labelEn}: integer only.`);
+          return false;
+        }
+        n = window.ppParseNum(raw);
+        if (Number.isNaN(n)) {
+          markInvalid(el, vi ? `${labelVi}: chỉ được nhập số hợp lệ.` : `${labelEn}: must be a valid number.`);
+          return false;
+        }
       }
       if (n < min || n > max) {
-        markInvalid(el, vi ? `${labelVi} không hợp lý (phải từ ${min.toLocaleString("vi-VN")} đến ${max.toLocaleString("vi-VN")}).` : `${labelEn} out of realistic range (${min} - ${max}).`);
+        const loc = vi ? "vi-VN" : "en-US";
+        markInvalid(el, vi ? `${labelVi} không hợp lý (phải từ ${min.toLocaleString(loc)} đến ${max.toLocaleString(loc)}).` : `${labelEn} out of realistic range (${min.toLocaleString(loc)} - ${max.toLocaleString(loc)}).`);
         return false;
       }
       return true;
     };
 
     const rules = [
-      ["mr-prog", 0, 100, "Tiến độ (%)", "Progress (%)", true],
-      ["de-prog", 0, 100, "Tiến độ (%)", "Progress (%)", true],
-      ["f-members", 1, 25, "Số nhân khẩu", "Household size", true],
-      ["f-support", 0, 50000000000, "Kinh phí hỗ trợ (VNĐ)", "Support amount (VND)", false],
-      ["sp-cash", 0, 50000000000, "Tiền mặt (VNĐ)", "Cash (VND)", false],
-      ["sp-kind", 0, 50000000000, "Giá trị hiện vật (VNĐ)", "In-kind value (VND)", false],
-      ["sp-counter", 0, 50000000000, "Đối ứng (VNĐ)", "Counterpart (VND)", false],
+      ["rnd-progress", 0, 100, "Tiến độ (%)", "Progress (%)", true],
+      ["rnd-number", 1, 20, "Đợt giám sát", "Monitoring round", true],
+      ["de-pct", 0, 100, "Tiến độ (%)", "Progress (%)", true],
+      ["f-members", 1, 30, "Số nhân khẩu", "Household size", true],
+      ["f-amount", 0, 50000000000, "Kinh phí hỗ trợ (VNĐ)", "Support amount (VND)", true],
+      ["sup-cash", 0, 50000000000, "Tiền mặt (VNĐ)", "Cash (VND)", true],
+      ["sup-inkind-value", 0, 50000000000, "Giá trị hiện vật (VNĐ)", "In-kind value (VND)", true],
+      ["sup-counterpart", 0, 50000000000, "Đối ứng (VNĐ)", "Counterpart (VND)", true],
       ["da-bplan", 0, 50000000000, "Dự toán (VNĐ)", "Planned budget (VND)", true],
       ["da-bact", 0, 50000000000, "Thực chi (VNĐ)", "Actual budget (VND)", true],
       ["db-plan", 0, 50000000000, "Dự toán (VNĐ)", "Planned budget (VND)", true],
@@ -172,12 +194,28 @@
       ["dl-tot", 1, 5000, "Tổng số hộ", "Total households", true],
       ["dl-poor", 0, 5000, "Số hộ nghèo", "Poor households", true],
       ["dp-year", 2024, 2035, "Năm báo cáo", "Report year", true],
-      ["mn-m-children", 1, 500, "Sĩ số trẻ", "Total children", true],
-      ["mn-m-served", 0, 500, "Số trẻ uống sữa", "Children served", true],
+      ["mn-m-present", 0, 500, "Số trẻ có mặt", "Children present", true],
+      ["mn-m-full", 0, 500, "Số trẻ uống hết (150ml)", "Children drank full (150ml)", true],
       ["mn-m-liters", 0, 200, "Số lít sữa", "Milk liters", false],
     ];
     for (const r of rules) {
       if (!checkRange(...r)) return false;
+    }
+
+    // 2b. Password minimum length check (matching backend MIN_PASSWORD = 8)
+    const pwFields = form.querySelectorAll('#pw-new, #pw-confirm, #u-password, #reg-pass, #fp-newpass, input[type="password"][autocomplete="new-password"]');
+    for (const pwEl of pwFields) {
+      if (pwEl.disabled || pwEl.offsetParent === null) continue;
+      if (pwEl.value && pwEl.value.length < 8) {
+        markInvalid(pwEl, vi ? `${fieldLabel(pwEl)}: mật khẩu phải có ít nhất 8 ký tự.` : `${fieldLabel(pwEl)}: password must be at least 8 characters.`);
+        return false;
+      }
+    }
+    const pwNew = form.querySelector("#pw-new");
+    const pwConfirm = form.querySelector("#pw-confirm");
+    if (pwNew && pwConfirm && pwNew.offsetParent !== null && pwConfirm.offsetParent !== null && pwNew.value !== pwConfirm.value) {
+      markInvalid(pwConfirm, vi ? "Mật khẩu xác nhận không khớp." : "Confirm password does not match.");
+      return false;
     }
 
     // 3. Cross-field logic checks
@@ -195,10 +233,10 @@
       return false;
     }
 
-    const mnCh = form.querySelector("#mn-m-children");
-    const mnSv = form.querySelector("#mn-m-served");
+    const mnCh = form.querySelector("#mn-m-present");
+    const mnSv = form.querySelector("#mn-m-full");
     if (mnCh && mnSv && Number(mnSv.value || 0) > Number(mnCh.value || 0)) {
-      markInvalid(mnSv, vi ? "Số trẻ uống hết không thể vượt quá sĩ số!" : "Served count cannot exceed total children!");
+      markInvalid(mnSv, vi ? "Số trẻ uống hết không thể vượt quá số trẻ có mặt!" : "Drank-full count cannot exceed children present!");
       return false;
     }
 

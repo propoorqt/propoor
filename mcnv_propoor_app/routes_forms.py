@@ -274,6 +274,7 @@ def form_history(form_id: int, user: User = Depends(get_current_user), db: Sessi
 
 @router.get("/api/forms/{form_id}/docx")
 def form_docx(form_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require(user, "view")
     form = _accessible(db, user, form_id)
     content = build_docx(TEMPLATES[form.template_code], form_dict(db, form))
     audit(db, user, "EXPORT", "form_submissions", form.id, "docx")

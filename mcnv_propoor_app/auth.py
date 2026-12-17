@@ -86,9 +86,68 @@ def perms_of(user: User) -> set:
     return out
 
 
+def is_admin(user: User) -> bool:
+    return bool(user and user.role and user.role.code == "admin")
+
+
+def is_read_only_role(user: User) -> bool:
+    return bool(user and user.role and user.role.code in ("viewer", "director", "mcnv_observer", "guest"))
+
+
+def get_client_ip(request: Request) -> str:
+    """Extract client IP safely behind Nginx/LiteSpeed reverse proxy."""
+    real_ip = (request.headers.get("x-real-ip") or "").strip()
+    if real_ip:
+        return real_ip[:64]
+    fwd = (request.headers.get("x-forwarded-for") or "").strip()
+    if fwd:
+        return fwd.split(",")[0].strip()[:64]
+    return (request.client.host if request.client else "unknown")[:64]
+
+
 def require(user: User, *needed: str):
     if not perms_of(user) & set(needed):
         raise HTTPException(status_code=403, detail="Permission denied")
+
+
+def require_view(user: User, view_key: str, *needed_actions: str):
+    """Enforce both role permissions AND per-view custom_permissions_json on backend."""
+    if is_admin(user):
+        return
+    cp = user_custom_perms(user)
+    if cp:
+        views_list = cp.get("views")
+        if isinstance(views_list, list) and view_key and view_key not in views_list:
+            raise HTTPException(status_code=403, detail="View access denied")
+        if needed_actions:
+            acts_map = cp.get("actions") or {}
+            allowed = set(acts_map.get(view_key) or [])
+            if not (allowed & set(needed_actions)):
+                raise HTTPException(status_code=403, detail="Action denied for this module")
+        return
+    if needed_actions:
+        require(user, *needed_actions)
+
+
+def require_block(user: User, block_code: Optional[str]):
+    if not block_code or is_admin(user):
+        return
+    blks = allowed_blocks_of(user)
+    if blks and block_code.strip().upper() not in blks:
+        raise HTTPException(status_code=403, detail="Block is outside your assigned thematic groups")
+
+
+def require_commune(user: User, commune_code: Optional[str]):
+    if not commune_code or is_admin(user):
+        return
+    sc = scope_commune(user)
+    norm = commune_code.strip().upper()
+    if norm in ("HƯỚNG PHÙNG", "HUONG PHUNG"):
+        norm = "HP"
+    elif norm in ("HƯỚNG LẬP", "HUONG LAP"):
+        norm = "HL"
+    if sc and norm in ("HP", "HL") and norm != sc:
+        raise HTTPException(status_code=403, detail="Resource is outside your assigned commune")
 
 
 def scope_commune(user: User) -> Optional[str]:
@@ -124,6 +183,9 @@ def get_current_user(
         raise HTTPException(status_code=401, detail="User not found or inactive")
     if token in RESTRICTED_TOKENS and request.url.path not in _OPEN_WHEN_RESTRICTED:
         raise HTTPException(status_code=403, detail="password_change_required")
+    # Populate audit actor metadata on SQLAlchemy Session for DeletedRecordVault
+    db.info["actor_id"] = user.id
+    db.info["actor_name"] = user.full_name or user.username
     return user
 
 

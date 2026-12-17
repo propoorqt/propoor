@@ -6,22 +6,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#1B5E20">
   <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
   <title>PRO-POOR</title>
   <script>if(!localStorage.getItem("mcnv_token"))location.replace("/login");</script>
-  <nav class="pp-mob-bottom" id="pp-mob-bottom" aria-label="Điều hướng nhanh">
-    <button type="button" onclick="openPortal()"><span class="ico">🏠</span><span>Trang chủ</span></button>
-    <button type="button" data-mob-view="dashboard" onclick="go('dashboard')"><span class="ico">📊</span><span>Tổng quan</span></button>
-    <button type="button" data-mob-view="households" onclick="go('households')"><span class="ico">👥</span><span>Thành viên</span></button>
-    <button type="button" data-mob-view="map" onclick="go('map')"><span class="ico">🗺️</span><span>Bản đồ</span></button>
-    <button type="button" id="mob-btn-all" onclick="toggleMobileAllMenu()"><span class="ico">☰</span><span>Tất cả</span></button>
-  </nav>
   <script src="/static/vendor/chart.umd.js"></script>
   <link rel="stylesheet" href="/static/vendor/leaflet.css" />
   <script src="/static/vendor/leaflet.js"></script>
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.css" />
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.Default.css" />
   <script src="/static/vendor/leaflet.markercluster.js"></script>
-  <script src="/static/i18n.js?v=20261214-171"></script>
+  <script src="/static/i18n.js?v=20261217-172"></script>
   <style>
     :root {
       --g: #1B5E20;
@@ -2974,6 +2968,8 @@
         </svg></button>
         <div class="ribbon-dropdown" id="rd-settings"></div>
       </div>
+      <button type="button" class="btn-top" id="btn-fix-center" onclick="window.openFixCenter && openFixCenter()" title="Fix Center"
+        style="color:#B45309;border:1px solid #FDE68A;background:#FFFBEB;padding:5px 8px;display:flex;align-items:center;gap:4px;font-size:12.5px;font-weight:700;">🛠️ <span data-i18n="btn_fix_center">Fix Center</span></button>
       <button type="button" class="btn-top" id="btn-refresh-app" onclick="if(typeof checkSoftwareUpdate==='function'){checkSoftwareUpdate();}else{location.reload();}" title="Kiểm tra &amp; Cập nhật bản mới"
         style="color:#1B5E20;border:1px solid #CBD5E1;background:#F0FDF4;padding:5px 8px;display:flex;align-items:center;font-size:14px;">🔄</button>
       <button class="btn-top" id="btn-auth-action" onclick="logout()" data-i18n="logout"
@@ -3027,14 +3023,13 @@
         <aside class="map-panel" id="map-panel">
           <div class="sec">
             <div class="sec-t" data-i18n="map_filters"></div>
-            <div class="fld"><label class="fl">Khối / Block</label><select id="mf-block"
+            <div class="fld"><label class="fl" data-i18n="lbl_block">Khối / Block</label><select id="mf-block"
                 onchange="PP.activeBlock=this.value||'ALL';if($('f-block'))$('f-block').value=this.value;renderMap();">
-                <option value="">Tất cả 04 Chuyên đề</option>
-                <option value="THT">Tổ hợp tác</option>
-                <option value="HO">Hộ cá thể (SXNN &amp; phi NN)</option>
-                <option value="NT">SX&amp;KD Nông Trại</option>
-                <option value="MN">Trường Mầm non</option>
-                
+                <option value="" data-i18n="blk_all_4">Tất cả 04 Chuyên đề</option>
+                <option value="THT" data-i18n="blk_tht">Tổ hợp tác</option>
+                <option value="HO" data-i18n="blk_ho">Hộ cá thể (SXNN &amp; phi NN)</option>
+                <option value="NT" data-i18n="blk_nt">SX&amp;KD Nông Trại</option>
+                <option value="MN" data-i18n="blk_mn">Trường Mầm non</option>
               </select></div>
             <div class="fld"><label class="fl" data-i18n="f_commune"></label><select id="mf-commune"
                 onchange="mapFilterChanged('commune')"></select></div>
@@ -3125,7 +3120,7 @@
           <div class="map-bar" id="map-bar">
             <span class="info" id="map-bar-info"></span>
             <button class="btn sm" id="bar-finish" onclick="finishDraw()" data-i18n="tool_finish"></button>
-            <button class="btn ghost sm" id="bar-undo" onclick="undoDrawPoint()" style="display:none">↩️ Lùi 1 điểm</button>
+            <button class="btn ghost sm" id="bar-undo" onclick="undoDrawPoint()" style="display:none" data-i18n="map_undo_point">↩️ Lùi 1 điểm</button>
             <button class="btn ghost sm" id="bar-gps" onclick="pickGps()" data-i18n="pick_use_gps"></button>
             <button class="btn danger sm" onclick="cancelAction()" data-i18n="tool_cancel"></button>
           </div>
@@ -3163,7 +3158,7 @@
           <div id="hl-tht-filter-slot" class="excel-inline-slot" data-hide-count="1" style="display:none;margin-left:0;flex:1 1 200px;max-width:340px;justify-content:flex-start;"></div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-left:auto;">
             <span id="hl-tht-top-actions" style="display:none;gap:6px;flex-wrap:wrap;align-items:center;"></span>
-            <button type="button" class="btn ghost sm" id="mob-hh-filter-btn" onclick="document.querySelector('#v-households .filters')?.classList.toggle('mob-open')">🔽 Bộ lọc</button>
+            <button type="button" class="btn ghost sm" id="mob-hh-filter-btn" onclick="document.querySelector('#v-households .filters')?.classList.toggle('mob-open')" data-i18n="btn_filters">🔽 Bộ lọc</button>
             <button class="btn ghost sm" id="btn-export-filtered" onclick="exportFiltered()" data-i18n="btn_export_filtered"></button>
             <button class="btn sm" id="btn-add-hh" onclick="openHhForm()" data-i18n="btn_add_hh2"></button>
           </div>
@@ -3171,12 +3166,11 @@
         <div class="filters">
           <input type="text" id="hl-q" data-i18n-ph="hh_search_ph" oninput="renderHouseholds()">
           <select id="f-block" onchange="PP.activeBlock=this.value||'ALL';renderBlocksBar();renderHouseholds()">
-            <option value="">Tất cả 04 Chuyên đề</option>
-            <option value="THT">Tổ hợp tác</option>
-            <option value="HO">Hộ cá thể (SXNN &amp; phi NN)</option>
-            <option value="NT">SX&amp;KD Nông Trại</option>
-            <option value="MN">Trường Mầm non</option>
-            
+            <option value="" data-i18n="blk_all_4">Tất cả 04 Chuyên đề</option>
+            <option value="THT" data-i18n="blk_tht">Tổ hợp tác</option>
+            <option value="HO" data-i18n="blk_ho">Hộ cá thể (SXNN &amp; phi NN)</option>
+            <option value="NT" data-i18n="blk_nt">SX&amp;KD Nông Trại</option>
+            <option value="MN" data-i18n="blk_mn">Trường Mầm non</option>
           </select>
           <select id="hl-commune" data-all="f_commune" onchange="hlCommuneChanged()"></select>
           <select id="hl-village" data-all="f_village" onchange="renderHouseholds()"></select>
@@ -3197,7 +3191,7 @@
                 <th data-i18n="th_village"></th>
                 <th data-i18n="th_head"></th>
                 <th data-i18n="th_woman"></th>
-                <th>Ảnh &amp; SĐT</th>
+                <th data-i18n="th_photo_phone">Ảnh &amp; SĐT</th>
                 <th data-i18n="th_activity"></th>
                 <th class="num" data-i18n="th_budget"></th>
                 <th class="num" data-i18n="th_delivered"></th>
@@ -3220,8 +3214,8 @@
           <h2 style="margin:0;white-space:nowrap;"><span data-i18n="me_title"></span> <span id="me-count" style="font-size:15px;font-weight:700;color:#107C41;"></span></h2>
           <div id="me-filter-slot" class="excel-inline-slot" data-hide-count="1" style="margin-left:0;flex:1 1 200px;max-width:340px;justify-content:flex-start;"></div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-left:auto;">
-            <button type="button" class="btn sm" id="btn-me-add-round" onclick="openMeQuickRound()">+ Ghi nhận Thăm hộ</button>
-            <button type="button" class="btn ghost sm" id="btn-me-add-act" onclick="if(typeof openActivityForm==='function'){openActivityForm();}else{go('propoor_plan');}">+ Tạo Hoạt động</button>
+            <button type="button" class="btn sm" id="btn-me-add-round" onclick="openMeQuickRound()" data-i18n="btn_me_add_round">+ Ghi nhận Thăm hộ</button>
+            <button type="button" class="btn ghost sm" id="btn-me-add-act" onclick="if(typeof openActivityForm==='function'){openActivityForm();}else{go('propoor_plan');}" data-i18n="btn_me_add_act">+ Tạo Hoạt động</button>
             <button class="btn ghost sm" id="btn-export-xlsx-me" onclick="downloadXlsx()" data-i18n="rep_export_xlsx_btn"></button>
           </div>
         </div>
@@ -3526,7 +3520,7 @@
               value="4" required></div>
           <div><label class="fl" data-i18n="fm_phone"></label><input type="text" id="f-phone" maxlength="30"></div>
           <div id="f-photo-wrap">
-            <label class="fl">Ảnh đại diện hộ gia đình</label>
+            <label class="fl" data-i18n="fm_hh_photo">Ảnh đại diện hộ gia đình</label>
             <div style="display:flex;align-items:center;gap:8px;">
               <div id="f-photo-preview" style="width:42px;height:42px;border-radius:8px;background:#F1F5F9;border:1px solid #CBD5E1;display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;font-size:18px;">🏡</div>
               <input type="file" id="f-photo-file" accept="image/*" style="font-size:12px;max-width:100%;">
@@ -3560,12 +3554,11 @@
           </div>
           <div><label class="fl" data-i18n="fm_stage"></label><select id="f-stage"></select></div>
           <div><label class="fl" data-i18n="fm_hhstatus"></label><select id="f-hhstatus"></select></div>
-          <div class="full"><label class="fl">Khối đối tượng / Target Block</label><select id="f-target-group">
-              <option value="THT">Tổ hợp tác</option>
-              <option value="HO">Hộ cá thể (SXNN &amp; phi NN)</option>
-              <option value="NT">SX&amp;KD Nông Trại</option>
-              <option value="MN">Trường Mầm non</option>
-              
+          <div class="full"><label class="fl" data-i18n="fm_target_block">Khối đối tượng / Target Block</label><select id="f-target-group">
+              <option value="THT" data-i18n="blk_tht">Tổ hợp tác</option>
+              <option value="HO" data-i18n="blk_ho">Hộ cá thể (SXNN &amp; phi NN)</option>
+              <option value="NT" data-i18n="blk_nt">SX&amp;KD Nông Trại</option>
+              <option value="MN" data-i18n="blk_mn">Trường Mầm non</option>
             </select></div>
           <div class="full" id="f-support-wrap" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
             <div class="full muted" style="font-size:12px;grid-column:1/-1" data-i18n="fm_initial_support_hint"></div>
@@ -3578,7 +3571,7 @@
           <div class="full" id="f-open-plan-wrap" style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:6px;padding:8px 12px;">
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:600;color:#166534;">
               <input type="checkbox" id="f-open-plan" checked style="width:16px;height:16px;">
-              <span>📋 Tiếp tục lập Kế hoạch Sản xuất, Dự toán chi phí &amp; Phân tích rủi ro ngay sau khi lưu hộ</span>
+              <span data-i18n="fm_open_plan_next">📋 Tiếp tục lập Kế hoạch Sản xuất, Dự toán chi phí &amp; Phân tích rủi ro ngay sau khi lưu hộ</span>
             </label>
           </div>
         </div>
@@ -3621,10 +3614,10 @@
       <form onsubmit="submitRoundForm(event)">
         <div class="form-grid">
           <div><label class="fl" data-i18n="rnd_number"></label><select id="rnd-number">
-              <option value="1">Đợt 1 (Đầu kỳ)</option>
-              <option value="2">Đợt 2 (Giữa kỳ)</option>
-              <option value="3">Đợt 3 (Theo dõi)</option>
-              <option value="4">Đợt 4 (Cuối kỳ)</option>
+              <option value="1" data-i18n="rnd_opt_1">Đợt 1 (Đầu kỳ)</option>
+              <option value="2" data-i18n="rnd_opt_2">Đợt 2 (Giữa kỳ)</option>
+              <option value="3" data-i18n="rnd_opt_3">Đợt 3 (Theo dõi)</option>
+              <option value="4" data-i18n="rnd_opt_4">Đợt 4 (Cuối kỳ)</option>
             </select></div>
           <div><label class="fl" data-i18n="rnd_date"></label><input type="date" id="rnd-date" required onchange="suggestDue()"></div>
           <div><label class="fl" data-i18n="rnd_officer"></label><input type="text" id="rnd-officer" maxlength="120" required></div>
@@ -3640,13 +3633,13 @@
           </div>
           <div class="full"><label class="fl" data-i18n="rnd_health"></label>
             <select id="rnd-health" required>
-              <option value="Phát triển tốt">Phát triển tốt</option>
-              <option value="Ổn định">Ổn định</option>
-              <option value="Bình thường">Bình thường</option>
-              <option value="Chậm phát triển">Chậm phát triển</option>
-              <option value="Có dấu hiệu bệnh">Có dấu hiệu bệnh</option>
-              <option value="Cảnh báo thiếu nước">Cảnh báo thiếu nước</option>
-              <option value="Ngừng / Rủi ro">Ngừng / Rủi ro</option>
+              <option value="Phát triển tốt" data-i18n="rnd_health_1">Phát triển tốt</option>
+              <option value="Ổn định" data-i18n="rnd_health_2">Ổn định</option>
+              <option value="Bình thường" data-i18n="rnd_health_3">Bình thường</option>
+              <option value="Chậm phát triển" data-i18n="rnd_health_4">Chậm phát triển</option>
+              <option value="Có dấu hiệu bệnh" data-i18n="rnd_health_5">Có dấu hiệu bệnh</option>
+              <option value="Cảnh báo thiếu nước" data-i18n="rnd_health_6">Cảnh báo thiếu nước</option>
+              <option value="Ngừng / Rủi ro" data-i18n="rnd_health_7">Ngừng / Rủi ro</option>
             </select>
           </div>
           <div><label class="fl" data-i18n="rnd_frequency"></label><select id="rnd-frequency" onchange="suggestDue()"></select></div>
@@ -3663,31 +3656,25 @@
           </div>
           <div class="full"><label class="fl" data-i18n="rnd_needs"></label>
             <select id="rnd-needs">
-              <option value="Không">Không cần hỗ trợ thêm</option>
-              <option value="Tập huấn kỹ thuật">Tập huấn kỹ thuật</option>
-              <option value="Vắc-xin / Thú y">Vắc-xin / Thú y</option>
-              <option value="Bổ sung giống / Vật tư">Bổ sung giống / Vật tư</option>
-              <option value="Kết nối đầu ra / Tiêu thụ">Kết nối đầu ra / Tiêu thụ</option>
-              <option value="Hỗ trợ vốn / Khác">Hỗ trợ vốn / Khác</option>
+              <option value="Không" data-i18n="rnd_need_0">Không cần hỗ trợ thêm</option>
+              <option value="Tập huấn kỹ thuật" data-i18n="rnd_need_1">Tập huấn kỹ thuật</option>
+              <option value="Vắc-xin / Thú y" data-i18n="rnd_need_2">Vắc-xin / Thú y</option>
+              <option value="Bổ sung giống / Vật tư" data-i18n="rnd_need_3">Bổ sung giống / Vật tư</option>
+              <option value="Kết nối đầu ra / Tiêu thụ" data-i18n="rnd_need_4">Kết nối đầu ra / Tiêu thụ</option>
+              <option value="Hỗ trợ vốn / Khác" data-i18n="rnd_need_5">Hỗ trợ vốn / Khác</option>
             </select>
           </div>
           <div class="full" id="rnd-overwrite" style="color:var(--warn);font-size:12.5px" data-i18n="rnd_overwrite_hint"></div>
-          <div class="full" id="f-open-plan-wrap" style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:6px;padding:8px 12px;">
-            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:600;color:#166534;">
-              <input type="checkbox" id="f-open-plan" checked style="width:16px;height:16px;">
-              <span>📋 Tiếp tục lập Kế hoạch Sản xuất, Dự toán chi phí &amp; Phân tích rủi ro ngay sau khi lưu hộ</span>
-            </label>
-          </div>
         </div>
         <div class="form-actions">
-          <button type="button" id="rnd-gps-btn" class="btn ghost sm" onclick="roundUseGps()" style="margin-right:auto">📍 Lấy GPS hiện tại</button>
+          <button type="button" id="rnd-gps-btn" class="btn ghost sm" onclick="roundUseGps()" style="margin-right:auto" data-i18n="btn_use_gps_now">📍 Lấy GPS hiện tại</button>
           <button type="button" class="btn ghost" onclick="closeModal('modal-round')"
             data-i18n="common_cancel"></button>
           <button type="submit" class="btn" data-i18n="common_save"></button>
         </div>
         <div class="form-grid" style="margin-top:8px;">
-          <div><label class="fl" id="rnd-lat-lbl">Vĩ độ GPS</label><input type="number" step="any" id="rnd-lat" placeholder="16.7421"></div>
-          <div><label class="fl" id="rnd-lng-lbl">Kinh độ GPS</label><input type="number" step="any" id="rnd-lng" placeholder="106.6124"></div>
+          <div><label class="fl" id="rnd-lat-lbl" data-i18n="lbl_gps_lat">Vĩ độ GPS</label><input type="number" step="any" id="rnd-lat" placeholder="16.7421"></div>
+          <div><label class="fl" id="rnd-lng-lbl" data-i18n="lbl_gps_lng">Kinh độ GPS</label><input type="number" step="any" id="rnd-lng" placeholder="106.6124"></div>
         </div>
       </form>
     </div>
@@ -3708,12 +3695,6 @@
           <div><label class="fl" data-i18n="fm_counterpart_vnd"></label><input type="number" id="sup-counterpart" min="0" step="1000"></div>
           <div><label class="fl" data-i18n="prof_disb_status"></label><select id="sup-status"></select></div>
           <div><label class="fl" data-i18n="sup_date"></label><input type="date" id="sup-date"></div>
-          <div class="full" id="f-open-plan-wrap" style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:6px;padding:8px 12px;">
-            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:600;color:#166534;">
-              <input type="checkbox" id="f-open-plan" checked style="width:16px;height:16px;">
-              <span>📋 Tiếp tục lập Kế hoạch Sản xuất, Dự toán chi phí &amp; Phân tích rủi ro ngay sau khi lưu hộ</span>
-            </label>
-          </div>
         </div>
         <div class="form-actions">
           <button type="button" class="btn ghost" onclick="closeModal('modal-support')" data-i18n="common_cancel"></button>
@@ -3734,9 +3715,9 @@
         <label class="fl" data-i18n="acc_pw_current"></label>
         <input type="password" id="pw-current" autocomplete="current-password" required style="margin-bottom:10px">
         <label class="fl" data-i18n="acc_pw_new"></label>
-        <input type="password" id="pw-new" autocomplete="new-password" minlength="6" required style="margin-bottom:10px">
+        <input type="password" id="pw-new" autocomplete="new-password" minlength="8" required style="margin-bottom:10px">
         <label class="fl" data-i18n="acc_pw_confirm"></label>
-        <input type="password" id="pw-confirm" autocomplete="new-password" minlength="6" required>
+        <input type="password" id="pw-confirm" autocomplete="new-password" minlength="8" required>
         <div class="form-actions">
           <button type="button" class="btn ghost" onclick="closeModal('modal-pw')" data-i18n="common_cancel"></button>
           <button type="submit" class="btn" data-i18n="common_save"></button>
@@ -3772,12 +3753,6 @@
               data-i18n="pick_use_gps"></button>
             <p class="muted" style="font-size:12px;margin-top:4px" data-i18n="media_watermark_hint"></p>
           </div>
-          <div class="full" id="f-open-plan-wrap" style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:6px;padding:8px 12px;">
-            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:600;color:#166534;">
-              <input type="checkbox" id="f-open-plan" checked style="width:16px;height:16px;">
-              <span>📋 Tiếp tục lập Kế hoạch Sản xuất, Dự toán chi phí &amp; Phân tích rủi ro ngay sau khi lưu hộ</span>
-            </label>
-          </div>
         </div>
         <div class="form-actions">
           <button type="button" class="btn ghost" onclick="closeModal('modal-media')"
@@ -3799,14 +3774,14 @@
           <div><label class="fl" data-i18n="th_username"></label><input type="text" id="u-username" required
               minlength="3" maxlength="64"></div>
           <div><label class="fl" id="u-password-lbl"></label><input type="password" id="u-password" required
-              autocomplete="new-password" minlength="6"></div>
+              autocomplete="new-password" minlength="8"></div>
           <div class="full"><label class="fl" data-i18n="th_fullname"></label><input type="text" id="u-fullname"
               required></div>
           <div><label class="fl" data-i18n="usr_email"></label><input type="email" id="u-email"></div>
           <div><label class="fl" data-i18n="fm_phone"></label><input type="text" id="u-phone"></div>
-          <div class="full"><label class="fl">Địa chỉ</label><input type="text" id="u-address" placeholder="Thôn / Xã / Địa chỉ liên hệ"></div>
+          <div class="full"><label class="fl" data-i18n="usr_address">Địa chỉ</label><input type="text" id="u-address" data-i18n-ph="usr_address_ph" placeholder="Thôn / Xã / Địa chỉ liên hệ"></div>
           <div class="full" id="u-avatar-wrap">
-            <label class="fl">Ảnh đại diện tài khoản</label>
+            <label class="fl" data-i18n="usr_avatar">Ảnh đại diện tài khoản</label>
             <div style="display:flex;align-items:center;gap:10px;">
               <div id="u-avatar-preview" style="width:48px;height:48px;border-radius:50%;background:#E2E8F0;border:2px solid #BBF7D0;display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;font-size:20px;">👤</div>
               <input type="file" id="u-avatar-file" accept="image/*" style="font-size:12px;">
@@ -3817,12 +3792,6 @@
           <div class="full" id="u-active-wrap"><label><input type="checkbox" id="u-active" checked> <span
                 data-i18n="usr_active"></span></label></div>
           <div class="full" id="u-perm-matrix"></div>
-          <div class="full" id="f-open-plan-wrap" style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:6px;padding:8px 12px;">
-            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:600;color:#166534;">
-              <input type="checkbox" id="f-open-plan" checked style="width:16px;height:16px;">
-              <span>📋 Tiếp tục lập Kế hoạch Sản xuất, Dự toán chi phí &amp; Phân tích rủi ro ngay sau khi lưu hộ</span>
-            </label>
-          </div>
         </div>
         <div class="form-actions">
           <button type="button" class="btn ghost" onclick="closeModal('modal-user')" data-i18n="common_cancel"></button>
@@ -3832,22 +3801,31 @@
     </div>
   </div>
 
+  <nav class="pp-mob-bottom" id="pp-mob-bottom" aria-label="Điều hướng nhanh">
+    <button type="button" onclick="openPortal()"><span class="ico">🏠</span><span data-i18n="mob_home">Trang chủ</span></button>
+    <button type="button" data-mob-view="dashboard" onclick="go('dashboard')"><span class="ico">📊</span><span data-i18n="mob_overview">Tổng quan</span></button>
+    <button type="button" data-mob-view="households" onclick="go('households')"><span class="ico">👥</span><span data-i18n="mob_members">Thành viên</span></button>
+    <button type="button" data-mob-view="map" onclick="go('map')"><span class="ico">🗺️</span><span data-i18n="mob_map">Bản đồ</span></button>
+    <button type="button" id="mob-btn-all" onclick="toggleMobileAllMenu()"><span class="ico">☰</span><span data-i18n="mob_all">Tất cả</span></button>
+  </nav>
+
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261214-171" />
-  <script src="/static/app.js?v=20261214-171"></script>
-  <script src="/static/calculator-money.js?v=20261214-171"></script>
-  <script src="/static/validation-alerts.js?v=20261214-171"></script>
-  <script src="/static/photo-logs.js?v=20261214-171"></script>
-  <script src="/static/operations-suite.js?v=20261214-171"></script>
-  <script src="/static/propoor-blocks.js?v=20261214-171"></script>
-  <script src="/static/mn-kindergarten.js?v=20261214-171"></script>
-  <script src="/static/ho-plans.js?v=20261214-171"></script>
-  <script src="/static/forms.js"></script>
-  <script src="/static/safety-ui.js"></script>
-  <script src="/static/offline.js"></script>
-  <script src="/static/ai/ai-knowledge.js"></script>
-  <script src="/static/ai/ai-copilot.js?v=20261204-80"></script>
-  <script src="/static/ai/mcnv-ai.js?v=20261204-80"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261217-172" />
+  <script src="/static/app.js?v=20261217-172"></script>
+  <script src="/static/calculator-money.js?v=20261217-172"></script>
+  <script src="/static/validation-alerts.js?v=20261217-172"></script>
+  <script src="/static/photo-logs.js?v=20261217-172"></script>
+  <script src="/static/operations-suite.js?v=20261217-172"></script>
+  <script src="/static/propoor-blocks.js?v=20261217-172"></script>
+  <script src="/static/mn-kindergarten.js?v=20261217-172"></script>
+  <script src="/static/ho-plans.js?v=20261217-172"></script>
+  <script src="/static/forms.js?v=20261217-172"></script>
+  <script src="/static/safety-ui.js?v=20261217-172"></script>
+  <script src="/static/offline.js?v=20261217-172"></script>
+  <script src="/static/fix-center.js?v=20261217-172"></script>
+  <script src="/static/ai/ai-knowledge.js?v=20261217-172"></script>
+  <script src="/static/ai/ai-copilot.js?v=20261217-172"></script>
+  <script src="/static/ai/mcnv-ai.js?v=20261217-172"></script>
 </body>
 
 </html>

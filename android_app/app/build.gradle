@@ -2,6 +2,14 @@ plugins {
     id 'com.android.application'
 }
 
+def localProps = new Properties()
+def localPropsFile = rootProject.file("local.properties")
+if (localPropsFile.exists()) {
+    localPropsFile.withInputStream { localProps.load(it) }
+}
+def propoorStorePassword = localProps.getProperty("PROPOOR_STORE_PASSWORD") ?: System.getenv("PROPOOR_STORE_PASSWORD") ?: ""
+def propoorKeyPassword = localProps.getProperty("PROPOOR_KEY_PASSWORD") ?: System.getenv("PROPOOR_KEY_PASSWORD") ?: ""
+
 android {
     namespace 'vn.mcnv.propoor'
     compileSdk 35
@@ -10,8 +18,8 @@ android {
         applicationId "vn.mcnv.propoor"
         minSdk 24
         targetSdk 35
-        versionCode 136
-        versionName "1.3.6"
+        versionCode 137
+        versionName "1.3.7"
     }
 
     buildFeatures {
@@ -21,9 +29,9 @@ android {
     signingConfigs {
         release {
             storeFile file("propoor-release.jks")
-            storePassword "Propoor2026!"
+            storePassword propoorStorePassword
             keyAlias "propoor"
-            keyPassword "Propoor2026!"
+            keyPassword propoorKeyPassword
         }
     }
 

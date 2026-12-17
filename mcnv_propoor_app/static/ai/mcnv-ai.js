@@ -81,19 +81,34 @@
           `• Số đợt giám sát đã ghi nhận: ${rounds}`
         ];
         if (d.livelihood && d.livelihood.disbursement_status) {
-          lines.push(`• Giải ngân: ${d.livelihood.disbursement_status}`);
+          lines.push(en ? `• Disbursement: ${d.livelihood.disbursement_status}` : `• Giải ngân: ${d.livelihood.disbursement_status}`);
         }
         return lines.join("\n");
       }
     },
     {
       id: "project_kpis",
-      keywords: ["tong quan", "kpi", "bao nhieu ho", "tien do", "ngan sach", "thong ke"],
+      keywords: ["tong quan", "kpi", "bao nhieu ho", "tien do", "ngan sach", "thong ke", "overview", "budget", "summary", "how many"],
       minScore: 1,
       answer: function (ctx) {
+        const en = isEn();
         const k = ctx && ctx.kpis;
         if (!k) {
-          return "Dữ liệu KPI chưa nạp xong. Bạn vui lòng đợi trang tải xong bảng điều khiển rồi thử lại.";
+          return en
+            ? "KPI data is still loading. Please wait until the dashboard finishes loading and try again."
+            : "Dữ liệu KPI chưa nạp xong. Bạn vui lòng đợi trang tải xong bảng điều khiển rồi thử lại.";
+        }
+        if (en) {
+          return (
+            "MCNV PRO-POOR M&E PROJECT OVERVIEW:\n" +
+            `• Total households: ${fmtNum(k.total_households)} / target ${fmtNum(k.target_households)}\n` +
+            `• Verified: ${fmtNum(k.verified_households)} / ${fmtNum(k.total_households)}\n` +
+            `• Total support budget: ${fmtNum(k.total_budget_m)}M VND\n` +
+            `• Women-headed households: ${k.woman_headed_pct}%\n` +
+            `• Monitored: ${fmtNum(k.monitored_households)} | Pending: ${fmtNum(k.not_monitored_households)}\n` +
+            `• Delayed: ${fmtNum(k.delayed_households)} | Risk alerts: ${fmtNum(k.risk_alerts)}\n` +
+            `• Missing GPS: ${fmtNum(k.unlocated_households)}`
+          );
         }
         return (
           "TỔNG QUAN DỰ ÁN MCNV PRO-POOR M&E:\n" +
@@ -109,58 +124,59 @@
     },
     {
       id: "attention_and_gps",
-      keywords: ["can chu y", "chua co toa do", "thieu gps", "cham tien do", "rui ro", "canh bao"],
+      keywords: ["can chu y", "chua co toa do", "thieu gps", "cham tien do", "rui ro", "canh bao", "attention", "missing gps", "delayed", "risk"],
       minScore: 1,
       answer: function (ctx) {
+        const en = isEn();
         const k = ctx && ctx.kpis;
         const att = (ctx && ctx.attention) || [];
-        const lines = ["TÌNH TRẠNG CẦN CHÚ Ý & THIẾU GPS:"];
+        const lines = [en ? "ATTENTION & MISSING GPS STATUS:" : "TÌNH TRẠNG CẦN CHÚ Ý & THIẾU GPS:"];
         if (k) {
-          lines.push(`• Hộ chưa giám sát M&E: ${fmtNum(k.not_monitored_households)}`);
-          lines.push(`• Hộ chậm tiến độ: ${fmtNum(k.delayed_households)}`);
-          lines.push(`• Cảnh báo rủi ro: ${fmtNum(k.risk_alerts)}`);
-          lines.push(`• Hộ chưa định vị GPS: ${fmtNum(k.unlocated_households)}`);
+          lines.push(en ? `• Unmonitored households: ${fmtNum(k.not_monitored_households)}` : `• Hộ chưa giám sát M&E: ${fmtNum(k.not_monitored_households)}`);
+          lines.push(en ? `• Delayed households: ${fmtNum(k.delayed_households)}` : `• Hộ chậm tiến độ: ${fmtNum(k.delayed_households)}`);
+          lines.push(en ? `• Risk alerts: ${fmtNum(k.risk_alerts)}` : `• Cảnh báo rủi ro: ${fmtNum(k.risk_alerts)}`);
+          lines.push(en ? `• Households missing GPS: ${fmtNum(k.unlocated_households)}` : `• Hộ chưa định vị GPS: ${fmtNum(k.unlocated_households)}`);
         }
         if (att.length) {
-          lines.push(`\nTop ${Math.min(5, att.length)} hộ trong danh sách cần ưu tiên xử lý:`);
+          lines.push(en ? `\nTop ${Math.min(5, att.length)} priority households:` : `\nTop ${Math.min(5, att.length)} hộ trong danh sách cần ưu tiên xử lý:`);
           att.slice(0, 5).forEach((a) => {
-            lines.push(`- ${a.smart_id} (${a.head_name}): tiến độ ${a.progress}%`);
+            lines.push(en ? `- ${a.smart_id} (${a.head_name}): progress ${a.progress}%` : `- ${a.smart_id} (${a.head_name}): tiến độ ${a.progress}%`);
           });
         } else {
-          lines.push("• Hiện chưa có hộ nào nằm trong danh sách cảnh báo ưu tiên.");
+          lines.push(en ? "• No priority alert households right now." : "• Hiện chưa có hộ nào nằm trong danh sách cảnh báo ưu tiên.");
         }
         return lines.join("\n");
       }
     },
     {
       id: "me_workflow",
-      keywords: ["m&e", "dot giam sat", "minh chung", "tai anh", "watermark", "am thanh", "cham diem"],
+      keywords: ["m&e", "dot giam sat", "minh chung", "tai anh", "watermark", "am thanh", "cham diem", "monitoring", "photo", "evidence"],
       minScore: 1,
-      answer:
-        "QUY TRÌNH GIÁM SÁT M&E & TẢI MINH CHỨNG:\n" +
-        "1. Mở hồ sơ một hộ (từ danh sách hộ, bản đồ hoặc mục M&E).\n" +
-        "2. Bấm '+ Ghi nhận đợt giám sát': ngày, cán bộ, tiến độ (%), kết quả, khó khăn, nhu cầu hỗ trợ và hạn cập nhật tiếp theo.\n" +
-        "3. Bấm '+ Tải ảnh/ghi âm' để gắn minh chứng vào đúng đợt; có thể đóng dấu tọa độ + thời gian lên ảnh."
+      answer: function () {
+        return isEn()
+          ? "M&E MONITORING & EVIDENCE WORKFLOW:\n1. Open a household profile (from list, map, or M&E view).\n2. Click '+ Record Monitoring Round': date, officer, progress %, status, challenges, support needs, and next due date.\n3. Click '+ Upload Photo/Audio' to attach field evidence with optional GPS + timestamp watermark."
+          : "QUY TRÌNH GIÁM SÁT M&E & TẢI MINH CHỨNG:\n1. Mở hồ sơ một hộ (từ danh sách hộ, bản đồ hoặc mục M&E).\n2. Bấm '+ Ghi nhận đợt giám sát': ngày, cán bộ, tiến độ (%), kết quả, khó khăn, nhu cầu hỗ trợ và hạn cập nhật tiếp theo.\n3. Bấm '+ Tải ảnh/ghi âm' để gắn minh chứng vào đúng đợt; có thể đóng dấu tọa độ + thời gian lên ảnh.";
+      }
     },
     {
       id: "webgis_guide",
-      keywords: ["ban do", "webgis", "dinh vi", "ve doi tuong", "polygon", "diem", "toa do"],
+      keywords: ["ban do", "webgis", "dinh vi", "ve doi tuong", "polygon", "diem", "toa do", "map", "location", "draw"],
       minScore: 1,
-      answer:
-        "HƯỚNG DẪN SỬ DỤNG BẢN ĐỒ WEBGIS:\n" +
-        "• Thanh bên trái cho phép lọc theo xã/thôn, nhóm mô hình sinh kế và bật/tắt lớp bản đồ.\n" +
-        "• Thanh công cụ bên phải hỗ trợ chọn đối tượng, vẽ điểm/đường/vùng công trình sinh kế.\n" +
-        "• Nếu hộ chưa có GPS, mở hồ sơ hộ và bấm 'Cập nhật vị trí' để chọn trực tiếp trên bản đồ hoặc lấy GPS thiết bị."
+      answer: function () {
+        return isEn()
+          ? "WEBGIS MAP GUIDE:\n• Use the left panel to filter by commune/village, livelihood model, and toggle map layers.\n• Use the right toolbar to draw points, lines, or polygons for livelihood sites.\n• To set missing GPS, open a household profile and click 'Update Location' to pick on the map or capture device GPS."
+          : "HƯỚNG DẪN SỬ DỤNG BẢN ĐỒ WEBGIS:\n• Thanh bên trái cho phép lọc theo xã/thôn, nhóm mô hình sinh kế và bật/tắt lớp bản đồ.\n• Thanh công cụ bên phải hỗ trợ chọn đối tượng, vẽ điểm/đường/vùng công trình sinh kế.\n• Nếu hộ chưa có GPS, mở hồ sơ hộ và bấm 'Cập nhật vị trí' để chọn trực tiếp trên bản đồ hoặc lấy GPS thiết bị.";
+      }
     },
     {
       id: "excel_export",
-      keywords: ["xuat excel", "bao cao", "tai ve", "tong hop"],
+      keywords: ["xuat excel", "bao cao", "tai ve", "tong hop", "export", "report", "excel", "download"],
       minScore: 1,
-      answer:
-        "XUẤT BÁO CÁO EXCEL M&E:\n" +
-        "• Toàn bộ dữ liệu: vào mục 'Báo cáo' và bấm 'Tải báo cáo Excel'.\n" +
-        "• Theo bộ lọc: vào 'Hồ sơ hộ hưởng lợi', chọn bộ lọc rồi bấm 'Xuất Excel danh sách đang lọc'.\n" +
-        "• Chỉ vai trò Quản trị viên và Quản lý dự án được xuất dữ liệu."
+      answer: function () {
+        return isEn()
+          ? "EXPORTING M&E EXCEL REPORTS:\n• Full workbook: open 'Reports' and click 'Download Excel Report'.\n• Filtered subset: open 'Households', apply filters, and click 'Export Filtered Excel'.\n• Export is restricted to authorized roles (Admin, Project Manager, Director, MCNV Observer)."
+          : "XUẤT BÁO CÁO EXCEL M&E:\n• Toàn bộ dữ liệu: vào mục 'Báo cáo' và bấm 'Tải báo cáo Excel'.\n• Theo bộ lọc: vào 'Hồ sơ hộ hưởng lợi', chọn bộ lọc rồi bấm 'Xuất Excel danh sách đang lọc'.\n• Chỉ vai trò có quyền Xuất dữ liệu (Admin, Quản lý dự án, Lãnh đạo) mới được tải báo cáo.";
+      }
     }
   ];
 

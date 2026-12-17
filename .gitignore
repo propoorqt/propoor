@@ -1,6 +1,8 @@
 # === Databases & Personal/Sensitive Data ===
 *.db
 *.db.*
+*.db-wal
+*.db-shm
 *.sqlite
 *.sqlite3
 media_uploads/

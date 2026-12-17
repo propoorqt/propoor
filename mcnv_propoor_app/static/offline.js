@@ -24,6 +24,10 @@ Object.assign(I18N.vi, {
   off_what: "Nội dung", off_when: "Lúc nhập", off_state: "Trạng thái", off_k_household_create: "Thêm hộ", off_k_household_update: "Sửa hồ sơ hộ",
   off_k_round_save: "Đợt giám sát", off_k_support_create: "Gói hỗ trợ", off_k_support_update: "Sửa gói hỗ trợ", off_k_media_create: "Ảnh / ghi âm",
   off_k_gis_create: "Đối tượng bản đồ", off_k_form_create: "Phiếu mới", off_k_form_update: "Sửa phiếu", off_k_form_submit: "Gửi duyệt phiếu",
+  off_k_photo_log_create: "Ảnh nhật ký hiện trường",
+  off_err_locked: "Phiếu/hồ sơ đã bị khóa trên máy chủ, không thể ghi đè. Hãy kiểm tra lại hoặc bỏ mục này.",
+  off_err_state: "Trạng thái phiếu/hồ sơ đã thay đổi trên máy chủ (đã gửi/duyệt hoặc lưu trữ), không thể gửi tiếp.",
+  off_err_duplicate: "Bản ghi trùng lặp trên máy chủ, không thể tự động gửi lại.",
   off_relogin: "Phiên đăng nhập đã hết: đăng nhập lại để đồng bộ", off_start_fail: "Không có mạng và thiết bị chưa được mở khóa để làm việc ngoại tuyến."
 });
 Object.assign(I18N.en, {
@@ -45,6 +49,10 @@ Object.assign(I18N.en, {
   off_what: "Entry", off_when: "Entered", off_state: "State", off_k_household_create: "New household", off_k_household_update: "Household edit",
   off_k_round_save: "Monitoring visit", off_k_support_create: "Support package", off_k_support_update: "Support package edit", off_k_media_create: "Photo / audio",
   off_k_gis_create: "Map feature", off_k_form_create: "New form", off_k_form_update: "Form edit", off_k_form_submit: "Form submission",
+  off_k_photo_log_create: "Field photo log",
+  off_err_locked: "This form/record is locked on the server and cannot be overwritten. Review or drop this queued entry.",
+  off_err_state: "This form/record state has changed on the server (submitted/approved or archived) and cannot be applied.",
+  off_err_duplicate: "Duplicate record on the server; cannot auto-retry.",
   off_relogin: "Session expired: sign in again to sync", off_start_fail: "No connection, and this device is not unlocked for offline work."
 });
 
@@ -138,7 +146,10 @@ const Offline = (() => {
 
   async function refresh() {
     const bundle = await send("/api/sync/bundle");
+    const prevPhotoLogs = (cache && Array.isArray(cache.photo_logs)) ? cache.photo_logs : [];
     cache = bundle;
+    if (!cache.blocks) cache.blocks = { blocks: [] };
+    if (!Array.isArray(cache.photo_logs)) cache.photo_logs = prevPhotoLogs;
     await saveCache();
     await metaPut("bundleAt", Date.now());
     await replayLocalView();
@@ -177,6 +188,11 @@ const Offline = (() => {
     if (p === "/api/households" && !url.searchParams.get("archived")) return cache.households;
     if (p === "/api/gis-features") return cache.gis;
     if (p === "/api/dashboard/summary") return cache.summary;
+    if (p === "/api/propoor/blocks") {
+      const b = cache.blocks;
+      return Array.isArray(b) ? { blocks: b } : (b && Array.isArray(b.blocks) ? b : { blocks: [] });
+    }
+    if (p === "/api/propoor/photo-logs") return { photos: Array.isArray(cache.photo_logs) ? cache.photo_logs : [] };
     if (p === "/api/form-templates") return cache.templates;
     if (p === "/api/forms") {
       const hh = url.searchParams.get("household_id");
@@ -196,6 +212,7 @@ const Offline = (() => {
     ["POST", /^\/api\/households\/(-?\d+)\/support$/, "support.create"],
     ["PUT", /^\/api\/households\/(-?\d+)\/support\/(-?\d+)$/, "support.update"],
     ["POST", /^\/api\/households\/(-?\d+)\/media$/, "media.create"],
+    ["POST", /^\/api\/propoor\/photo-logs$/, "photo_log.create"],
     ["POST", /^\/api\/gis-features$/, "gis.create"],
     ["POST", /^\/api\/forms$/, "form.create"],
     ["PUT", /^\/api\/forms\/(-?\d+)$/, "form.update"],
@@ -246,15 +263,22 @@ const Offline = (() => {
     const { base_version, ...fields } = body;
     const next = (base_version || 0) + 1;
     if (op.kind === "household.create") {
-      const v = cache.meta.villages.find(x => x.code === body.village_code);
-      const c = cache.meta.communes.find(x => x.code === v.commune_code);
+      const villages = (cache.meta && Array.isArray(cache.meta.villages)) ? cache.meta.villages : [];
+      const communes = (cache.meta && Array.isArray(cache.meta.communes)) ? cache.meta.communes : [];
+      const v = villages.find(x => x && x.code === body.village_code) || null;
+      const c = (v && v.commune_code) ? (communes.find(x => x && x.code === v.commune_code) || null) : null;
       let h = cache.households.find(x => x.id === op.tempId);
       if (!h) {
         const { initial_support, activity_name_vi, activity_name_en, village_code, ...rest } = body;
+        const comCode = (c && c.code) || (v && v.commune_code) || "";
+        const comVi = (c && c.name_vi) || "";
+        const comEn = (c && c.name_en) || "";
+        const vilVi = (v && v.name_vi) || village_code || "";
+        const vilEn = (v && v.name_en) || vilVi;
         h = {
           ...rest, id: op.tempId, version: 1, smart_id: "TẠM-" + String(-op.tempId).slice(-4), status: "Đang triển khai",
-          commune_code: c.code, commune_vi: c.name_vi, commune_en: c.name_en, village_code, village_vi: v.name_vi, village_en: v.name_en,
-          address: `${v.name_vi}, ${c.name_vi}`, activity_vi: activity_name_vi, activity_en: activity_name_en || activity_name_vi,
+          commune_code: comCode, commune_vi: comVi, commune_en: comEn, village_code, village_vi: vilVi, village_en: vilEn,
+          address: [vilVi, comVi].filter(Boolean).join(", "), activity_vi: activity_name_vi, activity_en: activity_name_en || activity_name_vi,
           current_cycle: 1, archived_at: null, counterpart_total_vnd: 0, last_updated_at: now(), pending: true,
           livelihood: { counterpart_description: body.counterpart_description, disbursement_status: body.disbursement_status },
           rounds: [], gis_features: [], support_packages: initial_support ? [{ ...initial_support, id: op.tempId - 1, version: 1, pending: true }] : []
@@ -292,8 +316,35 @@ const Offline = (() => {
     if (op.kind === "media.create") {
       const list = cache.media[ids[0]] || (cache.media[ids[0]] = []);
       let m = list.find(x => x.id === op.tempId);
-      if (!m) { m = { id: op.tempId, household_id: ids[0], media_type: body.media_type, description: body.description || "", round_number: body.round_number ? +body.round_number : null, captured_at: now(), watermark_gps: "", pending: true }; list.unshift(m); }
+      if (!m) { m = { id: op.tempId, household_id: ids[0], media_type: body.media_type, description: body.description || "", round_number: body.round_number ? +body.round_number : null, captured_at: now(), captured_at_client: op.captured_at_client || body.captured_at_client || null, watermark_gps: "", pending: true }; list.unshift(m); }
       return m;
+    }
+    if (op.kind === "photo_log.create") {
+      if (!Array.isArray(cache.photo_logs)) cache.photo_logs = [];
+      let p = cache.photo_logs.find(x => x.id === op.tempId);
+      if (!p) {
+        p = {
+          id: op.tempId,
+          target_group_code: body.target_group_code || "ALL",
+          commune_code: body.commune_code || "",
+          village_code: body.village_code || "",
+          village_name: body.village_name || "",
+          location_label: body.location_label || "",
+          caption: body.caption || "",
+          capture_source: body.capture_source || "camera",
+          lat: body.lat ? Number(body.lat) : null,
+          lng: body.lng ? Number(body.lng) : null,
+          image_url: "",
+          photographer_name: (cache.user && (cache.user.full_name || cache.user.username)) || "",
+          taken_at: now(),
+          captured_at_client: op.captured_at_client || body.captured_at_client || null,
+          created_by: (cache.user && cache.user.id) || null,
+          age_seconds: 0,
+          pending: true,
+        };
+        cache.photo_logs.unshift(p);
+      }
+      return p;
     }
     if (op.kind === "gis.create") {
       let g = cache.gis.find(x => x.id === op.tempId);
@@ -310,11 +361,16 @@ const Offline = (() => {
     let form = cache.forms.find(x => x.id === (op.kind === "form.create" ? op.tempId : ids[0]));
     if (op.kind === "form.create" && !form) {
       const h = body.household_id ? householdOf(body.household_id) : null;
-      const v = cache.meta.villages.find(x => x.code === (h ? h.village_code : body.village_code));
+      const villages = (cache.meta && Array.isArray(cache.meta.villages)) ? cache.meta.villages : [];
+      const v = villages.find(x => x && x.code === (h ? h.village_code : body.village_code)) || null;
       form = {
         id: op.tempId, template_code: body.template_code, household_id: h ? h.id : null, smart_id: h ? h.smart_id : "",
-        head_name: h ? h.head_name : "", village_code: v.code, village_vi: v.name_vi, village_en: v.name_en, commune_code: v.commune_code,
-        status: "draft", version: 1, review_note: "", created_by: cache.user.full_name
+        head_name: h ? h.head_name : "",
+        village_code: (v && v.code) || (h ? (h.village_code || "") : (body.village_code || "")),
+        village_vi: (v && v.name_vi) || (h ? (h.village_vi || "") : ""),
+        village_en: (v && v.name_en) || (h ? (h.village_en || "") : ""),
+        commune_code: (v && v.commune_code) || (h ? (h.commune_code || "") : ""),
+        status: "draft", version: 1, review_note: "", created_by: cache.user ? cache.user.full_name : ""
       };
       cache.forms.unshift(form);
     }
@@ -360,6 +416,11 @@ const Offline = (() => {
         op.fileInfo = info;
         file = await sealBytes(bytes);
       }
+    }
+    if (op.kind === "media.create" || op.kind === "photo_log.create") {
+      const capturedIso = (op.body && op.body.captured_at_client) || new Date().toISOString();
+      op.captured_at_client = capturedIso;
+      op.body.captured_at_client = capturedIso;
     }
     // a support package that has not reached the server yet is edited inside its queued creation
     const temp = op.kind === "support.update" && +path.split("/").pop() < 0;
@@ -409,10 +470,18 @@ const Offline = (() => {
         if (body.household_id < 0) { body.household_id = real(body.household_id); unresolved = unresolved || !body.household_id; }
         if (unresolved) continue;  // waits for the record it depends on
         const options = { method: op.method, opId: op.opId };
-        if (op.kind === "media.create") {
+        if (op.kind === "media.create" || op.kind === "photo_log.create") {
           const fd = new FormData();
-          fd.append(op.fileInfo.field, new Blob([await openBytes(op.file)], { type: op.fileInfo.type }), op.fileInfo.name);
-          Object.entries(body).forEach(([k, v]) => fd.append(k, v));
+          if (op.fileInfo && op.file) {
+            fd.append(op.fileInfo.field, new Blob([await openBytes(op.file)], { type: op.fileInfo.type }), op.fileInfo.name);
+          }
+          const uploadFields = { ...body };
+          if (op.captured_at_client && !uploadFields.captured_at_client) {
+            uploadFields.captured_at_client = op.captured_at_client;
+          }
+          Object.entries(uploadFields).forEach(([k, v]) => {
+            if (v !== undefined && v !== null) fd.append(k, v);
+          });
           options.form = fd;
         } else options.body = body;
         try {
@@ -427,9 +496,23 @@ const Offline = (() => {
         } catch (e) {
           if (e.network) { offline = true; break; }
           if (e.status === 401 || e.detail === "password_change_required") { toast(t("off_relogin"), true); break; }
-          if (e.status >= 500 || (e.status === 409 && e.detail && e.detail.code === "duplicate")) break;  // try again later
-          const clash = e.status === 409 && e.detail && e.detail.current;
-          await store({ ...op, status: clash ? "conflict" : "error", error: e.message, current: clash ? e.detail.current : null });
+          const detailObj = (e.detail && typeof e.detail === "object") ? e.detail : null;
+          const errCode = detailObj ? detailObj.code : null;
+          if (e.status >= 500 || (e.status === 409 && errCode === "duplicate")) {
+            const msg = errCode === "duplicate" ? t("off_err_duplicate") : (e.message || `HTTP ${e.status}`);
+            await store({ ...op, status: "error", error: msg, current: null });
+            blocked.add(entity);
+            continue;
+          }
+          if (e.status === 409 && (errCode === "locked" || errCode === "state")) {
+            const msg = errCode === "locked" ? t("off_err_locked") : t("off_err_state");
+            await store({ ...op, status: "error", error: msg, current: null });
+            blocked.add(entity);
+            continue;
+          }
+          const hasCurrent = !!(detailObj && detailObj.current);
+          const clash = e.status === 409 && hasCurrent && (errCode === "conflict" || (!errCode && detailObj.current.version !== op.body.base_version));
+          await store({ ...op, status: clash ? "conflict" : "error", error: e.message, current: clash ? detailObj.current : null });
           blocked.add(entity);
         }
       }
@@ -552,7 +635,7 @@ const Offline = (() => {
       </div>
       <h3 style="margin-bottom:8px">${esc(t("off_queue"))} (${waiting})</h3>
       ${list.length ? `<div class="tbl-wrap"><table><thead><tr><th>${esc(t("off_what"))}</th><th>${esc(t("off_when"))}</th><th>${esc(t("off_state"))}</th><th></th></tr></thead><tbody>
-        ${list.map(o => `<tr><td>${esc(t("off_k_" + o.kind.replace(".", "_")))} ${esc(o.body.head_name || (o.body.round_number ? "#" + o.body.round_number : "") || o.body.funding_source || "")}</td>
+        ${list.map(o => `<tr><td>${esc(t("off_k_" + o.kind.replace(".", "_")))} ${esc(o.body.head_name || (o.body.round_number ? "#" + o.body.round_number : "") || o.body.funding_source || o.body.village_name || o.body.caption || "")}</td>
           <td>${esc(o.createdAt)}</td><td><span class="badge ${o.status === "pending" ? "b-mute" : "b-bad"}">${esc(t("off_state_" + o.status))}</span>${o.error ? `<div class="muted">${esc(o.error)}</div>` : ""}</td>
           <td>${o.status === "conflict" ? `<button class="btn ghost sm" onclick="Offline.compare(${o.seq})">${esc(t("off_resolve_mine"))}</button>` : ""}
               ${o.status === "error" ? `<button class="btn ghost sm" onclick="Offline.retry(${o.seq})">${esc(t("off_retry"))}</button>` : ""}

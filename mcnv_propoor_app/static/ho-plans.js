@@ -115,7 +115,7 @@
       <div class="pp-toolbar-row">
         <div class="pp-chip-row">
           ${cats.map(([val, lbl, cnt, ico]) => `
-            <button type="button" class="btn sm ${HO_P.category === val ? "" : "ghost"}" onclick="HO_P.category='${esc(val)}';renderHoPlans()">${ico} ${esc(lbl)} (${cnt})</button>
+            <button type="button" class="btn sm ${HO_P.category === val ? "" : "ghost"}" onclick="HO_P.category='${escJs(val)}';renderHoPlans()">${ico} ${esc(lbl)} (${cnt})</button>
           `).join("")}
         </div>
         <div id="ho-plans-filter-slot" class="excel-inline-slot"></div>
@@ -150,7 +150,7 @@
                 <td class="num">${money(p.counterpart_vnd)}</td>
                 <td class="num"><b>${money(p.total_invest_vnd)}</b></td>
                 <td style="white-space:nowrap;" onclick="event.stopPropagation()">
-                  ${p.pdf_url ? `<button type="button" class="btn ghost sm" onclick="if(typeof openPdfViewerModal==='function'){openPdfViewerModal('${esc(encodeURI(p.pdf_url))}','${esc((p.woman_name || p.model_title || "Kế hoạch PDF").replace(/'/g, "\\'"))}');}else{window.open('${esc(encodeURI(p.pdf_url))}','_blank');}">📄 PDF</button>` : ""}
+                  ${p.pdf_url ? `<button type="button" class="btn ghost sm" onclick="if(typeof openPdfViewerModal==='function'){openPdfViewerModal('${escJs(encodeURI(p.pdf_url))}','${escJs(p.woman_name || p.model_title || "Kế hoạch PDF")}');}else{window.open('${escJs(encodeURI(p.pdf_url))}','_blank');}">📄 PDF</button>` : ""}
                   ${p.doc_url ? `<a class="btn ghost sm" href="${esc(p.doc_url)}" target="_blank" rel="noopener">📝 Word</a>` : ""}
                 </td>
               </tr>
@@ -165,7 +165,8 @@
     const qs = [];
     if (HO_P.category !== "ALL") qs.push("category=" + encodeURIComponent(HO_P.category));
     if (HO_P.cycle !== "ALL") qs.push("cycle=" + encodeURIComponent(HO_P.cycle));
-    const url = "/api/ho-plans/export-excel" + (qs.length ? "?" + qs.join("&") : "");
+    qs.push("lang=" + encodeURIComponent(typeof getLang === "function" ? getLang() : "vi"));
+    const url = "/api/ho-plans/export-excel?" + qs.join("&");
     fetch(url, { headers: { Authorization: "Bearer " + token } })
       .then(r => { if (!r.ok) throw new Error("Export failed"); return r.blob(); })
       .then(blob => {
@@ -260,7 +261,7 @@
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               ${p.household_id ? `<button type="button" class="btn sm" onclick="closeDynModal();openProfile(${p.household_id})">👤 ${isVi ? "Hồ sơ Thành viên & M&E" : "Member Profile & M&E"}</button>` : ""}
               ${p.household_id && can("edit", "create") ? `<button type="button" class="btn ghost sm" onclick="closeDynModal();if(typeof openRoundForm==='function'){openProfile(${p.household_id});setTimeout(()=>openRoundForm(${p.household_id}),350);}">📝 ${isVi ? "Ghi nhận Giám sát (M&E)" : "Add M&E Round"}</button>` : ""}
-              ${p.pdf_url ? `<button type="button" class="btn ghost sm" onclick="if(typeof openPdfViewerModal==='function'){openPdfViewerModal('${esc(encodeURI(p.pdf_url))}','${esc((p.woman_name || p.model_title || "Kế hoạch PDF").replace(/'/g, "\\'"))}');}else{window.open('${esc(encodeURI(p.pdf_url))}','_blank');}">📄 ${isVi ? "Xem Bản Scan PDF" : "View Scan PDF"}</button>` : ""}
+              ${p.pdf_url ? `<button type="button" class="btn ghost sm" onclick="if(typeof openPdfViewerModal==='function'){openPdfViewerModal('${escJs(encodeURI(p.pdf_url))}','${escJs(p.woman_name || p.model_title || "Kế hoạch PDF")}');}else{window.open('${escJs(encodeURI(p.pdf_url))}','_blank');}">📄 ${isVi ? "Xem Bản Scan PDF" : "View Scan PDF"}</button>` : ""}
               ${p.doc_url ? `<a class="btn ghost sm" href="${esc(p.doc_url)}" target="_blank" rel="noopener">📝 ${isVi ? "Tải File Word" : "Download Word"}</a>` : ""}
               <button type="button" class="btn ghost sm" onclick="printSingleHoPlan(${p.id})">🖨️ ${isVi ? "In PDF" : "Print PDF"}</button>
             </div>
@@ -436,6 +437,69 @@
     if (!onlyIfEmpty) toast(vi() ? `Đã nạp mẫu Dự toán & Rủi ro cho "${cat}"` : "Loaded template");
   };
 
+  function getHoPlanCommunes() {
+    const src = (typeof M !== "undefined" && M && Array.isArray(M.communes) && M.communes.length)
+      ? M.communes
+      : ((typeof S !== "undefined" && S && S.meta && Array.isArray(S.meta.communes) && S.meta.communes.length) ? S.meta.communes : null);
+    if (src) {
+      return src.map(c => {
+        const rawVi = String(c.name_vi || c.name || c.code || "").replace(/^Xã\s+/i, "").trim();
+        const rawEn = String(c.name_en || rawVi).replace(/\s+Commune$/i, "").trim();
+        return { code: c.code || rawVi, value: rawVi, label: vi() ? (c.name_vi || rawVi) : (c.name_en || rawEn) };
+      });
+    }
+    return [
+      { code: "HL", value: "Hướng Lập", label: vi() ? "Xã Hướng Lập" : "Huong Lap Commune" },
+      { code: "HP", value: "Hướng Phùng", label: vi() ? "Xã Hướng Phùng" : "Huong Phung Commune" },
+    ];
+  }
+
+  function getHoPlanVillagesForCommune(communeVal) {
+    const communes = getHoPlanCommunes();
+    const norm = s => String(s || "").replace(/^Xã\s+/i, "").trim().toLowerCase();
+    const matched = communes.find(c => norm(c.value) === norm(communeVal) || norm(c.code) === norm(communeVal) || norm(c.label) === norm(communeVal));
+    const comCode = matched ? matched.code : "";
+    const metaVillages = (typeof M !== "undefined" && M && Array.isArray(M.villages) && M.villages.length)
+      ? M.villages
+      : ((typeof S !== "undefined" && S && S.meta && Array.isArray(S.meta.villages)) ? S.meta.villages : []);
+    const set = new Set();
+    metaVillages.forEach(v => {
+      if (!comCode || v.commune_code === comCode) {
+        const n = (v.name_vi || v.name || "").replace(/^Thôn\s+/i, "").trim();
+        if (n) set.add(n);
+      }
+    });
+    if (typeof S !== "undefined" && Array.isArray(S.hh)) {
+      S.hh.forEach(h => {
+        if (!comCode || h.commune_code === comCode) {
+          const n = (h.village_vi || h.village_name_vi || "").replace(/^Thôn\s+/i, "").trim();
+          if (n) set.add(n);
+        }
+      });
+    }
+    (HO_P.items || []).forEach(it => {
+      if (!communeVal || norm(it.commune_name) === norm(communeVal)) {
+        const n = (it.village_name || "").trim();
+        if (n) set.add(n);
+      }
+    });
+    return [...set].sort((a, b) => a.localeCompare(b, "vi"));
+  }
+
+  window.updateHoPlanVillages = function (keepCurrent) {
+    const comEl = document.getElementById("hp-com");
+    const dl = document.getElementById("hp-vil-list");
+    const vilEl = document.getElementById("hp-vil");
+    if (!comEl || !dl) return;
+    const vList = getHoPlanVillagesForCommune(comEl.value);
+    dl.innerHTML = vList.map(v => `<option value="${esc(v)}"></option>`).join("");
+    if (!keepCurrent && vilEl && vilEl.value.trim()) {
+      const cur = vilEl.value.trim().toLowerCase();
+      const belongs = vList.some(v => v.toLowerCase() === cur || cur.includes(v.toLowerCase()));
+      if (!belongs && vList.length) vilEl.value = "";
+    }
+  };
+
   window.onHoPlanHhChange = function () {
     const hhId = Number(val("hp-hh-id") || 0);
     if (!hhId || typeof S === "undefined") return;
@@ -443,9 +507,20 @@
     if (!h) return;
     if (!val("hp-woman").trim()) document.getElementById("hp-woman").value = h.beneficiary_woman_name || h.head_name || "";
     if (!val("hp-head").trim()) document.getElementById("hp-head").value = h.head_name || "";
-    if (!val("hp-vil").trim()) document.getElementById("hp-vil").value = h.village_name_vi || "";
-    if (h.commune_code === "HL") document.getElementById("hp-com").value = "Hướng Lập";
-    else if (h.commune_code === "HP") document.getElementById("hp-com").value = "Hướng Phùng";
+    const communes = getHoPlanCommunes();
+    const matchedCom = communes.find(c => c.code === h.commune_code);
+    if (matchedCom && document.getElementById("hp-com")) {
+      document.getElementById("hp-com").value = matchedCom.value;
+      updateHoPlanVillages(true);
+    } else if (h.commune_code === "HL") {
+      document.getElementById("hp-com").value = "Hướng Lập";
+      updateHoPlanVillages(true);
+    } else if (h.commune_code === "HP") {
+      document.getElementById("hp-com").value = "Hướng Phùng";
+      updateHoPlanVillages(true);
+    }
+    const hhVil = h.village_vi || h.village_name_vi || "";
+    if (!val("hp-vil").trim() && hhVil) document.getElementById("hp-vil").value = hhVil;
     if (!val("hp-phone").trim() && h.phone) document.getElementById("hp-phone").value = h.phone;
     const cat = mapModelToHoCat(h.model_type);
     const catEl = document.getElementById("hp-cat");
@@ -458,13 +533,15 @@
   window.openHoPlanFormForHousehold = function (hhId) {
     const h = (typeof S !== "undefined" && ((S.hhById && S.hhById[hhId]) || (S.hh || []).find(x => x.id === hhId))) || null;
     if (!h) { openHoPlanForm(null); return; }
+    const communes = getHoPlanCommunes();
+    const matchedCom = communes.find(c => c.code === h.commune_code);
     const preset = {
       household_id: h.id,
       category: mapModelToHoCat(h.model_type),
       woman_name: h.beneficiary_woman_name || h.head_name || "",
       head_name: h.head_name || "",
-      village_name: h.village_name_vi || "",
-      commune_name: h.commune_code === "HL" ? "Hướng Lập" : "Hướng Phùng",
+      village_name: h.village_vi || h.village_name_vi || "",
+      commune_name: matchedCom ? matchedCom.value : (h.commune_code === "HL" ? "Hướng Lập" : "Hướng Phùng"),
       phone: h.phone || "",
       members_count: h.member_count || 4,
       mcnv_support_vnd: h.support_amount_vnd || 0,
@@ -484,6 +561,12 @@
     ).join("");
     const baseCats = ["Chăn nuôi Bò", "Chăn nuôi Lợn", "Chăn nuôi Gia cầm (Ngan & Gà)", "Nuôi Cá", "Trồng trọt (Vườn rau)", "Trồng cà phê", "Mô hình kết hợp", "Mô hình khác"];
     if (p.category && !baseCats.includes(p.category)) baseCats.unshift(p.category);
+    const communes = getHoPlanCommunes();
+    const curComVal = (p.commune_name || "").replace(/^Xã\s+/i, "").trim() || (communes[0] ? communes[0].value : "Hướng Lập");
+    if (curComVal && !communes.some(c => c.value === curComVal)) {
+      communes.push({ code: curComVal, value: curComVal, label: curComVal });
+    }
+    const initVillages = getHoPlanVillagesForCommune(curComVal);
     const html = `
       <div class="modal-backdrop on" id="modal-pp-dynamic">
         <div class="modal-box" style="max-width:960px;max-height:92vh;overflow-y:auto;">
@@ -507,12 +590,16 @@
               <div><label class="fl">${isVi ? "Chu kỳ" : "Cycle"}</label><input id="hp-cycle" value="${esc(p.cycle_label || "Chu kỳ 1 (2026-2029)")}"></div>
               <div><label class="fl">${isVi ? "Phụ nữ hưởng lợi *" : "Beneficiary Woman *"}</label><input id="hp-woman" value="${esc(p.woman_name || "")}" required></div>
               <div><label class="fl">${isVi ? "Chủ hộ" : "Household Head"}</label><input id="hp-head" value="${esc(p.head_name || "")}"></div>
-              <div><label class="fl">${isVi ? "Thôn" : "Village"}</label><input id="hp-vil" value="${esc(p.village_name || "")}" placeholder="VD: Ka Tiêng, Ra Ly Rào, Xa Bai, Hồ Mới..."></div>
               <div><label class="fl">${isVi ? "Xã" : "Commune"}</label>
-                <select id="hp-com">
-                  <option value="Hướng Lập" ${p.commune_name === "Hướng Lập" ? "selected" : ""}>Hướng Lập</option>
-                  <option value="Hướng Phùng" ${p.commune_name === "Hướng Phùng" ? "selected" : ""}>Hướng Phùng</option>
+                <select id="hp-com" onchange="updateHoPlanVillages(false)">
+                  ${communes.map(c => `<option value="${esc(c.value)}" ${curComVal === c.value ? "selected" : ""}>${esc(c.label)}</option>`).join("")}
                 </select>
+              </div>
+              <div><label class="fl">${isVi ? "Thôn" : "Village"}</label>
+                <input id="hp-vil" list="hp-vil-list" value="${esc(p.village_name || "")}" placeholder="${isVi ? "Chọn hoặc nhập tên thôn..." : "Select or type village..."}">
+                <datalist id="hp-vil-list">
+                  ${initVillages.map(v => `<option value="${esc(v)}"></option>`).join("")}
+                </datalist>
               </div>
               <div><label class="fl">${isVi ? "Điện thoại" : "Phone"}</label><input id="hp-phone" value="${esc(p.phone || "")}"></div>
               <div><label class="fl">${isVi ? "Nhân khẩu / Lao động" : "Members / Labor"}</label>

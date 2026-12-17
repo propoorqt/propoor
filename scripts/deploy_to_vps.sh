@@ -27,10 +27,10 @@ if [[ -n "$(git status --porcelain)" ]]; then
 fi
 git push -u origin "$BRANCH"
 
-echo "=== STEP 2: Snapshot live DB on VPS ==="
+echo "=== STEP 2: Online verified snapshot of live DB on VPS ==="
 TS="$(date '+%Y%m%d_%H%M%S')"
 ssh -o StrictHostKeyChecking=no -o ConnectTimeout=15 "$VPS_HOST" \
-  "mkdir -p $VPS_DIR/backups && cp -f $VPS_DIR/mcnv_propoor.db $VPS_DIR/backups/pre_deploy_${TS}.db"
+  "mkdir -p $VPS_DIR/backups && python3 -c \"import sqlite3; s=sqlite3.connect('$VPS_DIR/mcnv_propoor.db'); d=sqlite3.connect('$VPS_DIR/backups/pre_deploy_${TS}.db'); s.backup(d); assert d.execute('PRAGMA integrity_check').fetchone()[0]=='ok'; d.close(); s.close(); print('PRE_DEPLOY_BACKUP_OK')\""
 
 echo "=== STEP 3: Package & Upload App Code (excluding live data) ==="
 TAR_PATH="/tmp/propoor_deploy_${TS}.tar.gz"

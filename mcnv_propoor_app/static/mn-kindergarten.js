@@ -12,6 +12,14 @@ const MN_HL_SITES = [
   "Tri",
 ];
 
+const MN_HP_SITES = [
+  "Hướng Sơn",
+  "Hướng Linh",
+  "Hồ Mới",
+  "Chênh Vênh",
+  "Doa Cũ",
+];
+
 const MN = {
   tab: "milk",
   summary: null,
@@ -25,16 +33,63 @@ const MN = {
   filterMonth: "",
 };
 
-function mnSiteSelectHtml(id, currentVal) {
+function mnSitesForSchool(schoolId) {
+  const schools = (MN.summary && MN.summary.schools) || [];
+  const sch = schoolId ? schools.find(s => String(s.id) === String(schoolId)) : null;
+  const key = sch ? ((sch.name || "") + " " + (sch.smart_id || "")) : "";
+  const isHP = /hướng phùng|huong phung|MNHP/i.test(key);
+  const isHL = /hướng lập|huong lap|MNHL/i.test(key);
+
+  const hpDynamic = new Set(MN_HP_SITES);
+  if (typeof S !== "undefined" && S && S.meta && Array.isArray(S.meta.villages)) {
+    S.meta.villages
+      .filter(v => v.commune_code === "HP")
+      .forEach(v => {
+        const clean = String(v.name_vi || "").replace(/^Thôn\s+/i, "").trim();
+        if (clean) hpDynamic.add(clean);
+      });
+  }
+  const extraFromData = new Set();
+  if (sch) {
+    [...(MN.teachers || []), ...(MN.logs || []), ...(MN.gardens || [])].forEach(item => {
+      if (String(item.school_id) === String(sch.id) && item.site_name) {
+        extraFromData.add(String(item.site_name).trim());
+      }
+    });
+  }
+
+  let list;
+  if (isHP) {
+    list = ["Điểm trường chính", ...hpDynamic, ...extraFromData];
+  } else if (isHL) {
+    list = ["Điểm trường chính", ...MN_HL_SITES, ...extraFromData];
+  } else {
+    list = ["Điểm trường chính", ...MN_HL_SITES, ...hpDynamic, ...extraFromData];
+  }
+  return [...new Set(list.filter(Boolean))];
+}
+
+function mnSiteSelectHtml(id, currentVal, schoolId) {
   const vi = mnVi();
-  const base = ["Điểm trường chính", ...MN_HL_SITES];
-  const opts = [...base];
+  const opts = mnSitesForSchool(schoolId);
   if (currentVal && !opts.includes(currentVal)) opts.push(currentVal);
   return `<select id="${id}">
     <option value="">${vi ? "-- Chọn điểm trường --" : "-- Select site --"}</option>
     ${opts.map(s => `<option value="${esc(s)}" ${currentVal === s ? "selected" : ""}>${esc(s)}</option>`).join("")}
   </select>`;
 }
+
+window.mnSyncSiteSelect = function (schoolSelectId, siteSelectId) {
+  const schEl = document.getElementById(schoolSelectId);
+  const siteEl = document.getElementById(siteSelectId);
+  if (!schEl || !siteEl) return;
+  const vi = mnVi();
+  const prevVal = siteEl.value;
+  const opts = mnSitesForSchool(schEl.value);
+  const keepPrev = prevVal && opts.includes(prevVal);
+  siteEl.innerHTML = `<option value="">${vi ? "-- Chọn điểm trường --" : "-- Select site --"}</option>` +
+    opts.map(s => `<option value="${esc(s)}" ${keepPrev && prevVal === s ? "selected" : ""}>${esc(s)}</option>`).join("");
+};
 
 function mnCaptureSilentGps() {
   if (!navigator.geolocation) return;
@@ -89,7 +144,7 @@ window.renderMnPortal = async function () {
     const sLiters = sLogs.reduce((acc, x) => acc + Number(x.output_liters || 0), 0);
     const sAllergy = allergies.filter(x => Number(x.school_id) === Number(s.id) && x.is_active).length;
     return `
-      <div class="pp-portal-card" role="button" tabindex="0" onclick="MN.filterSchool='${s.id}';MN.activeSchoolName='${esc(s.name).replace(/'/g, "\\'")}';MN.tab='milk';go('dashboard');">
+      <div class="pp-portal-card" role="button" tabindex="0" onclick="MN.filterSchool='${escJs(s.id)}';MN.filterSite='';MN.activeSchoolName='${escJs(s.name)}';MN.tab='milk';go('dashboard');">
         <div class="pp-portal-cover" style="height:220px;">
           <img src="${esc(cover)}" alt="${esc(s.name)}" loading="lazy">
         </div>
@@ -159,7 +214,7 @@ async function renderMnMilk() {
   const schoolOpts = `<option value="">${vi ? "Tất cả Trường" : "All Schools"}</option>` +
     schools.map(s => `<option value="${s.id}" ${String(MN.filterSchool) === String(s.id) ? "selected" : ""}>${esc(s.name)}</option>`).join("");
   const siteOpts = `<option value="">${vi ? "Tất cả Điểm trường" : "All Sites"}</option>` +
-    ["Điểm trường chính", ...MN_HL_SITES].map(st => `<option value="${esc(st)}" ${MN.filterSite === st ? "selected" : ""}>${esc(st)}</option>`).join("");
+    mnSitesForSchool(MN.filterSchool).map(st => `<option value="${esc(st)}" ${MN.filterSite === st ? "selected" : ""}>${esc(st)}</option>`).join("");
 
   host.innerHTML = `
     <div class="page-head" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
@@ -168,7 +223,7 @@ async function renderMnMilk() {
         <h2 style="margin:0;font-size:18px;">${vi ? "Chương trình sữa hạt học đường" : "School Nut Milk & Garden Program"}</h2>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-        <select id="mn-f-school" aria-label="${vi ? "Trường" : "School"}" onchange="MN.filterSchool=this.value;renderMnMilk()" style="width:auto;min-width:155px;padding:5px 8px;font-size:13px;">${schoolOpts}</select>
+        <select id="mn-f-school" aria-label="${vi ? "Trường" : "School"}" onchange="MN.filterSchool=this.value;MN.filterSite='';renderMnMilk()" style="width:auto;min-width:155px;padding:5px 8px;font-size:13px;">${schoolOpts}</select>
         <select id="mn-f-site" aria-label="${vi ? "Điểm trường" : "Site"}" onchange="MN.filterSite=this.value;renderMnMilk()" style="width:auto;min-width:140px;padding:5px 8px;font-size:13px;">${siteOpts}</select>
         <input type="month" id="mn-f-month" aria-label="${vi ? "Tháng" : "Month"}" value="${esc(MN.filterMonth)}" onchange="MN.filterMonth=this.value;renderMnMilk()" style="width:auto;padding:5px 8px;font-size:13px;">
         ${MN.filterMonth || MN.filterSchool || MN.filterSite ? `<button type="button" class="btn ghost sm" onclick="MN.filterSchool='';MN.filterSite='';MN.filterMonth='';renderMnMilk()" title="${vi ? "Xem tất cả" : "Reset"}">↺</button>` : ""}
@@ -411,8 +466,8 @@ function renderMnTabContent() {
                 <td><div style="display:flex;align-items:center;gap:8px;">${av}<div><b>${esc(r.full_name)}</b>${isMe ? ` <span class="badge ok">Tôi</span>` : ""}<div class="muted" style="font-size:11.5px"><code>${esc(r.username || "—")}</code></div></div></div></td>
                 <td>${r.phone ? `<a href="tel:${esc(r.phone)}" style="color:#1B5E20;font-weight:700;text-decoration:none;">📞 ${esc(r.phone)}</a>` : "—"}<div class="muted" style="font-size:11.5px">${esc(r.email || "—")}</div></td>
                 <td style="white-space:nowrap">
-                  <button type="button" class="btn ghost sm" title="${vi ? "Sổ Sữa hạt điểm trường" : "Milk Log"}" onclick="MN.filterSite='${esc(r.site_name)}';MN.tab='milk';renderMnMilk()">🥛 ${vi ? "Sữa hạt" : "Milk"}</button>
-                  <button type="button" class="btn ghost sm" title="${vi ? "Nhật ký Vườn rau" : "Garden Log"}" onclick="MN.filterSite='${esc(r.site_name)}';MN.tab='garden';renderMnMilk()">🥬 ${vi ? "Vườn" : "Garden"}</button>
+                  <button type="button" class="btn ghost sm" title="${vi ? "Sổ Sữa hạt điểm trường" : "Milk Log"}" onclick="MN.filterSite='${escJs(r.site_name)}';MN.tab='milk';renderMnMilk()">🥛 ${vi ? "Sữa hạt" : "Milk"}</button>
+                  <button type="button" class="btn ghost sm" title="${vi ? "Nhật ký Vườn rau" : "Garden Log"}" onclick="MN.filterSite='${escJs(r.site_name)}';MN.tab='garden';renderMnMilk()">🥬 ${vi ? "Vườn" : "Garden"}</button>
                   <button type="button" class="btn ghost sm" title="${vi ? "Xem trên Bản đồ" : "View on Map"}" onclick="go('map')">📍</button>
                 </td>
                 <td>${r.class_name ? esc(r.class_name) : waitBadge}</td>
@@ -444,11 +499,11 @@ function openMnTeacherForm(editId) {
         <form onsubmit="submitMnTeacherForm(event, ${editId || "null"})">
           <div class="form-grid">
             <div><label class="fl">${vi ? "Trường Mầm non" : "Kindergarten"}</label>
-              <select id="mn-t-school" required>
-                ${schools.map(s => `<option value="${s.id}" ${Number(r.school_id || hlSchool?.id) === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
+              <select id="mn-t-school" onchange="mnSyncSiteSelect('mn-t-school','mn-t-site')" required>
+                ${schools.map(s => `<option value="${s.id}" ${Number(r.school_id || MN.filterSchool || hlSchool?.id) === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
               </select>
             </div>
-            <div><label class="fl">${vi ? "Điểm trường *" : "Campus *"}</label>${mnSiteSelectHtml("mn-t-site", r.site_name || MN.filterSite || "")}</div>
+            <div><label class="fl">${vi ? "Điểm trường *" : "Campus *"}</label>${mnSiteSelectHtml("mn-t-site", r.site_name || MN.filterSite || "", r.school_id || MN.filterSchool || hlSchool?.id)}</div>
             <div><label class="fl">${vi ? "Giáo viên phụ trách *" : "Teacher Full Name *"}</label><input id="mn-t-name" value="${esc(r.full_name || "")}" required></div>
             <div><label class="fl">${vi ? "Mã ID liên kết" : "Link ID"}</label><input id="mn-t-code" value="${esc(r.teacher_code || "")}" placeholder="${vi ? "Tự động (VD: MN-001)" : "Auto"}"></div>
             <div><label class="fl">${vi ? "Tên đăng nhập" : "Username"}</label><input id="mn-t-user" value="${esc(r.username || "")}" placeholder="VD: mn_axoc"></div>
@@ -558,11 +613,11 @@ function openMnMilkForm(editId) {
         <form onsubmit="submitMnMilkForm(event, ${editId || "null"})">
           <div class="form-grid">
             <div><label class="fl">${vi ? "Trường Mầm non" : "Kindergarten"}</label>
-              <select id="mn-m-school" onchange="checkMnAllergyWarning()" required>
-                ${schools.map(s => `<option value="${s.id}" ${Number(r.school_id || schools[0]?.id) === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
+              <select id="mn-m-school" onchange="mnSyncSiteSelect('mn-m-school','mn-m-site');checkMnAllergyWarning()" required>
+                ${schools.map(s => `<option value="${s.id}" ${Number(r.school_id || MN.filterSchool || schools[0]?.id) === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
               </select>
             </div>
-            <div><label class="fl">${vi ? "Tên điểm trường" : "School Site"}</label>${mnSiteSelectHtml("mn-m-site", r.site_name || MN.filterSite || "")}</div>
+            <div><label class="fl">${vi ? "Tên điểm trường" : "School Site"}</label>${mnSiteSelectHtml("mn-m-site", r.site_name || MN.filterSite || "", r.school_id || MN.filterSchool || schools[0]?.id)}</div>
             <div><label class="fl">${vi ? "Ngày uống sữa" : "Date"}</label><input type="date" id="mn-m-date" value="${esc(r.log_date || today())}" required></div>
             <div><label class="fl">${vi ? "Công thức sữa hạt" : "Nut Milk Formula"}</label>
               <select id="mn-m-formula" onchange="checkMnAllergyWarning()" required>
@@ -655,11 +710,11 @@ function openMnAllergyForm(editId) {
         <form onsubmit="submitMnAllergyForm(event, ${editId || "null"})">
           <div class="form-grid">
             <div><label class="fl">${vi ? "Trường Mầm non" : "Kindergarten"}</label>
-              <select id="mn-a-school" required>
-                ${schools.map(s => `<option value="${s.id}" ${Number(r.school_id || schools[0]?.id) === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
+              <select id="mn-a-school" onchange="mnSyncSiteSelect('mn-a-school','mn-a-site')" required>
+                ${schools.map(s => `<option value="${s.id}" ${Number(r.school_id || MN.filterSchool || schools[0]?.id) === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
               </select>
             </div>
-            <div><label class="fl">${vi ? "Điểm trường" : "School Site"}</label>${mnSiteSelectHtml("mn-a-site", r.site_name || MN.filterSite || "")}</div>
+            <div><label class="fl">${vi ? "Điểm trường" : "School Site"}</label>${mnSiteSelectHtml("mn-a-site", r.site_name || MN.filterSite || "", r.school_id || MN.filterSchool || schools[0]?.id)}</div>
             <div><label class="fl">${vi ? "Họ và tên trẻ" : "Child Full Name"}</label><input id="mn-a-name" value="${esc(r.child_name || "")}" required></div>
             <div><label class="fl">${vi ? "Lớp / Tuổi" : "Class / Age"}</label><input id="mn-a-cls" value="${esc(r.class_age || "")}" placeholder="VD: Lớp Chồi (4 tuổi)"></div>
             <div><label class="fl">${vi ? "Năm học" : "School Year"}</label><input id="mn-a-yr" value="${esc(r.school_year || "2026 - 2027")}"></div>
@@ -719,11 +774,11 @@ function openMnIncidentForm(editId) {
         <form onsubmit="submitMnIncidentForm(event, ${editId || "null"})">
           <div class="form-grid">
             <div><label class="fl">${vi ? "Trường Mầm non" : "Kindergarten"}</label>
-              <select id="mn-i-school" required>
-                ${schools.map(s => `<option value="${s.id}" ${Number(r.school_id || schools[0]?.id) === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
+              <select id="mn-i-school" onchange="mnSyncSiteSelect('mn-i-school','mn-i-site')" required>
+                ${schools.map(s => `<option value="${s.id}" ${Number(r.school_id || MN.filterSchool || schools[0]?.id) === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
               </select>
             </div>
-            <div><label class="fl">${vi ? "Điểm trường" : "School Site"}</label>${mnSiteSelectHtml("mn-i-site", r.site_name || MN.filterSite || "")}</div>
+            <div><label class="fl">${vi ? "Điểm trường" : "School Site"}</label>${mnSiteSelectHtml("mn-i-site", r.site_name || MN.filterSite || "", r.school_id || MN.filterSchool || schools[0]?.id)}</div>
             <div><label class="fl">${vi ? "Ngày phát sinh" : "Incident Date"}</label><input type="date" id="mn-i-date" value="${esc(r.incident_date || today())}" required></div>
             <div><label class="fl">${vi ? "Giờ phát hiện" : "Time Detected"}</label><input type="time" id="mn-i-time" value="${esc(r.detected_time || "09:00")}"></div>
             <div><label class="fl">${vi ? "Nhóm sự cố" : "Incident Category"}</label>
@@ -787,11 +842,11 @@ function openMnGardenForm(editId) {
         <form onsubmit="submitMnGardenForm(event, ${editId || "null"})">
           <div class="form-grid">
             <div><label class="fl">${vi ? "Trường Mầm non" : "Kindergarten"}</label>
-              <select id="mn-g-school" required>
+              <select id="mn-g-school" onchange="mnSyncSiteSelect('mn-g-school','mn-g-site')" required>
                 ${schools.map(s => `<option value="${s.id}" ${Number(r.school_id || MN.filterSchool || schools[0]?.id) === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
               </select>
             </div>
-            <div><label class="fl">${vi ? "Điểm trường" : "School Site"}</label>${mnSiteSelectHtml("mn-g-site", r.site_name || MN.filterSite || "")}</div>
+            <div><label class="fl">${vi ? "Điểm trường" : "School Site"}</label>${mnSiteSelectHtml("mn-g-site", r.site_name || MN.filterSite || "", r.school_id || MN.filterSchool || schools[0]?.id)}</div>
             <div><label class="fl">${vi ? "Ngày thực hiện" : "Date"}</label><input type="date" id="mn-g-date" value="${esc(r.log_date || today())}" required></div>
             <div><label class="fl">${vi ? "Loại rau trồng *" : "Vegetable Type *"}</label><input id="mn-g-crop" value="${esc(r.crop_type || "")}" placeholder="VD: Rau cải, mồng tơi, rau dền..." required></div>
             <div><label class="fl">${vi ? "Hoạt động" : "Activity"}</label>
@@ -858,7 +913,8 @@ async function deleteMnItem(kind, id) {
 async function downloadMnExcel(e) {
   e.preventDefault();
   try {
-    const res = await fetch("/api/mn/export-excel", { headers: { "Authorization": "Bearer " + token } });
+    const lang = typeof getLang === "function" ? getLang() : "vi";
+    const res = await fetch("/api/mn/export-excel?lang=" + encodeURIComponent(lang), { headers: { "Authorization": "Bearer " + token } });
     if (!res.ok) throw new Error(t("err_generic"));
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);

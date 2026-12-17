@@ -22,6 +22,7 @@ if DATABASE_URL.startswith("sqlite"):
     def _durable_sqlite(dbapi_connection, _record):
         cur = dbapi_connection.cursor()
         cur.execute("PRAGMA foreign_keys=ON")     # no orphaned household data
+        cur.execute("PRAGMA journal_mode=WAL")    # concurrent readers + writers without locking stalls
         cur.execute("PRAGMA synchronous=FULL")    # a confirmed save survives a power cut
         cur.execute("PRAGMA busy_timeout=15000")  # concurrent savers wait instead of failing
         cur.close()
@@ -39,6 +40,7 @@ _NEW_COLUMNS = {
         ("current_cycle", "INTEGER DEFAULT 1"), ("current_stage", "VARCHAR(30) DEFAULT 'cap_phat'"),
         ("household_status", "VARCHAR(30) DEFAULT 'tot'"), ("last_updated_at", "DATETIME"),
         _VERSION, ("archived_at", "DATETIME"), ("archived_by", "INTEGER"), ("archive_reason", "TEXT"),
+        ("photo_url", "VARCHAR(255) DEFAULT ''"),
     ],
     "villages": [
         ("short_code", "VARCHAR(12) DEFAULT ''"), ("old_villages", "TEXT DEFAULT ''"),
@@ -46,7 +48,13 @@ _NEW_COLUMNS = {
         ("leader_name", "VARCHAR(120) DEFAULT ''"), ("leader_phone", "VARCHAR(30) DEFAULT ''"),
         ("leader_address", "VARCHAR(200) DEFAULT ''"), ("leader_photo_url", "VARCHAR(255) DEFAULT ''"),
     ],
-    "users": [("must_change_password", "BOOLEAN DEFAULT 0")],
+    "users": [
+        ("must_change_password", "BOOLEAN DEFAULT 0"),
+        ("allowed_blocks", "VARCHAR(60) DEFAULT 'ALL'"),
+        ("custom_permissions_json", "TEXT DEFAULT ''"),
+        ("avatar_url", "VARCHAR(255) DEFAULT ''"),
+        ("address", "VARCHAR(255) DEFAULT ''"),
+    ],
     "media_attachments": [("mime_type", "VARCHAR(60)"), ("description", "TEXT"), ("uploaded_by", "INTEGER"), *_SOFT_DELETE],
     "gis_features": [*_SOFT_DELETE],
     "support_packages": [_VERSION],
@@ -57,6 +65,10 @@ _NEW_COLUMNS = {
     ],
     "me_periodic_records": [
         ("lat", "FLOAT"), ("lng", "FLOAT"),
+    ],
+    "activity_evaluations": [
+        ("eval_phase", "VARCHAR(40) DEFAULT 'Đầu kỳ (Baseline)'"),
+        ("indicator_values_json", "TEXT DEFAULT '[]'"),
     ],
     "attendance_logs": [
         ("base_hours", "FLOAT DEFAULT 4.0"),
@@ -70,15 +82,11 @@ _NEW_COLUMNS = {
         ("lat", "FLOAT"),
         ("lng", "FLOAT"),
     ],
-    "households": [
-        ("photo_url", "VARCHAR(255) DEFAULT ''"),
-    ],
     "coordination_board": [
         ("photo_url", "VARCHAR(255) DEFAULT ''"),
     ],
-    "users": [
-        ("avatar_url", "VARCHAR(255) DEFAULT ''"),
-        ("address", "VARCHAR(255) DEFAULT ''"),
+    "email_otps": [
+        ("failed_attempts", "INTEGER NOT NULL DEFAULT 0"),
     ],
 }
 

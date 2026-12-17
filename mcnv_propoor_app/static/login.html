@@ -213,7 +213,7 @@
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
             <label style="display:inline-flex;align-items:center;gap:7px;font-size:13px;color:#334155;cursor:pointer;font-weight:600;margin:0;">
               <input type="checkbox" id="remember-me" style="width:16px;height:16px;accent-color:#1B5E20;">
-              <span id="lbl-remember">Ghi nhớ tài khoản &amp; mật khẩu</span>
+              <span id="lbl-remember">Ghi nhớ tên đăng nhập</span>
             </label>
           </div>
           <button type="submit" class="btn-submit" id="btn-login">Đăng nhập</button>
@@ -339,6 +339,38 @@
     }
 
     let _mnMetaLoaded = false;
+    let _mnMetaData = null;
+    function escHtml(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+    function translateSiteLabel(st, vi) {
+      if (vi) return st;
+      if (st === "Toàn trường / Cụm trường") return "Whole School / Cluster";
+      if (st === "Điểm trường chính") return "Main Campus";
+      return st;
+    }
+    function renderMnSelectOptions() {
+      if (!_mnMetaData) return;
+      const vi = getLang() === "vi";
+      const schEl = document.getElementById("reg-school");
+      const siteEl = document.getElementById("reg-site");
+      if (schEl) {
+        const prevSch = schEl.value;
+        schEl.innerHTML = (_mnMetaData.schools || [])
+          .map(s => `<option value="${escHtml(s.id)}">${escHtml(s.name)}</option>`)
+          .join("");
+        if (prevSch) schEl.value = prevSch;
+      }
+      if (siteEl) {
+        const prevSite = siteEl.value;
+        siteEl.innerHTML = (_mnMetaData.sites || [])
+          .map(st => `<option value="${escHtml(st)}">${escHtml(translateSiteLabel(st, vi))}</option>`)
+          .join("");
+        if (prevSite) siteEl.value = prevSite;
+      }
+    }
     function toggleRegMnFields() {
       const blk = document.getElementById("reg-blk").value;
       const wrap = document.getElementById("reg-mn-wrap");
@@ -346,9 +378,9 @@
       if (blk === "MN" && !_mnMetaLoaded) {
         _mnMetaLoaded = true;
         fetch("/api/public/mn-schools").then(r => r.json()).then(d => {
-          document.getElementById("reg-school").innerHTML = (d.schools || []).map(s => `<option value="${s.id}">${s.name}</option>`).join("");
-          document.getElementById("reg-site").innerHTML = (d.sites || []).map(st => `<option value="${st}">${st}</option>`).join("");
-        }).catch(() => {});
+          _mnMetaData = d || { schools: [], sites: [] };
+          renderMnSelectOptions();
+        }).catch(() => { _mnMetaLoaded = false; });
       }
     }
 
@@ -356,6 +388,12 @@
       e.preventDefault();
       showAuthMsg("", false);
       try {
+        const vi = getLang() === "vi";
+        const regPass = document.getElementById("reg-pass").value || "";
+        if (regPass.length < 8) {
+          showAuthMsg(vi ? "Mật khẩu phải có ít nhất 8 ký tự." : "Password must be at least 8 characters.", true);
+          return;
+        }
         const blk = document.getElementById("reg-blk").value;
         const res = await fetch("/api/auth/register/request", {
           method: "POST",
@@ -420,6 +458,12 @@
       e.preventDefault();
       showAuthMsg("", false);
       try {
+        const vi = getLang() === "vi";
+        const newPass = document.getElementById("fp-newpass").value || "";
+        if (newPass.length < 8) {
+          showAuthMsg(vi ? "Mật khẩu mới phải có ít nhất 8 ký tự." : "New password must be at least 8 characters.", true);
+          return;
+        }
         const res = await fetch("/api/auth/reset-password", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -449,7 +493,7 @@
       ["admin", "pm", "field", "commune", "viewer"].forEach(k => { document.getElementById("demo-" + k).textContent = t("demo_" + k); });
       const vi = lang === "vi";
       const setTxt = (id, vTxt, eTxt) => { const el = document.getElementById(id); if (el) el.textContent = vi ? vTxt : eTxt; };
-      setTxt("lbl-remember", "Ghi nhớ tài khoản & mật khẩu", "Remember username & password");
+      setTxt("lbl-remember", "Ghi nhớ tên đăng nhập", "Remember username");
       setTxt("lnk-reg", "📝 Đăng ký mới", "📝 Register");
       setTxt("lnk-forgot", "🔑 Quên mật khẩu", "🔑 Forgot password");
       updateDownloadAppLinkLabel();
@@ -459,6 +503,23 @@
       setTxt("lbl-reg-phone", "Số điện thoại", "Phone number");
       setTxt("lbl-reg-com", "Địa bàn xã", "Commune");
       setTxt("lbl-reg-blk", "Khối phụ trách", "Assigned Block");
+      const comMap = {
+        ALL: vi ? "Cả 2 xã" : "Both communes",
+        HP: vi ? "Hướng Phùng" : "Huong Phung",
+        HL: vi ? "Hướng Lập" : "Huong Lap",
+      };
+      const regCom = document.getElementById("reg-com");
+      if (regCom) [...regCom.options].forEach(o => { if (comMap[o.value]) o.textContent = comMap[o.value]; });
+      const blkMap = {
+        ALL: vi ? "Toàn dự án" : "Whole project",
+        HO: vi ? "Hộ cá thể" : "Individual Households",
+        THT: vi ? "Tổ hợp tác" : "Cooperative Groups",
+        NT: vi ? "Nông trại" : "Farms",
+        MN: vi ? "Trường Mầm non" : "Kindergartens",
+      };
+      const regBlk = document.getElementById("reg-blk");
+      if (regBlk) [...regBlk.options].forEach(o => { if (blkMap[o.value]) o.textContent = blkMap[o.value]; });
+      renderMnSelectOptions();
       setTxt("lbl-reg-mn-hdr", "🏫 Chọn Trường / Cụm điểm trường (tự động cấp ID liên kết)", "🏫 Select School / Campus Cluster (auto-linked ID)");
       setTxt("lbl-reg-school", "Trường Mầm non *", "Kindergarten *");
       setTxt("lbl-reg-site", "Điểm trường / Cụm điểm trường", "Campus / Cluster");
@@ -476,27 +537,7 @@
 
     function switchLang(lang) {
       setLang(lang);
-      function togglePwVis(inputId, btn) {
-      const inp = document.getElementById(inputId);
-      if (!inp) return;
-      const show = inp.type === "password";
-      inp.type = show ? "text" : "password";
-      if (btn) btn.textContent = show ? "🙈" : "👁️";
-    }
-
-    (function restoreRememberedCred() {
-      try {
-        const raw = localStorage.getItem("mcnv_remember_cred");
-        if (!raw) return;
-        const obj = JSON.parse(raw);
-        if (obj && obj.u) document.getElementById("username").value = obj.u;
-        if (obj && obj.p) document.getElementById("password").value = decodeURIComponent(escape(atob(obj.p)));
-        const chk = document.getElementById("remember-me");
-        if (chk) chk.checked = true;
-      } catch (_) {}
-    })();
-
-    renderLabels();
+      renderLabels();
     }
 
     function fillDemo(u) {
@@ -527,10 +568,7 @@
         localStorage.setItem("mcnv_user", JSON.stringify(data.user));
         const rem = document.getElementById("remember-me")?.checked;
         if (rem) {
-          localStorage.setItem("mcnv_remember_cred", JSON.stringify({
-            u: username,
-            p: btoa(unescape(encodeURIComponent(password))),
-          }));
+          localStorage.setItem("mcnv_remember_cred", JSON.stringify({ u: username }));
         } else {
           localStorage.removeItem("mcnv_remember_cred");
         }
@@ -632,10 +670,18 @@
         const raw = localStorage.getItem("mcnv_remember_cred");
         if (!raw) return;
         const obj = JSON.parse(raw);
-        if (obj && obj.u) document.getElementById("username").value = obj.u;
-        if (obj && obj.p) document.getElementById("password").value = decodeURIComponent(escape(atob(obj.p)));
-        const chk = document.getElementById("remember-me");
-        if (chk) chk.checked = true;
+        if (obj && typeof obj === "object") {
+          if ("p" in obj) {
+            delete obj.p;
+            if (obj.u) localStorage.setItem("mcnv_remember_cred", JSON.stringify({ u: obj.u }));
+            else localStorage.removeItem("mcnv_remember_cred");
+          }
+          if (obj.u) {
+            document.getElementById("username").value = obj.u;
+            const chk = document.getElementById("remember-me");
+            if (chk) chk.checked = true;
+          }
+        }
       } catch (_) {}
     })();
 

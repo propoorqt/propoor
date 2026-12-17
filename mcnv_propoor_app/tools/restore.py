@@ -43,8 +43,15 @@ def main() -> int:
         source, source_media = os.path.abspath(args.source), None
         if zipfile.is_zipfile(source):
             with zipfile.ZipFile(source) as z:
-                members = [n for n in z.namelist() if n == "mcnv_propoor.db" or
-                           (n.startswith("media_uploads/") and os.path.basename(n) == n.split("/", 1)[1] and not n.endswith("/"))]
+                work_real = os.path.realpath(work)
+                members = []
+                for n in z.namelist():
+                    if n.endswith("/"):
+                        continue
+                    if n == "mcnv_propoor.db" or n.startswith("media_uploads/"):
+                        target_p = os.path.realpath(os.path.join(work_real, n))
+                        if target_p.startswith(work_real + os.sep):
+                            members.append(n)
                 z.extractall(work, members)
             source, source_media = os.path.join(work, "mcnv_propoor.db"), os.path.join(work, "media_uploads")
         else:

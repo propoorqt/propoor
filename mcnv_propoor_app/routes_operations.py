@@ -19,47 +19,120 @@ from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
-from auth import audit, get_current_user, perms_of, require
+from auth import (
+    allowed_blocks_of, audit, check_scope, get_current_user, is_admin,
+    perms_of, require, require_block, require_commune, scope_commune,
+)
 from database import get_db
+from media import UPLOAD_DIR as MEDIA_DIR, is_readable_image
 from models import (
     AttendanceLog, CooperativeTeam, FinancialLogEntry, Household,
-    HouseholdMember, LeaderCheckLog, ProductionLog, ProjectDocument,
+    HouseholdMember, LeaderCheckLog, ProductionLog, ProjectDocument, Village,
 )
 
 router = APIRouter(prefix="/api/ops", tags=["operations"])
 
-MEDIA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "media_uploads")
+ALLOWED_DOC_EXTS = {".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".jpg", ".jpeg", ".png", ".webp"}
+_IMAGE_DOC_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _validate_iso_date(v: str, label: str = "date") -> str:
+    s = (v or "").strip()
+    if not _ISO_DATE_RE.match(s):
+        raise ValueError(f"{label} phải đúng định dạng YYYY-MM-DD / must be YYYY-MM-DD")
+    try:
+        datetime.strptime(s, "%Y-%m-%d")
+    except ValueError as exc:
+        raise ValueError(f"{label} không hợp lệ / invalid date") from exc
+    return s
 
 
 def _allowed_tht_team_ids(db: Session, user):
-    """Return None for unrestricted (admin/PM), or set of CooperativeTeam IDs the user belongs to."""
-    if user.role.code in ("admin", "project_manager") or "manage_users" in perms_of(user):
+    """Return None for unrestricted (admin/PM), or set of CooperativeTeam IDs the user may view privately.
+    NEVER matches user.full_name (self-editable via /api/auth/profile)."""
+    role_code = getattr(getattr(user, "role", None), "code", "") or ""
+    if is_admin(user) or role_code == "project_manager" or "manage_users" in perms_of(user):
         return None
-    uname = (user.full_name or "").strip().lower()
-    if not uname or uname in ("chuyên gia đánh giá độc lập", "guest", "viewer"):
+    if role_code in ("viewer", "guest"):
         return set()
-    allowed = set()
+    blks = allowed_blocks_of(user)
+    if blks is not None and "THT" not in blks:
+        return set()
+    sc = scope_commune(user)
     teams = db.query(CooperativeTeam).all()
-    all_members = db.query(HouseholdMember).all()
-    mem_by_hh = {}
-    for m in all_members:
-        mem_by_hh.setdefault(m.household_id, []).append((m.full_name or "").strip().lower())
-    for t in teams:
-        if (t.leader_name or "").strip().lower() == uname:
-            allowed.add(t.id)
+    if sc:
+        return {t.id for t in teams if (t.commune_code or "").strip().upper() == sc}
+    return {t.id for t in teams}
+
+
+def _check_ops_target_scope(
+    db: Session,
+    user,
+    scope_type: Optional[str] = None,
+    team_id: Optional[int] = None,
+    household_id: Optional[int] = None,
+    commune_code: Optional[str] = None,
+    village_id: Optional[int] = None,
+):
+    st = (scope_type or "").strip().upper()
+    if st and st != "ALL":
+        require_block(user, st)
+    if commune_code:
+        require_commune(user, commune_code)
+    if team_id:
+        t = db.query(CooperativeTeam).filter(CooperativeTeam.id == team_id).first()
+        if not t:
+            raise HTTPException(404, "Không tìm thấy Tổ hợp tác / Cooperative team not found")
+        require_block(user, "THT")
+        require_commune(user, t.commune_code)
+    if household_id:
+        h = db.query(Household).filter(
+            Household.id == household_id,
+            Household.archived_at.is_(None),
+        ).first()
+        if not h:
+            raise HTTPException(404, "Không tìm thấy hộ / Household not found")
+        check_scope(user, h)
+    if village_id:
+        v = db.query(Village).filter(Village.id == village_id).first()
+        if not v:
+            raise HTTPException(404, "Không tìm thấy thôn / Village not found")
+        require_commune(user, v.commune.code if v.commune else None)
+
+
+def _visible_hh_ids(db: Session, user) -> Optional[set[int]]:
+    sc = scope_commune(user)
+    blks = allowed_blocks_of(user)
+    if not sc and not blks:
+        return None
+    hhs = db.query(Household).filter(Household.archived_at.is_(None)).all()
+    out = set()
+    for h in hhs:
+        com = h.village.commune.code if h.village and h.village.commune else ""
+        if sc and com != sc:
             continue
-        try:
-            hh_ids = json.loads(t.member_households_json or "[]")
-        except Exception:
-            hh_ids = []
-        for hid in hh_ids:
-            if uname in mem_by_hh.get(hid, []):
-                allowed.add(t.id)
-                break
-    return allowed
+        if blks and (h.target_group_code or "HO") not in blks:
+            continue
+        out.add(h.id)
+    return out
+
+
+def _visible_team_ids(db: Session, user) -> Optional[set[int]]:
+    sc = scope_commune(user)
+    blks = allowed_blocks_of(user)
+    if blks is not None and "THT" not in blks:
+        return set()
+    if not sc:
+        return None
+    return {
+        t.id
+        for t in db.query(CooperativeTeam).all()
+        if (t.commune_code or "").strip().upper() == sc
+    }
 
 DEFAULT_THT_TEAMS = [
     ("THT-01", "Tổ vườn ươm keo giống", "Tổ vườn ươm keo giống", "HP", "HP04", "Hồ - thôn Hồ Mới", 16.6982, 106.5912, "Hợp đồng hợp tác THT Vườn ươm keo giống Hồ (25/09/2026 – 31/12/2028) • Quy mô: 1.000 m², 08 thành viên thuộc 04 hộ gia đình • Ngành 02104: Ươm giống cây lâm nghiệp • Ban điều hành: Hồ Văn Chương (Tổ trưởng), Hồ Văn Chiến (Tổ phó), Hồ Thị Chàn (Thư ký - Thủ quỹ) • Tổng vốn góp: 309.000.000 đ (300M quyền sử dụng đất + 9M tiền mặt) + Dự kiến tài trợ: 150.000.000 đ."),
@@ -164,7 +237,7 @@ def ensure_tht_teams(db: Session):
 # 1. MARKET & WEATHER INFO (Huong Hoa Weather, VCB Rate, EVN, Petrolimex)
 # ------------------------------------------------------------------------------
 @router.get("/market-info")
-def get_market_info(force: bool = False):
+def get_market_info(force: bool = False, user=Depends(get_current_user)):
     now = time.time()
     if not force and _MARKET_CACHE["data"] and (now - _MARKET_CACHE["ts"] < 1800):
         return _MARKET_CACHE["data"]
@@ -243,13 +316,40 @@ class TeamIn(BaseModel):
     status: str = "Đang hoạt động"
     notes: str = ""
 
+    @field_validator("commune_code")
+    @classmethod
+    def _chk_com(cls, v):
+        c = (v or "HP").strip().upper()
+        if c not in ("HP", "HL"):
+            raise ValueError("commune_code phải là HP hoặc HL")
+        return c
+
+    @field_validator("member_households_json")
+    @classmethod
+    def _chk_members_json(cls, v):
+        raw = (v or "[]").strip() or "[]"
+        try:
+            parsed = json.loads(raw)
+        except Exception as exc:
+            raise ValueError("member_households_json phải là mảng JSON hợp lệ") from exc
+        if not isinstance(parsed, list) or not all(isinstance(x, int) for x in parsed):
+            raise ValueError("member_households_json phải là danh sách ID số nguyên")
+        return json.dumps(parsed)
+
 
 @router.get("/tht-teams")
 def list_tht_teams(db: Session = Depends(get_db), user=Depends(get_current_user)):
     require(user, "view", "view_summary")
     ensure_tht_teams(db)
     allowed = _allowed_tht_team_ids(db, user)
-    teams = db.query(CooperativeTeam).order_by(CooperativeTeam.id.asc()).all()
+    vis_teams = _visible_team_ids(db, user)
+    q = db.query(CooperativeTeam)
+    if vis_teams is not None:
+        if vis_teams:
+            q = q.filter(CooperativeTeam.id.in_(list(vis_teams)))
+        else:
+            return {"teams": []}
+    teams = q.order_by(CooperativeTeam.id.asc()).all()
     out = []
     for t in teams:
         can_priv = (allowed is None) or (t.id in allowed)
@@ -281,6 +381,7 @@ def list_tht_teams(db: Session = Depends(get_db), user=Depends(get_current_user)
 @router.post("/tht-teams")
 def create_tht_team(payload: TeamIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
     require(user, "create", "edit")
+    _check_ops_target_scope(db, user, scope_type="THT", commune_code=payload.commune_code)
     code = payload.code.strip().upper() or f"THT-{int(time.time()) % 10000}"
     t = CooperativeTeam(
         code=code, name_vi=payload.name_vi.strip(), team_type=payload.team_type,
@@ -301,6 +402,8 @@ def update_tht_team(team_id: int, payload: TeamIn, db: Session = Depends(get_db)
     t = db.query(CooperativeTeam).filter(CooperativeTeam.id == team_id).first()
     if not t:
         raise HTTPException(404, "Team not found")
+    _check_ops_target_scope(db, user, scope_type="THT", commune_code=t.commune_code)
+    _check_ops_target_scope(db, user, scope_type="THT", commune_code=payload.commune_code)
     for k in ("name_vi", "team_type", "commune_code", "village_code", "village_name", "lat", "lng", "leader_name", "member_households_json", "status", "notes"):
         setattr(t, k, getattr(payload, k))
     db.commit()
@@ -327,8 +430,9 @@ def list_members(
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
 ):
-    require(user, "view", "view_summary")
+    require(user, "view")
     allowed = _allowed_tht_team_ids(db, user)
+    vis_hhs = _visible_hh_ids(db, user)
     hh_allowed = None
     if allowed is not None:
         hh_allowed = set()
@@ -340,8 +444,10 @@ def list_members(
                     pass
     q = db.query(HouseholdMember)
     if household_id:
+        _check_ops_target_scope(db, user, household_id=household_id)
         q = q.filter(HouseholdMember.household_id == household_id)
     elif team_id:
+        _check_ops_target_scope(db, user, team_id=team_id)
         t = db.query(CooperativeTeam).filter(CooperativeTeam.id == team_id).first()
         team_hhs = []
         if t:
@@ -351,6 +457,11 @@ def list_members(
                 team_hhs = []
         if team_hhs:
             q = q.filter(HouseholdMember.household_id.in_(team_hhs))
+        else:
+            return {"members": []}
+    elif vis_hhs is not None:
+        if vis_hhs:
+            q = q.filter(HouseholdMember.household_id.in_(list(vis_hhs)))
         else:
             return {"members": []}
     rows = q.order_by(HouseholdMember.id.asc()).all()
@@ -373,6 +484,7 @@ def list_members(
 @router.post("/members")
 def create_member(payload: MemberIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
     require(user, "create", "edit")
+    _check_ops_target_scope(db, user, household_id=payload.household_id)
     m = HouseholdMember(**payload.model_dump())
     db.add(m)
     db.commit()
@@ -382,10 +494,11 @@ def create_member(payload: MemberIn, db: Session = Depends(get_db), user=Depends
 
 @router.delete("/members/{member_id}")
 def delete_member(member_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
-    require(user, "delete", "edit")
+    require(user, "delete")
     m = db.query(HouseholdMember).filter(HouseholdMember.id == member_id).first()
     if not m:
         raise HTTPException(404, "Not found")
+    _check_ops_target_scope(db, user, household_id=m.household_id)
     db.delete(m)
     db.commit()
     return {"ok": True}
@@ -405,6 +518,35 @@ class FinLogIn(BaseModel):
     amount_vnd: int = Field(..., ge=0, le=50_000_000_000)
     note: str = ""
 
+    @field_validator("entry_date")
+    @classmethod
+    def _chk_date(cls, v):
+        return _validate_iso_date(v, "entry_date")
+
+    @field_validator("scope_type")
+    @classmethod
+    def _chk_scope(cls, v):
+        s = (v or "HO").strip().upper()
+        if s not in ("HO", "THT", "NT", "MN", "ALL"):
+            raise ValueError("scope_type phải thuộc HO, THT, NT, MN hoặc ALL")
+        return s
+
+    @field_validator("direction")
+    @classmethod
+    def _chk_dir(cls, v):
+        d = (v or "out").strip().lower()
+        if d not in ("in", "out"):
+            raise ValueError("direction phải là 'in' hoặc 'out'")
+        return d
+
+    @field_validator("source_type")
+    @classmethod
+    def _chk_src(cls, v):
+        s = (v or "project").strip().lower()
+        if s not in ("project", "family", "tht"):
+            raise ValueError("source_type phải là 'project', 'family' hoặc 'tht'")
+        return s
+
 
 @router.get("/finances")
 def list_finances(
@@ -414,31 +556,74 @@ def list_finances(
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
 ):
-    require(user, "view", "view_summary")
+    require(user, "view")
     allowed = _allowed_tht_team_ids(db, user)
+    zero_src = {"project": 0, "family": 0, "tht": 0}
+    zero_detail = {k: {"in": 0, "out": 0, "net": 0} for k in ("project", "family", "tht")}
     if allowed is not None and team_id and team_id not in allowed:
-        return {"restricted": True, "summary": {"total_in": 0, "total_out": 0, "balance": 0, "by_source": {"project": 0, "family": 0, "tht": 0}}, "items": []}
+        return {
+            "restricted": True,
+            "summary": {
+                "total_in": 0, "total_out": 0, "balance": 0,
+                "by_source": dict(zero_src), "by_source_in": dict(zero_src),
+                "by_source_out": dict(zero_src), "by_source_detail": zero_detail,
+            },
+            "items": [],
+        }
+    if household_id:
+        _check_ops_target_scope(db, user, household_id=household_id)
+    if team_id:
+        _check_ops_target_scope(db, user, team_id=team_id)
     q = db.query(FinancialLogEntry)
     if scope_type:
+        if scope_type.upper() != "ALL":
+            require_block(user, scope_type)
         q = q.filter(FinancialLogEntry.scope_type == scope_type)
     if household_id:
         q = q.filter(FinancialLogEntry.household_id == household_id)
     if team_id:
         q = q.filter(FinancialLogEntry.team_id == team_id)
     rows = q.order_by(FinancialLogEntry.entry_date.desc(), FinancialLogEntry.id.desc()).all()
-    if allowed is not None:
-        rows = [r for r in rows if not r.team_id or r.team_id in allowed]
-    by_src = {"project": 0, "family": 0, "tht": 0}
+    vis_hhs = _visible_hh_ids(db, user)
+    vis_teams = _visible_team_ids(db, user)
+    blks = allowed_blocks_of(user)
+    filtered = []
+    for r in rows:
+        if blks and r.scope_type and r.scope_type != "ALL" and r.scope_type not in blks:
+            continue
+        if allowed is not None and r.team_id and r.team_id not in allowed:
+            continue
+        if vis_teams is not None and r.team_id and r.team_id not in vis_teams:
+            continue
+        if vis_hhs is not None and r.household_id and r.household_id not in vis_hhs:
+            continue
+        filtered.append(r)
+    rows = filtered
+    by_src_in = {"project": 0, "family": 0, "tht": 0}
+    by_src_out = {"project": 0, "family": 0, "tht": 0}
     tot_in, tot_out = 0, 0
     for r in rows:
+        amt = r.amount_vnd or 0
         if r.direction == "in":
-            tot_in += r.amount_vnd or 0
+            tot_in += amt
+            if r.source_type in by_src_in:
+                by_src_in[r.source_type] += amt
         else:
-            tot_out += r.amount_vnd or 0
-        if r.source_type in by_src:
-            by_src[r.source_type] += r.amount_vnd or 0
+            tot_out += amt
+            if r.source_type in by_src_out:
+                by_src_out[r.source_type] += amt
+    by_src_net = {k: by_src_in[k] - by_src_out[k] for k in ("project", "family", "tht")}
+    by_src_detail = {k: {"in": by_src_in[k], "out": by_src_out[k], "net": by_src_net[k]} for k in ("project", "family", "tht")}
     return {
-        "summary": {"total_in": tot_in, "total_out": tot_out, "balance": tot_in - tot_out, "by_source": by_src},
+        "summary": {
+            "total_in": tot_in,
+            "total_out": tot_out,
+            "balance": tot_in - tot_out,
+            "by_source": by_src_net,
+            "by_source_in": by_src_in,
+            "by_source_out": by_src_out,
+            "by_source_detail": by_src_detail,
+        },
         "items": [
             {
                 "id": r.id, "scope_type": r.scope_type, "household_id": r.household_id, "team_id": r.team_id,
@@ -453,6 +638,7 @@ def list_finances(
 @router.post("/finances")
 def create_finance(payload: FinLogIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
     require(user, "create", "edit")
+    _check_ops_target_scope(db, user, scope_type=payload.scope_type, team_id=payload.team_id, household_id=payload.household_id)
     row = FinancialLogEntry(**payload.model_dump(), created_by=user.id)
     db.add(row)
     db.commit()
@@ -466,6 +652,8 @@ def update_finance(entry_id: int, payload: FinLogIn, db: Session = Depends(get_d
     row = db.query(FinancialLogEntry).filter(FinancialLogEntry.id == entry_id).first()
     if not row:
         raise HTTPException(404, "Không tìm thấy dữ liệu")
+    _check_ops_target_scope(db, user, scope_type=row.scope_type, team_id=row.team_id, household_id=row.household_id)
+    _check_ops_target_scope(db, user, scope_type=payload.scope_type, team_id=payload.team_id, household_id=payload.household_id)
     for k, v in payload.model_dump().items():
         setattr(row, k, v)
     db.commit()
@@ -474,10 +662,11 @@ def update_finance(entry_id: int, payload: FinLogIn, db: Session = Depends(get_d
 
 @router.delete("/finances/{entry_id}")
 def delete_finance(entry_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
-    require(user, "delete", "edit")
+    require(user, "delete")
     row = db.query(FinancialLogEntry).filter(FinancialLogEntry.id == entry_id).first()
     if not row:
         raise HTTPException(404, "Không tìm thấy dữ liệu")
+    _check_ops_target_scope(db, user, scope_type=row.scope_type, team_id=row.team_id, household_id=row.household_id)
     db.delete(row)
     db.commit()
     return {"ok": True}
@@ -498,6 +687,27 @@ class AttendanceIn(BaseModel):
     deducted_hours: float = Field(0.0, ge=0, le=24)
     attendance_status: str = "Có mặt"  # Có mặt | Đến muộn | Vắng mặt
 
+    @field_validator("work_date")
+    @classmethod
+    def _chk_work_date(cls, v):
+        return _validate_iso_date(v, "work_date")
+
+    @field_validator("session")
+    @classmethod
+    def _chk_session(cls, v):
+        s = (v or "Sáng").strip()
+        if s not in ("Sáng", "Chiều", "Cả ngày"):
+            raise ValueError("session phải là 'Sáng', 'Chiều' hoặc 'Cả ngày'")
+        return s
+
+    @field_validator("attendance_status")
+    @classmethod
+    def _chk_status(cls, v):
+        s = (v or "Có mặt").strip()
+        if s not in ("Có mặt", "Đến muộn", "Vắng mặt"):
+            raise ValueError("attendance_status phải là 'Có mặt', 'Đến muộn' hoặc 'Vắng mặt'")
+        return s
+
 
 class AttendanceBatchIn(BaseModel):
     items: list[AttendanceIn]
@@ -514,24 +724,39 @@ def _calc_att_hours(session: str, base_hours: Optional[float], deducted_hours: f
 
 @router.get("/attendance")
 def list_attendance(team_id: Optional[int] = None, household_id: Optional[int] = None, db: Session = Depends(get_db), user=Depends(get_current_user)):
-    require(user, "view", "view_summary")
+    require(user, "view")
     allowed = _allowed_tht_team_ids(db, user)
     if allowed is not None and team_id and team_id not in allowed:
         return {"restricted": True, "summary": {"total_half_days": 0, "total_sessions": 0, "total_hours": 0, "total_deducted_hours": 0, "total_days": 0, "total_wage_vnd": 0, "present_count": 0, "late_count": 0, "absent_count": 0}, "by_member": [], "items": []}
+    if team_id:
+        _check_ops_target_scope(db, user, team_id=team_id)
+    if household_id:
+        _check_ops_target_scope(db, user, household_id=household_id)
     q = db.query(AttendanceLog)
     if team_id:
         q = q.filter(AttendanceLog.team_id == team_id)
     if household_id:
         q = q.filter(AttendanceLog.household_id == household_id)
     rows = q.order_by(AttendanceLog.work_date.desc(), AttendanceLog.id.desc()).all()
-    if allowed is not None:
-        rows = [r for r in rows if not r.team_id or r.team_id in allowed]
+    vis_hhs = _visible_hh_ids(db, user)
+    vis_teams = _visible_team_ids(db, user)
+    filtered = []
+    for r in rows:
+        if allowed is not None and r.team_id and r.team_id not in allowed:
+            continue
+        if vis_teams is not None and r.team_id and r.team_id not in vis_teams:
+            continue
+        if vis_hhs is not None and r.household_id and r.household_id not in vis_hhs:
+            continue
+        filtered.append(r)
+    rows = filtered
 
     items_out = []
     by_member = {}
     tot_hours = 0.0
     tot_ded = 0.0
     tot_wage = 0
+    tot_half_days = 0
     present_cnt = late_cnt = absent_cnt = 0
 
     for r in rows:
@@ -547,8 +772,10 @@ def list_attendance(team_id: Optional[int] = None, household_id: Optional[int] =
             absent_cnt += 1
         elif st == "Đến muộn" or ded > 0:
             late_cnt += 1
+            tot_half_days += 2 if r.session == "Cả ngày" else 1
         else:
             present_cnt += 1
+            tot_half_days += 2 if r.session == "Cả ngày" else 1
 
         items_out.append({
             "id": r.id, "team_id": r.team_id, "household_id": r.household_id,
@@ -587,7 +814,7 @@ def list_attendance(team_id: Optional[int] = None, household_id: Optional[int] =
 
     return {
         "summary": {
-            "total_half_days": len(rows),
+            "total_half_days": tot_half_days,
             "total_sessions": len(rows),
             "total_hours": round(tot_hours, 2),
             "total_deducted_hours": round(tot_ded, 2),
@@ -605,6 +832,7 @@ def list_attendance(team_id: Optional[int] = None, household_id: Optional[int] =
 @router.post("/attendance")
 def create_attendance(payload: AttendanceIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
     require(user, "create", "edit")
+    _check_ops_target_scope(db, user, team_id=payload.team_id, household_id=payload.household_id)
     base, ded, act = _calc_att_hours(payload.session, payload.base_hours, payload.deducted_hours, payload.attendance_status)
     data = payload.model_dump()
     data["base_hours"] = base
@@ -622,6 +850,7 @@ def create_attendance_batch(payload: AttendanceBatchIn, db: Session = Depends(ge
     require(user, "create", "edit")
     created_ids = []
     for item in payload.items:
+        _check_ops_target_scope(db, user, team_id=item.team_id, household_id=item.household_id)
         base, ded, act = _calc_att_hours(item.session, item.base_hours, item.deducted_hours, item.attendance_status)
         data = item.model_dump()
         data["base_hours"] = base
@@ -641,6 +870,8 @@ def update_attendance(att_id: int, payload: AttendanceIn, db: Session = Depends(
     row = db.query(AttendanceLog).filter(AttendanceLog.id == att_id).first()
     if not row:
         raise HTTPException(404, "Không tìm thấy dữ liệu")
+    _check_ops_target_scope(db, user, team_id=row.team_id, household_id=row.household_id)
+    _check_ops_target_scope(db, user, team_id=payload.team_id, household_id=payload.household_id)
     base, ded, act = _calc_att_hours(payload.session, payload.base_hours, payload.deducted_hours, payload.attendance_status)
     data = payload.model_dump()
     data["base_hours"] = base
@@ -654,10 +885,11 @@ def update_attendance(att_id: int, payload: AttendanceIn, db: Session = Depends(
 
 @router.delete("/attendance/{att_id}")
 def delete_attendance(att_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
-    require(user, "delete", "edit")
+    require(user, "delete")
     row = db.query(AttendanceLog).filter(AttendanceLog.id == att_id).first()
     if not row:
         raise HTTPException(404, "Không tìm thấy dữ liệu")
+    _check_ops_target_scope(db, user, team_id=row.team_id, household_id=row.household_id)
     db.delete(row)
     db.commit()
     return {"ok": True}
@@ -679,6 +911,27 @@ class ProdLogIn(BaseModel):
     status: str = "Tốt"
     notes: str = ""
 
+    @field_validator("log_date")
+    @classmethod
+    def _chk_log_date(cls, v):
+        return _validate_iso_date(v, "log_date")
+
+    @field_validator("scope_type")
+    @classmethod
+    def _chk_scope(cls, v):
+        s = (v or "THT").strip().upper()
+        if s not in ("THT", "HO", "MN", "NT", "ALL"):
+            raise ValueError("scope_type phải thuộc THT, HO, MN, NT hoặc ALL")
+        return s
+
+    @field_validator("log_kind")
+    @classmethod
+    def _chk_kind(cls, v):
+        k = (v or "production").strip().lower()
+        if k not in ("production", "fixed_asset", "nursery_supply", "supply", "mn_raw", "mn_tech", "training"):
+            raise ValueError("log_kind không hợp lệ")
+        return k
+
 
 @router.get("/production")
 def list_production(
@@ -689,12 +942,18 @@ def list_production(
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
 ):
-    require(user, "view", "view_summary")
+    require(user, "view")
     allowed = _allowed_tht_team_ids(db, user)
     if allowed is not None and team_id and team_id not in allowed:
         return {"restricted": True, "items": []}
+    if team_id:
+        _check_ops_target_scope(db, user, team_id=team_id)
+    if household_id:
+        _check_ops_target_scope(db, user, household_id=household_id)
     q = db.query(ProductionLog)
     if scope_type:
+        if scope_type.upper() != "ALL":
+            require_block(user, scope_type)
         q = q.filter(ProductionLog.scope_type == scope_type)
     if log_kind:
         q = q.filter(ProductionLog.log_kind == log_kind)
@@ -703,8 +962,21 @@ def list_production(
     if household_id:
         q = q.filter(ProductionLog.household_id == household_id)
     rows = q.order_by(ProductionLog.log_date.desc(), ProductionLog.id.desc()).all()
-    if allowed is not None:
-        rows = [r for r in rows if not r.team_id or r.team_id in allowed]
+    vis_hhs = _visible_hh_ids(db, user)
+    vis_teams = _visible_team_ids(db, user)
+    blks = allowed_blocks_of(user)
+    filtered = []
+    for r in rows:
+        if blks and r.scope_type and r.scope_type != "ALL" and r.scope_type not in blks:
+            continue
+        if allowed is not None and r.team_id and r.team_id not in allowed:
+            continue
+        if vis_teams is not None and r.team_id and r.team_id not in vis_teams:
+            continue
+        if vis_hhs is not None and r.household_id and r.household_id not in vis_hhs:
+            continue
+        filtered.append(r)
+    rows = filtered
     return {
         "items": [
             {
@@ -721,6 +993,7 @@ def list_production(
 @router.post("/production")
 def create_production(payload: ProdLogIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
     require(user, "create", "edit")
+    _check_ops_target_scope(db, user, scope_type=payload.scope_type, team_id=payload.team_id, household_id=payload.household_id)
     row = ProductionLog(**payload.model_dump(), created_by=user.id)
     db.add(row)
     db.commit()
@@ -734,6 +1007,8 @@ def update_production(pid: int, payload: ProdLogIn, db: Session = Depends(get_db
     row = db.query(ProductionLog).filter(ProductionLog.id == pid).first()
     if not row:
         raise HTTPException(404, "Không tìm thấy dữ liệu")
+    _check_ops_target_scope(db, user, scope_type=row.scope_type, team_id=row.team_id, household_id=row.household_id)
+    _check_ops_target_scope(db, user, scope_type=payload.scope_type, team_id=payload.team_id, household_id=payload.household_id)
     for k, v in payload.model_dump().items():
         setattr(row, k, v)
     db.commit()
@@ -742,11 +1017,15 @@ def update_production(pid: int, payload: ProdLogIn, db: Session = Depends(get_db
 
 @router.get("/household-relations/{hh_id}")
 def get_household_relations(hh_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
-    require(user, "view", "view_summary")
+    require(user, "view")
     from models import ProjectActivity
-    hh = db.query(Household).filter(Household.id == hh_id).first()
+    hh = db.query(Household).filter(
+        Household.id == hh_id,
+        Household.archived_at.is_(None),
+    ).first()
     if not hh:
         raise HTTPException(404, "Không tìm thấy thành viên")
+    check_scope(user, hh)
     tg = hh.target_group_code or "HO"
     acts = db.query(ProjectActivity).filter(ProjectActivity.target_group_code == tg).order_by(ProjectActivity.start_date.desc(), ProjectActivity.id.desc()).all()
     prod_rows = db.query(ProductionLog).filter(ProductionLog.household_id == hh_id).order_by(ProductionLog.log_date.desc(), ProductionLog.id.desc()).all()
@@ -776,10 +1055,12 @@ def get_household_relations(hh_id: int, db: Session = Depends(get_db), user=Depe
     return {
         "activities": [
             {
-                "id": a.id, "activity_code": a.activity_code, "title": a.title,
+                "id": a.id, "activity_code": a.code, "code": a.code,
+                "title": a.title_vi, "title_vi": a.title_vi,
                 "target_group_code": a.target_group_code, "start_date": a.start_date,
-                "end_date": a.end_date, "status": a.status, "budget_mcnv_vnd": a.budget_mcnv_vnd,
-                "location": a.location,
+                "end_date": a.end_date, "status": a.status,
+                "budget_mcnv_vnd": a.budget_planned, "budget_planned": a.budget_planned,
+                "location": a.location_detail, "location_detail": a.location_detail,
             }
             for a in acts
         ],
@@ -802,10 +1083,11 @@ def get_household_relations(hh_id: int, db: Session = Depends(get_db), user=Depe
 
 @router.delete("/production/{pid}")
 def delete_production(pid: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
-    require(user, "delete", "edit")
+    require(user, "delete")
     row = db.query(ProductionLog).filter(ProductionLog.id == pid).first()
     if not row:
         raise HTTPException(404, "Không tìm thấy dữ liệu")
+    _check_ops_target_scope(db, user, scope_type=row.scope_type, team_id=row.team_id, household_id=row.household_id)
     db.delete(row)
     db.commit()
     return {"ok": True}
@@ -816,15 +1098,33 @@ def delete_production(pid: int, db: Session = Depends(get_db), user=Depends(get_
 # ------------------------------------------------------------------------------
 @router.get("/documents")
 def list_documents(scope_type: Optional[str] = None, team_id: Optional[int] = None, household_id: Optional[int] = None, db: Session = Depends(get_db), user=Depends(get_current_user)):
-    require(user, "view", "view_summary")
+    require(user, "view")
+    if team_id:
+        _check_ops_target_scope(db, user, team_id=team_id)
+    if household_id:
+        _check_ops_target_scope(db, user, household_id=household_id)
     q = db.query(ProjectDocument)
     if scope_type and scope_type != "ALL":
+        require_block(user, scope_type)
         q = q.filter(ProjectDocument.scope_type == scope_type)
     if team_id:
         q = q.filter(ProjectDocument.team_id == team_id)
     if household_id:
         q = q.filter(ProjectDocument.household_id == household_id)
     rows = q.order_by(ProjectDocument.id.desc()).all()
+    vis_hhs = _visible_hh_ids(db, user)
+    vis_teams = _visible_team_ids(db, user)
+    blks = allowed_blocks_of(user)
+    filtered = []
+    for d in rows:
+        if blks and d.scope_type and d.scope_type != "ALL" and d.scope_type not in blks:
+            continue
+        if vis_teams is not None and d.team_id and d.team_id not in vis_teams:
+            continue
+        if vis_hhs is not None and d.household_id and d.household_id not in vis_hhs:
+            continue
+        filtered.append(d)
+    rows = filtered
     return {
         "documents": [
             {
@@ -851,13 +1151,22 @@ async def upload_document(
     user=Depends(get_current_user),
 ):
     require(user, "create", "edit")
+    _check_ops_target_scope(db, user, scope_type=scope_type, team_id=team_id, household_id=household_id)
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext not in ALLOWED_DOC_EXTS:
+        raise HTTPException(
+            400,
+            "Định dạng tệp không được phép. Chỉ chấp nhận PDF, Word, Excel, CSV và ảnh (JPG/PNG/WEBP).",
+        )
     content = await file.read()
     if not content or len(content) > 25 * 1024 * 1024:
         raise HTTPException(400, "Tệp không hợp lệ hoặc vượt quá 25MB")
+    if ext in _IMAGE_DOC_EXTS and not is_readable_image(content):
+        raise HTTPException(400, "Tệp ảnh không hợp lệ")
     docs_dir = os.path.join(MEDIA_DIR, "docs")
     os.makedirs(docs_dir, exist_ok=True)
-    ext = os.path.splitext(file.filename or "doc.pdf")[1].lower()[:10]
-    fname = f"doc_{scope_type}_{int(time.time())}_{user.id}{ext}"
+    safe_scope = re.sub(r"[^A-Za-z0-9_-]", "", scope_type or "THT")[:16] or "THT"
+    fname = f"doc_{safe_scope}_{int(time.time())}_{user.id}{ext}"
     with open(os.path.join(docs_dir, fname), "wb") as f:
         f.write(content)
     row = ProjectDocument(
@@ -874,10 +1183,11 @@ async def upload_document(
 
 @router.delete("/documents/{doc_id}")
 def delete_document(doc_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
-    require(user, "delete", "edit")
+    require(user, "delete")
     row = db.query(ProjectDocument).filter(ProjectDocument.id == doc_id).first()
     if not row:
         raise HTTPException(404, "Không tìm thấy dữ liệu")
+    _check_ops_target_scope(db, user, scope_type=row.scope_type, team_id=row.team_id, household_id=row.household_id)
     db.delete(row)
     db.commit()
     return {"ok": True}
@@ -888,7 +1198,7 @@ def delete_document(doc_id: int, db: Session = Depends(get_db), user=Depends(get
 # ------------------------------------------------------------------------------
 class LeaderCheckIn(BaseModel):
     village_id: Optional[int] = None
-    household_id: int
+    household_id: int = Field(..., ge=1)
     check_type: str = "ho"  # ho | chan_nuoi
     check_date: str
     inspector_name: str = ""
@@ -900,14 +1210,30 @@ class LeaderCheckIn(BaseModel):
     progress_pct: int = Field(0, ge=0, le=100)
     notes: str = ""
 
+    @field_validator("check_date")
+    @classmethod
+    def _chk_date(cls, v):
+        return _validate_iso_date(v, "check_date")
+
+    @field_validator("check_type")
+    @classmethod
+    def _chk_type(cls, v):
+        t = (v or "ho").strip().lower()
+        if t not in ("ho", "chan_nuoi"):
+            raise ValueError("check_type phải là 'ho' hoặc 'chan_nuoi'")
+        return t
+
 
 @router.get("/leader-checks")
 def list_leader_checks(check_type: Optional[str] = None, db: Session = Depends(get_db), user=Depends(get_current_user)):
-    require(user, "view", "view_summary")
+    require(user, "view")
     q = db.query(LeaderCheckLog)
     if check_type:
         q = q.filter(LeaderCheckLog.check_type == check_type)
     rows = q.order_by(LeaderCheckLog.check_date.desc(), LeaderCheckLog.id.desc()).all()
+    vis_hhs = _visible_hh_ids(db, user)
+    if vis_hhs is not None:
+        rows = [r for r in rows if r.household_id in vis_hhs]
     hhs = {h.id: h for h in db.query(Household).all()}
     return {
         "items": [
@@ -928,6 +1254,7 @@ def list_leader_checks(check_type: Optional[str] = None, db: Session = Depends(g
 @router.post("/leader-checks")
 def create_leader_check(payload: LeaderCheckIn, db: Session = Depends(get_db), user=Depends(get_current_user)):
     require(user, "create", "edit")
+    _check_ops_target_scope(db, user, household_id=payload.household_id, village_id=payload.village_id)
     row = LeaderCheckLog(**payload.model_dump(), created_by=user.id)
     if not row.inspector_name:
         row.inspector_name = getattr(user, "full_name", "") or user.username
@@ -939,10 +1266,11 @@ def create_leader_check(payload: LeaderCheckIn, db: Session = Depends(get_db), u
 
 @router.delete("/leader-checks/{cid}")
 def delete_leader_check(cid: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
-    require(user, "delete", "edit")
+    require(user, "delete")
     row = db.query(LeaderCheckLog).filter(LeaderCheckLog.id == cid).first()
     if not row:
         raise HTTPException(404, "Không tìm thấy dữ liệu")
+    _check_ops_target_scope(db, user, household_id=row.household_id, village_id=row.village_id)
     db.delete(row)
     db.commit()
     return {"ok": True}
@@ -959,16 +1287,19 @@ class QuickHhUpdate(BaseModel):
 
 @router.put("/quick-hh/{hh_id}")
 def quick_update_hh(hh_id: int, payload: QuickHhUpdate, db: Session = Depends(get_db), user=Depends(get_current_user)):
-    require(user, "edit", "create")
-    h = db.query(Household).filter(Household.id == hh_id).first()
+    require(user, "edit")
+    h = db.query(Household).filter(
+        Household.id == hh_id,
+        Household.archived_at.is_(None),
+    ).first()
     if not h:
         raise HTTPException(404, "Household not found")
+    check_scope(user, h)
     if payload.head_name and payload.head_name.strip():
         h.head_name = payload.head_name.strip()
-    if payload.address is not None:
-        h.key_person_name = payload.address.strip()
-    if payload.status:
-        h.status = payload.status
+    if payload.status and payload.status.strip():
+        h.status = payload.status.strip()
+    h.last_updated_at = datetime.utcnow()
     audit(db, user, "update", "households", hh_id, f"Quick update: {h.head_name}")
     db.commit()
     return {"ok": True}
