@@ -326,6 +326,8 @@ class Phase2BackupSyncAndFixCenterTests(unittest.TestCase):
         vjson = rv.json()
         self.assertIn("sha256", vjson)
         self.assertEqual(vjson.get("changelog"), "Có bản cập nhật mới")
+        self.assertEqual(vjson.get("changelog_vi"), "Có bản cập nhật mới")
+        self.assertEqual(vjson.get("changelog_en"), "New update available")
 
 
 class Phase2ReportingAndLogicTests(unittest.TestCase):

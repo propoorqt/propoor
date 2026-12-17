@@ -1024,6 +1024,9 @@ def android_app_version():
             pass
     # Always keep public update notice concise without leaking change details
     data["changelog"] = "Có bản cập nhật mới"
+    data["changelog_vi"] = "Có bản cập nhật mới"
+    data["changelog_en"] = "New update available"
+    data.pop("releaseNotes", None)
     if os.path.isfile(apk_path) and not data.get("sha256"):
         try:
             h = hashlib.sha256()
