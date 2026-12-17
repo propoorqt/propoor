@@ -1306,19 +1306,29 @@ def list_map_points(
             "lat": h.lat,
             "lng": h.lng,
         })
-    gis_rows = db.query(GisFeature).join(Household).filter(
-        GisFeature.deleted_at.is_(None), Household.archived_at.is_(None)
-    ).all()
+    from sqlalchemy import or_
+    gis_rows = (
+        db.query(GisFeature)
+        .outerjoin(Household, GisFeature.household_id == Household.id)
+        .filter(
+            GisFeature.deleted_at.is_(None),
+            or_(GisFeature.household_id.is_(None), Household.archived_at.is_(None)),
+        )
+        .all()
+    )
     gis = [
         {
             "id": g.id,
             "household_id": g.household_id,
-            "smart_id": g.household.smart_id if g.household else "",
+            "is_draft": g.household_id is None,
+            "smart_id": g.household.smart_id if g.household else "DRAFT",
+            "head_name": g.household.head_name if g.household else "",
             "feature_type": g.feature_type,
+            "geometry": json.loads(g.geojson) if g.geojson else None,
             "geojson": g.geojson,
-            "area_ha": g.area_ha,
-            "length_m": g.length_m,
-            "label": g.label,
+            "area_ha": g.area_ha or 0.0,
+            "length_m": g.length_m or 0.0,
+            "label": g.label or "",
             "category": getattr(g, "category", None) or ("interview_gps" if g.feature_type == "Point" else "other"),
             "round_number": getattr(g, "round_number", None),
             "survey_date": getattr(g, "survey_date", None) or "",

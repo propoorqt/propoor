@@ -58,6 +58,7 @@ _NEW_COLUMNS = {
     "media_attachments": [("mime_type", "VARCHAR(60)"), ("description", "TEXT"), ("uploaded_by", "INTEGER"), *_SOFT_DELETE],
     "gis_features": [
         *_SOFT_DELETE,
+        ("created_by", "INTEGER"),
         ("category", "VARCHAR(40) DEFAULT 'other'"),
         ("round_number", "INTEGER"),
         ("survey_date", "VARCHAR(20) DEFAULT ''"),
@@ -167,6 +168,78 @@ def ensure_schema():
                     text("UPDATE users SET email = :email WHERE username = :uname AND (email IS NULL OR email = '' OR email LIKE '%@mcnv-propoor.vn')"),
                     {"email": real_email, "uname": uname},
                 )
+
+    # SQLite migration: relax gis_features.household_id NOT NULL -> NULL so users can save Draft GIS features
+    if DATABASE_URL.startswith("sqlite") and "gis_features" in tables:
+        _relax_gis_features_household_nullable()
+
+
+def _relax_gis_features_household_nullable():
+    """Rebuild SQLite gis_features table if household_id still has NOT NULL, preserving 100% of rows."""
+    raw = engine.raw_connection()
+    try:
+        cur = raw.cursor()
+        cols = cur.execute("PRAGMA table_info(gis_features)").fetchall()
+        hh_col = next((c for c in cols if c[1] == "household_id"), None)
+        if not hh_col or hh_col[3] == 0:
+            cur.close()
+            return
+        col_names = [c[1] for c in cols]
+        target_cols = [
+            "id", "household_id", "created_by", "feature_type", "geojson",
+            "area_ha", "length_m", "label", "category", "round_number",
+            "survey_date", "notes", "attributes_json", "gps_accuracy_m",
+            "captured_offline", "photo_url", "updated_at", "deleted_at",
+            "deleted_by", "created_at",
+        ]
+        copy_cols = [c for c in target_cols if c in col_names]
+        csv_cols = ", ".join(copy_cols)
+        cur.execute("PRAGMA foreign_keys=OFF")
+        cur.execute("BEGIN IMMEDIATE")
+        cur.execute("DROP TABLE IF EXISTS gis_features__new")
+        cur.execute(
+            """
+            CREATE TABLE gis_features__new (
+                id INTEGER NOT NULL PRIMARY KEY,
+                household_id INTEGER NULL REFERENCES households(id),
+                created_by INTEGER,
+                feature_type VARCHAR(20) NOT NULL,
+                geojson TEXT NOT NULL,
+                area_ha FLOAT DEFAULT 0.0,
+                length_m FLOAT DEFAULT 0.0,
+                label VARCHAR(150) DEFAULT '',
+                category VARCHAR(40) DEFAULT 'other',
+                round_number INTEGER,
+                survey_date VARCHAR(20) DEFAULT '',
+                notes TEXT DEFAULT '',
+                attributes_json TEXT DEFAULT '{}',
+                gps_accuracy_m FLOAT,
+                captured_offline BOOLEAN DEFAULT 0,
+                photo_url VARCHAR(255) DEFAULT '',
+                updated_at DATETIME,
+                deleted_at DATETIME,
+                deleted_by INTEGER,
+                created_at DATETIME
+            )
+            """
+        )
+        cur.execute(f"INSERT INTO gis_features__new ({csv_cols}) SELECT {csv_cols} FROM gis_features")
+        cur.execute("DROP TABLE gis_features")
+        cur.execute("ALTER TABLE gis_features__new RENAME TO gis_features")
+        cur.execute("CREATE INDEX IF NOT EXISTS ix_gis_features_id ON gis_features (id)")
+        cur.execute("CREATE INDEX IF NOT EXISTS ix_gis_features_household_id ON gis_features (household_id)")
+        raw.commit()
+        cur.execute("PRAGMA foreign_keys=ON")
+        cur.close()
+        logging.getLogger("mcnv").info("Migrated gis_features.household_id to nullable (draft GIS support)")
+    except Exception:
+        try:
+            raw.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        raw.close()
 
 
 def _capture_deleted_records(session, flush_context, instances):

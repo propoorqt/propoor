@@ -187,13 +187,14 @@ class SupportPackage(Base):
 
 
 class GisFeature(Base):
-    """Spatial features (Point, Line, Polygon) for GIS mapping — always owned by a Household.
-    - Point: representative interview/monitoring GPS points (per survey round) or key household waypoints.
-    - Line / Polygon: measured boundaries, farm plots, livestock zones, roads, water lines per household data needs."""
+    """Spatial features (Point, Line, Polygon) for GIS mapping — owned by a Household or saved as Draft (household_id=None).
+    - Point: representative interview/monitoring GPS points (per survey round) or field waypoints.
+    - Line / Polygon: measured boundaries, farm plots, livestock zones, roads, water lines (household or draft)."""
     __tablename__ = "gis_features"
 
     id = Column(Integer, primary_key=True, index=True)
-    household_id = Column(Integer, ForeignKey("households.id"), nullable=False, index=True)
+    household_id = Column(Integer, ForeignKey("households.id"), nullable=True, index=True)
+    created_by = Column(Integer, nullable=True)
     feature_type = Column(String(20), nullable=False)  # Point, Line, Polygon
     geojson = Column(Text, nullable=False)
     area_ha = Column(Float, default=0.0)

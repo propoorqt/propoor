@@ -545,6 +545,65 @@ class Phase3WebGisProTests(unittest.TestCase):
         # Cleanup imported feature
         client.delete(f"/api/gis-features/{imp_id}", headers=admin_h)
 
+        # 5. Flexible Draft GIS features: create without household_id, list, assign to HH, unassign back to draft, delete
+        r_draft = client.post(
+            "/api/gis-features",
+            headers=admin_h,
+            json={
+                "household_id": None,
+                "feature_type": "Polygon",
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[[106.612, 16.744], [106.613, 16.744], [106.613, 16.745], [106.612, 16.745], [106.612, 16.744]]],
+                },
+                "label": "Bản nháp thửa đất thử",
+                "category": "farm_plot",
+            },
+        )
+        self.assertEqual(r_draft.status_code, 200, r_draft.text)
+        draft_obj = r_draft.json()
+        draft_id = draft_obj["id"]
+        self.assertIsNone(draft_obj["household_id"])
+        self.assertTrue(draft_obj["is_draft"])
+
+        # Visible in /api/gis-features?draft_only=true and /api/propoor/map-points
+        drafts = client.get("/api/gis-features?draft_only=true", headers=admin_h).json()
+        self.assertTrue(any(d["id"] == draft_id for d in drafts))
+        mp = client.get("/api/propoor/map-points", headers=admin_h).json()
+        self.assertTrue(any(g["id"] == draft_id and g.get("is_draft") for g in mp.get("gis", [])))
+
+        # Assign draft to household
+        r_assign = client.put(f"/api/gis-features/{draft_id}", headers=admin_h, json={"household_id": hh_id})
+        self.assertEqual(r_assign.status_code, 200, r_assign.text)
+        self.assertEqual(r_assign.json()["household_id"], hh_id)
+        self.assertFalse(r_assign.json()["is_draft"])
+
+        # Unassign back to draft
+        r_unassign = client.put(f"/api/gis-features/{draft_id}", headers=admin_h, json={"household_id": None})
+        self.assertEqual(r_unassign.status_code, 200, r_unassign.text)
+        self.assertIsNone(r_unassign.json()["household_id"])
+        self.assertTrue(r_unassign.json()["is_draft"])
+
+        # KML export includes draft
+        r_kml = client.get("/api/export/gis.kml", headers=admin_h)
+        self.assertEqual(r_kml.status_code, 200)
+        self.assertIn("Bản nháp thửa đất thử", r_kml.text)
+
+        # Import KML directly as Draft (no household_id)
+        r_imp_draft = client.post(
+            "/api/gis-features/import",
+            headers=admin_h,
+            data={"household_id": "", "category": "farm_plot"},
+            files={"file": ("draft_plot.kml", sample_kml, "application/vnd.google-earth.kml+xml")},
+        )
+        self.assertEqual(r_imp_draft.status_code, 200, r_imp_draft.text)
+        imp_draft_id = r_imp_draft.json()["features"][0]["id"]
+        self.assertTrue(r_imp_draft.json()["features"][0]["is_draft"])
+
+        # Cleanup
+        client.delete(f"/api/gis-features/{draft_id}", headers=admin_h)
+        client.delete(f"/api/gis-features/{imp_draft_id}", headers=admin_h)
+
 
 if __name__ == "__main__":
     unittest.main()

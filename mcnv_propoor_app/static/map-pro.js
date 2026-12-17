@@ -514,7 +514,6 @@
     if (btn) btn.classList.toggle("open", MP.fabOpen);
     if (MP.fabOpen) {
       toggleMapPanel(false);
-      document.querySelector(".map-tools")?.classList.remove("open-mob");
     }
   }
   function closeFab() { toggleFab(false); }
@@ -528,7 +527,6 @@
     if (bd) bd.classList.toggle("on", next);
     if (next) {
       closeFab();
-      document.querySelector(".map-tools")?.classList.remove("open-mob");
     }
   }
 
@@ -565,11 +563,6 @@
       closeFab();
       closed = true;
     }
-    const tools = document.querySelector(".map-tools");
-    if (tools && tools.classList.contains("open-mob")) {
-      tools.classList.remove("open-mob");
-      closed = true;
-    }
     const sbox = document.getElementById("map-search-box");
     const inp = document.getElementById("mf-q");
     if (sbox && sbox.classList.contains("open-mob") && (!inp || !inp.value.trim())) {
@@ -579,12 +572,13 @@
     return closed;
   }
 
-  function toggleToolsPanel() {
+  function toggleToolsPanel(force) {
     const el = document.querySelector(".map-tools");
     if (!el) return;
-    const next = !el.classList.contains("open-mob");
-    el.classList.toggle("open-mob", next);
-    if (next) {
+    const isCollapsed = el.classList.contains("collapsed-mob");
+    const show = typeof force === "boolean" ? force : isCollapsed;
+    el.classList.toggle("collapsed-mob", !show);
+    if (show) {
       toggleMapPanel(false);
       closeFab();
     }
@@ -1162,11 +1156,22 @@
         || String(h.id) === String(selectedId)
       ));
 
-    return filtered.map(({ h, d }, i) => {
+    const draftSel = !selectedId ? " selected" : "";
+    const draftOpt = `<option value=""${draftSel}>📝 ${_esc(_t("Lưu Bản nháp (chưa gán hộ — có thể gán sau)", "Save as Draft (unassigned — assign later)"))}</option>`;
+
+    return draftOpt + filtered.map(({ h, d }, i) => {
       const distStr = d !== Infinity ? ` (${global.fmtLen(d)}${i === 0 && !q ? ", " + _t("gần nhất", "nearest") : ""})` : "";
       const sel = selectedId && Number(h.id) === Number(selectedId) ? " selected" : "";
       return `<option value="${h.id}"${sel}>${_esc(h.smart_id)} – ${_esc(h.head_name)} (${_esc(h.village_vi || h.commune_code || "")})${distStr}</option>`;
     }).join("");
+  }
+
+  function onFeatureHouseholdChange() {
+    const wrap = global.$("feat-set-hh-gps-wrap");
+    if (!wrap) return;
+    const hasHh = Boolean(global.val("feat-hh"));
+    wrap.style.display = (MP.pendingType === "Point" && hasHh) ? "" : "none";
+    if (!hasHh && global.$("feat-set-hh-gps")) global.$("feat-set-hh-gps").checked = false;
   }
 
   function filterFeatureHouseholdSelect(q) {
@@ -1212,7 +1217,7 @@
     if (global.$("feat-attr-condition")) global.$("feat-attr-condition").value = attrs.condition || "";
     if (global.$("feat-attr-declared")) global.$("feat-attr-declared").value = attrs.declared_area_ha ?? "";
     if (global.$("feat-set-hh-gps-wrap")) {
-      global.$("feat-set-hh-gps-wrap").style.display = MP.pendingType === "Point" ? "" : "none";
+      global.$("feat-set-hh-gps-wrap").style.display = (MP.pendingType === "Point" && chosenHhId) ? "" : "none";
       if (global.$("feat-set-hh-gps")) global.$("feat-set-hh-gps").checked = false;
     }
     if (global.$("feat-photo")) global.$("feat-photo").value = "";
@@ -1238,8 +1243,8 @@
     const titleEl = document.querySelector("#modal-feat .modal-head h3");
     if (titleEl) {
       titleEl.textContent = mode === "edit"
-        ? _t("✏️ Sửa thuộc tính đối tượng bản đồ", "✏️ Edit Map Feature Attributes")
-        : _t("💾 Lưu đối tượng bản đồ cho hộ", "💾 Save Map Feature to Household");
+        ? _t("✏️ Sửa đối tượng bản đồ / Gán vào hộ", "✏️ Edit Map Feature / Assign Household")
+        : _t("💾 Lưu đối tượng bản đồ (Hộ hoặc Bản nháp)", "💾 Save Map Feature (Household or Draft)");
     }
 
     global.$("modal-feat").classList.add("on");
@@ -1247,11 +1252,8 @@
 
   async function submitFeatureForm(e) {
     e.preventDefault();
-    const hhId = +global.val("feat-hh");
-    if (!hhId) {
-      global.toast(_t("Vui lòng chọn hộ sở hữu đối tượng bản đồ", "Please select the owning household"), true);
-      return;
-    }
+    const rawHh = (global.val("feat-hh") || "").trim();
+    const hhId = rawHh ? +rawHh : null;
     const category = global.val("feat-category") || (MP.pendingType === "Point" ? "interview_gps" : "other");
     const roundRaw = global.val("feat-round");
     const roundNum = roundRaw ? Number(roundRaw) : null;
@@ -1322,7 +1324,7 @@
         }
       }
       global.putGisFeature(saved);
-      if (MP.pendingType === "Point" && setHhGps && saved.geometry && saved.geometry.coordinates) {
+      if (hhId && MP.pendingType === "Point" && setHhGps && saved.geometry && saved.geometry.coordinates) {
         const h = global.S.hhById[hhId];
         if (h) {
           h.lng = saved.geometry.coordinates[0];
@@ -1332,11 +1334,15 @@
       MP.lockedHhId = null;
       MP.defaultDrawCategory = null;
       global.closeModal("modal-feat");
-      global.toast(MP.modalMode === "edit" ? _t("✅ Đã cập nhật đối tượng bản đồ", "✅ Map feature updated") : global.t("feat_saved"));
+      global.toast(
+        MP.modalMode === "edit"
+          ? (hhId ? _t("✅ Đã cập nhật & gán đối tượng bản đồ", "✅ Map feature updated") : _t("📝 Đã lưu cập nhật Bản nháp", "📝 Draft feature updated"))
+          : (hhId ? global.t("feat_saved") : _t("📝 Đã lưu Bản nháp trên bản đồ (bấm vào đối tượng để gán hộ sau)", "📝 Saved as Draft on map (tap feature to assign a household later)"))
+      );
       global.resetInteraction();
       if (global.M.tool !== "select") global.updateBar();
       global.renderMap();
-      if (global.S && global.S.profileId === hhId && document.getElementById("prof-panel")?.classList.contains("on")) {
+      if (hhId && global.S && global.S.profileId === hhId && document.getElementById("prof-panel")?.classList.contains("on")) {
         global.openProfile(hhId);
       }
     });
@@ -1422,14 +1428,14 @@
     const html = `<div class="modal-backdrop on" id="modal-map-import">
       <div class="modal-box" style="max-width:480px;width:94vw;">
         <div class="modal-head">
-          <h3>📥 ${_esc(_t("Nhập KML / GeoJSON gắn cho Hộ", "Import KML / GeoJSON for Household"))}</h3>
+          <h3>📥 ${_esc(_t("Nhập KML / GeoJSON (Hộ hoặc Bản nháp)", "Import KML / GeoJSON (Household or Draft)"))}</h3>
           <button type="button" class="x-btn" onclick="document.getElementById('modal-map-import')?.remove()">✕</button>
         </div>
         <form onsubmit="MapPro.submitImport(event)">
           <div class="fld">
-            <label class="fl">${_esc(_t("Chọn Hộ sở hữu đối tượng", "Select Owning Household"))} *</label>
+            <label class="fl">${_esc(_t("Gắn vào Hộ hoặc lưu Bản nháp", "Assign to Household or Save as Draft"))}</label>
             <input type="text" placeholder="${_esc(_t("Gõ mã hộ / tên chủ hộ để lọc nhanh...", "Type Smart ID / head name to filter..."))}" oninput="MapPro.filterImportHh(this.value)" style="margin-bottom:4px;">
-            <select id="imp-hh" required>${hhOpts}</select>
+            <select id="imp-hh">${hhOpts}</select>
           </div>
           <div class="fld">
             <label class="fl">${_esc(_t("Phân loại đối tượng", "Feature Category"))}</label>
@@ -1519,7 +1525,17 @@
   // 8. Category Styling, Popups, Focus Feature & Household Profile GIS Section
   // =========================================================================
   function styleForFeature(g) {
+    const isDraft = Boolean(g.is_draft || g.household_id == null);
     const ci = catInfo(g.category, g.feature_type);
+    if (isDraft) {
+      if (g.feature_type === "Polygon") {
+        return { color: "#D97706", weight: 2.5, dashArray: "6 4", fillColor: "#F59E0B", fillOpacity: 0.24 };
+      }
+      if (g.feature_type === "Line") {
+        return { color: "#D97706", weight: 3.5, dashArray: "6 4", opacity: 0.95 };
+      }
+      return { radius: 7, color: "#FFFFFF", fillColor: "#D97706", fillOpacity: 0.95, weight: 2.5 };
+    }
     if (g.feature_type === "Polygon") {
       return { color: ci.color, weight: 2.5, fillColor: ci.fill, fillOpacity: 0.28 };
     }
@@ -1561,6 +1577,7 @@
   }
 
   function gisPopupHtml(g) {
+    const isDraft = Boolean(g.is_draft || g.household_id == null);
     const ci = catInfo(g.category, g.feature_type);
     const canEdit = typeof global.can === "function" && global.can("edit");
     const metric = g.feature_type === "Polygon"
@@ -1578,9 +1595,12 @@
     return `<div class="pop" style="min-width:235px;">
       <div class="pid" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
         <span style="background:${ci.color};color:#fff;border-radius:5px;padding:1px 6px;font-size:11px;">${ci.icon} ${_esc(_t(ci.vi, ci.en))}</span>
+        ${isDraft ? `<span style="background:#FEF3C7;color:#B45309;border:1px solid #F59E0B;border-radius:5px;padding:1px 6px;font-size:11px;font-weight:700;">📝 ${_esc(_t("Bản nháp", "Draft"))}</span>` : ""}
       </div>
-      <div style="font-weight:700;margin-top:4px;">${_esc(g.label || g.smart_id)}</div>
-      <div style="font-size:12px;color:#475569;">🏡 <b>${_esc(g.smart_id)}</b>${g.head_name ? " – " + _esc(g.head_name) : ""}</div>
+      <div style="font-weight:700;margin-top:4px;">${_esc(g.label || (isDraft ? _t("Đối tượng bản nháp", "Draft Feature") : g.smart_id))}</div>
+      ${isDraft
+        ? `<div style="font-size:12px;color:#B45309;">📝 ${_esc(_t("Chưa gán hộ — có thể gán bất cứ lúc nào", "Unassigned draft — assign to any household anytime"))}</div>`
+        : `<div style="font-size:12px;color:#475569;">🏡 <b>${_esc(g.smart_id)}</b>${g.head_name ? " – " + _esc(g.head_name) : ""}</div>`}
       ${metaParts.length ? `<div style="font-size:11.5px;color:#64748B;margin-top:2px;">${_esc(metaParts.join(" • "))}</div>` : ""}
       ${metric ? `<div style="margin-top:3px;">${metric}</div>` : ""}
       ${attrs.subject ? `<div style="font-size:12px;">🌱 ${_esc(_t("Đối tượng:", "Subject:"))} <b>${_esc(attrs.subject)}</b></div>` : ""}
@@ -1589,7 +1609,9 @@
       ${g.notes ? `<div style="font-size:12px;color:#334155;margin-top:3px;font-style:italic;">“${_esc(g.notes)}”</div>` : ""}
       ${g.photo_url ? `<div style="margin-top:6px;"><a href="${_esc(g.photo_url)}" target="_blank" rel="noopener"><img src="${_esc(g.photo_url)}" style="max-width:100%;max-height:120px;border-radius:6px;border:1px solid #CBD5E1;"></a></div>` : ""}
       <div class="pbtns" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:8px;">
-        <button class="btn sm" data-act="gishh" data-id="${g.household_id}">📋 ${_esc(_t("Hồ sơ hộ", "Household"))}</button>
+        ${isDraft
+          ? (canEdit ? `<button class="btn sm" onclick="MapPro.editFeatureAttrs(${g.id})">🔗 ${_esc(_t("Gán vào hộ", "Assign Household"))}</button>` : "")
+          : `<button class="btn sm" data-act="gishh" data-id="${g.household_id}">📋 ${_esc(_t("Hồ sơ hộ", "Household"))}</button>`}
         ${canEdit ? `
           <button class="btn ghost sm" onclick="MapPro.startEditGeometry(${g.id})">✏️ ${_esc(_t("Sửa đỉnh", "Edit Shape"))}</button>
           <button class="btn ghost sm" onclick="MapPro.editFeatureAttrs(${g.id})">📝 ${_esc(_t("Thuộc tính", "Attributes"))}</button>
@@ -1637,6 +1659,7 @@
     if (!sel) return;
     const cur = sel.value || MP.activeCatFilter || "ALL";
     sel.innerHTML = `<option value="ALL">${_esc(_t("Tất cả loại đối tượng GIS", "All GIS Categories"))}</option>`
+      + `<option value="DRAFT" ${cur === "DRAFT" ? "selected" : ""}>📝 ${_esc(_t("Chỉ xem Bản nháp (chưa gán hộ)", "Draft Features Only (Unassigned)"))}</option>`
       + GIS_CATS.map(c => `<option value="${c.code}" ${cur === c.code ? "selected" : ""}>${c.icon} ${_esc(_t(c.vi, c.en))}</option>`).join("");
   }
 
@@ -1789,6 +1812,7 @@
     stopWalkTrack,
     openFeatureModal,
     filterFeatureHouseholdSelect,
+    onFeatureHouseholdChange,
     submitFeatureForm,
     confirmDeleteFeature,
     executeDeleteFeature,

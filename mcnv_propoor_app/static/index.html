@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.css" />
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.Default.css" />
   <script src="/static/vendor/leaflet.markercluster.js"></script>
-  <script src="/static/i18n.js?v=20261217-175"></script>
+  <script src="/static/i18n.js?v=20261217-176"></script>
   <style>
     :root {
       --g: #1B5E20;
@@ -1068,6 +1068,8 @@
       border-radius: 12px;
       padding: 4px;
       width: 156px;
+      max-height: calc(100% - 96px);
+      overflow-y: auto;
       box-shadow: 0 4px 16px rgba(15, 23, 42, .15);
       display: flex;
       flex-direction: column;
@@ -1691,16 +1693,17 @@
 
       .map-tools {
         top: 52px;
-        right: 10px;
+        right: 8px;
         width: 44px;
         padding: 4px;
         gap: 3px;
         border-radius: 14px;
-        max-height: calc(100% - 148px);
+        max-height: calc(100% - 196px);
         overflow-y: auto;
+        display: flex;
       }
 
-      .map-tools:not(.open-mob) {
+      .map-tools.collapsed-mob {
         display: none;
       }
 
@@ -3280,13 +3283,14 @@
           </div>
 
           <div class="mp-fab-wrap" id="mp-fab-wrap" style="position:absolute;right:14px;bottom:28px;z-index:960;display:flex;flex-direction:column;align-items:flex-end;gap:8px;">
-            <div id="mp-fab-menu" style="display:none;flex-direction:column;gap:6px;background:#fff;border:1px solid var(--bd);border-radius:12px;padding:8px;box-shadow:0 10px 28px rgba(15,23,42,.24);min-width:215px;">
-              <button type="button" class="btn ghost sm" style="justify-content:flex-start;" onclick="MapPro.startInterviewGpsForHousehold(null)">📍 <span data-i18n="fab_interview_gps">Ghi GPS phỏng vấn (Hộ)</span></button>
+            <div id="mp-fab-menu" style="display:none;flex-direction:column;gap:6px;background:#fff;border:1px solid var(--bd);border-radius:12px;padding:8px;box-shadow:0 10px 28px rgba(15,23,42,.24);min-width:225px;">
+              <button type="button" class="btn ghost sm" style="justify-content:flex-start;" onclick="MapPro.closeFab();setTool('point')">📍 <span data-i18n="fab_draw_point">Vẽ Điểm (Hộ / Bản nháp)</span></button>
+              <button type="button" class="btn ghost sm" style="justify-content:flex-start;" onclick="MapPro.startDrawForHousehold(null,'line','access_road')">〰️ <span data-i18n="fab_draw_line">Vẽ Tuyến / Đường (Hộ / Nháp)</span></button>
+              <button type="button" class="btn ghost sm" style="justify-content:flex-start;" onclick="MapPro.startDrawForHousehold(null,'poly','farm_plot')">⬠ <span data-i18n="fab_draw_poly">Vẽ Vùng / Thửa (Hộ / Nháp)</span></button>
+              <button type="button" class="btn ghost sm" style="justify-content:flex-start;" onclick="MapPro.startInterviewGpsForHousehold(null)">🛰️ <span data-i18n="fab_interview_gps">Ghi GPS phỏng vấn (Hộ / Nháp)</span></button>
               <button type="button" class="btn ghost sm" style="justify-content:flex-start;" onclick="MapPro.startNewHouseholdOnMap()">🏡 <span data-i18n="fab_new_hh">Tạo hộ mới tại vị trí này</span></button>
-              <button type="button" class="btn ghost sm" style="justify-content:flex-start;" onclick="MapPro.startDrawForHousehold(null,'poly','farm_plot')">⬠ <span data-i18n="fab_draw_poly">Đo vẽ Vùng / Thửa cho hộ</span></button>
-              <button type="button" class="btn ghost sm" style="justify-content:flex-start;" onclick="MapPro.startDrawForHousehold(null,'line','access_road')">〰️ <span data-i18n="fab_draw_line">Đo vẽ Tuyến / Đường cho hộ</span></button>
               <button type="button" class="btn ghost sm" style="justify-content:flex-start;" onclick="MapPro.openTrackModal()">🚶 <span data-i18n="fab_walk_track">Đi bộ đo rẫy GPS (Offline)</span></button>
-              <button type="button" class="btn ghost sm" style="justify-content:flex-start;" onclick="MapPro.openImportModal()">📥 <span data-i18n="fab_import_kml">Nhập KML / GeoJSON cho hộ</span></button>
+              <button type="button" class="btn ghost sm" style="justify-content:flex-start;" onclick="MapPro.openImportModal()">📥 <span data-i18n="fab_import_kml">Nhập KML / GeoJSON (Hộ / Nháp)</span></button>
               <button type="button" class="btn ghost sm" style="justify-content:flex-start;" onclick="MapPro.openOfflineTilesModal()">🗺️ <span data-i18n="fab_offline_tiles">Tải bản đồ nền Offline</span></button>
             </div>
             <button type="button" id="mp-fab-btn" onclick="MapPro.toggleFab()" title="Thao tác bản đồ nhanh / Quick Map Actions" style="width:50px;height:50px;border-radius:50%;border:none;background:linear-gradient(135deg,#15803D,#16A34A);color:#fff;font-size:26px;font-weight:700;cursor:pointer;box-shadow:0 6px 18px rgba(21,128,61,.42);display:flex;align-items:center;justify-content:center;transition:transform .18s;">+</button>
@@ -3793,7 +3797,7 @@
         <div class="fld">
           <label class="fl" data-i18n="feat_household"></label>
           <input type="text" id="feat-hh-search" data-i18n-ph="feat_hh_search_ph" placeholder="🔍 Tìm mã hộ, tên chủ hộ, thôn..." oninput="MapPro.filterFeatureHouseholdSelect(this.value)" style="margin-bottom:5px;">
-          <select id="feat-hh" required></select>
+          <select id="feat-hh" onchange="MapPro.onFeatureHouseholdChange && MapPro.onFeatureHouseholdChange()"></select>
         </div>
         <div class="form-grid">
           <div class="fld">
@@ -4067,23 +4071,23 @@
   </nav>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261217-175" />
-  <script src="/static/app.js?v=20261217-175"></script>
-  <script src="/static/map-pro.js?v=20261217-175"></script>
-  <script src="/static/calculator-money.js?v=20261217-175"></script>
-  <script src="/static/validation-alerts.js?v=20261217-175"></script>
-  <script src="/static/photo-logs.js?v=20261217-175"></script>
-  <script src="/static/operations-suite.js?v=20261217-175"></script>
-  <script src="/static/propoor-blocks.js?v=20261217-175"></script>
-  <script src="/static/mn-kindergarten.js?v=20261217-175"></script>
-  <script src="/static/ho-plans.js?v=20261217-175"></script>
-  <script src="/static/forms.js?v=20261217-175"></script>
-  <script src="/static/safety-ui.js?v=20261217-175"></script>
-  <script src="/static/offline.js?v=20261217-175"></script>
-  <script src="/static/fix-center.js?v=20261217-175"></script>
-  <script src="/static/ai/ai-knowledge.js?v=20261217-175"></script>
-  <script src="/static/ai/ai-copilot.js?v=20261217-175"></script>
-  <script src="/static/ai/mcnv-ai.js?v=20261217-175"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261217-176" />
+  <script src="/static/app.js?v=20261217-176"></script>
+  <script src="/static/map-pro.js?v=20261217-176"></script>
+  <script src="/static/calculator-money.js?v=20261217-176"></script>
+  <script src="/static/validation-alerts.js?v=20261217-176"></script>
+  <script src="/static/photo-logs.js?v=20261217-176"></script>
+  <script src="/static/operations-suite.js?v=20261217-176"></script>
+  <script src="/static/propoor-blocks.js?v=20261217-176"></script>
+  <script src="/static/mn-kindergarten.js?v=20261217-176"></script>
+  <script src="/static/ho-plans.js?v=20261217-176"></script>
+  <script src="/static/forms.js?v=20261217-176"></script>
+  <script src="/static/safety-ui.js?v=20261217-176"></script>
+  <script src="/static/offline.js?v=20261217-176"></script>
+  <script src="/static/fix-center.js?v=20261217-176"></script>
+  <script src="/static/ai/ai-knowledge.js?v=20261217-176"></script>
+  <script src="/static/ai/ai-copilot.js?v=20261217-176"></script>
+  <script src="/static/ai/mcnv-ai.js?v=20261217-176"></script>
 </body>
 
 </html>

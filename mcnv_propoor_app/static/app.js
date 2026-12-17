@@ -1029,10 +1029,15 @@ function renderMap() {
   const activeGisCat = (typeof MapPro !== "undefined" && MapPro.state && MapPro.state.activeCatFilter) || "ALL";
   if (chk("lyr-gis")) {
     S.gis.forEach(g => {
-      if (!M.shownIds.has(g.household_id)) return;
+      const isDraft = Boolean(g.is_draft || g.household_id == null);
+      if (!isDraft && !M.shownIds.has(g.household_id)) return;
       if (isMirrorPoint(g)) return;
       const gCat = g.category || (g.feature_type === "Point" ? "interview_gps" : "other");
-      if (activeGisCat !== "ALL" && gCat !== activeGisCat) return;
+      if (activeGisCat === "DRAFT") {
+        if (!isDraft) return;
+      } else if (activeGisCat !== "ALL" && gCat !== activeGisCat) {
+        return;
+      }
       const st = (typeof MapPro !== "undefined" && MapPro.styleForFeature)
         ? MapPro.styleForFeature(g)
         : (g.feature_type === "Polygon" ? { color: "#1B5E20", weight: 2, fillColor: "#22C55E", fillOpacity: .25 } : { color: "#0369A1", weight: 3 });
@@ -1083,6 +1088,7 @@ function renderMap() {
 
 // The auto-created Point that mirrors a household's own location is already drawn as its pin
 function isMirrorPoint(g) {
+  if (g.household_id == null) return false;
   const h = S.hhById[g.household_id];
   return g.feature_type === "Point" && !!h && h.lat != null &&
     Math.abs(h.lat - g.geometry.coordinates[1]) < 5e-5 && Math.abs(h.lng - g.geometry.coordinates[0]) < 5e-5;
@@ -1205,9 +1211,11 @@ function setTool(tool) {
   resetInteraction();
   M.tool = tool;
   document.querySelectorAll(".tool-btn").forEach(b => b.classList.remove("active"));
-  $("tool-" + tool).classList.add("active");
-  M.map.getContainer().style.cursor = tool === "select" ? "" : "crosshair";
-  if (tool === "line" || tool === "poly") M.map.doubleClickZoom.disable(); else M.map.doubleClickZoom.enable();
+  if ($("tool-" + tool)) $("tool-" + tool).classList.add("active");
+  if (M.map) {
+    M.map.getContainer().style.cursor = tool === "select" ? "" : "crosshair";
+    if (tool === "line" || tool === "poly") M.map.doubleClickZoom.disable(); else M.map.doubleClickZoom.enable();
+  }
   if (tool !== "select") updateBar();
 }
 
@@ -4122,7 +4130,7 @@ window.setApkUpdateFreq = function (val) {
   toast(getLang() === "vi" ? "Đã lưu lịch kiểm tra cập nhật" : "Update schedule saved");
 };
 
-const APP_WEB_VERSION = 175;
+const APP_WEB_VERSION = 176;
 window.APP_WEB_VERSION = APP_WEB_VERSION;
 
 function compareSemver(a, b) {
