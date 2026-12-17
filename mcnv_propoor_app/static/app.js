@@ -888,7 +888,6 @@ const M = {
 function initMap() {
   if (M.map) return;
   M.map = L.map("map", { zoomControl: false, doubleClickZoom: true }).setView([16.76, 106.60], 12);
-  L.control.zoom({ position: "bottomright" }).addTo(M.map);
   L.control.scale({ metric: true, imperial: false, position: "bottomright" }).addTo(M.map);
   switchBasemap("google_hybrid");
   M.cluster = L.markerClusterGroup({ maxClusterRadius: 45, showCoverageOnHover: false, spiderfyOnMaxZoom: true, disableClusteringAtZoom: 19 });
@@ -898,7 +897,13 @@ function initMap() {
   M.locGroup = L.layerGroup().addTo(M.map);
   M.map.addLayer(M.cluster);
   M.map.on("mousemove", e => { $("coords").textContent = `WGS84: ${e.latlng.lat.toFixed(5)}° N, ${e.latlng.lng.toFixed(5)}° E`; });
-  M.map.on("click", onMapClick);
+  M.map.on("click", e => {
+    if (typeof MapPro !== "undefined" && MapPro.closeAllMapOverlays && MapPro.closeAllMapOverlays()) return;
+    onMapClick(e);
+  });
+  M.map.on("movestart", () => {
+    if (typeof MapPro !== "undefined" && MapPro.closeAllMapOverlays) MapPro.closeAllMapOverlays(true);
+  });
   M.map.on("dblclick", onMapDblClick);
   M.map.on("zoomend", updateLabels);
   M.map.on("popupopen", e => {
@@ -4117,7 +4122,7 @@ window.setApkUpdateFreq = function (val) {
   toast(getLang() === "vi" ? "Đã lưu lịch kiểm tra cập nhật" : "Update schedule saved");
 };
 
-const APP_WEB_VERSION = 173;
+const APP_WEB_VERSION = 174;
 window.APP_WEB_VERSION = APP_WEB_VERSION;
 
 function compareSemver(a, b) {

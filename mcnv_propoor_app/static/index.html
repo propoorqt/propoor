@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.css" />
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.Default.css" />
   <script src="/static/vendor/leaflet.markercluster.js"></script>
-  <script src="/static/i18n.js?v=20261217-173"></script>
+  <script src="/static/i18n.js?v=20261217-174"></script>
   <style>
     :root {
       --g: #1B5E20;
@@ -990,25 +990,63 @@
       position: absolute;
       top: 10px;
       left: 130px;
-      width: min(380px, calc(100% - 330px));
+      width: min(320px, calc(100% - 340px));
       z-index: 900;
-      background: #fff;
+      background: rgba(255, 255, 255, .96);
+      backdrop-filter: blur(8px);
       border: 1px solid var(--bd);
-      border-radius: 8px;
-      padding: 4px 8px;
-      box-shadow: 0 2px 8px rgba(15, 23, 42, .15);
+      border-radius: 99px;
+      padding: 3px 10px;
+      box-shadow: 0 3px 12px rgba(15, 23, 42, .14);
       display: flex;
       gap: 6px;
       align-items: center;
+      height: 36px;
     }
 
     .map-search input {
       border: none;
-      padding: 5px 4px;
+      background: transparent;
+      padding: 4px 2px;
+      font-size: 13px;
+      min-width: 0;
+      flex: 1;
     }
 
     .map-search input:focus {
       outline: none;
+    }
+
+    .map-search .ms-clear {
+      display: none;
+      background: transparent;
+      border: none;
+      color: var(--tx2);
+      font-size: 14px;
+      cursor: pointer;
+      padding: 0 2px;
+      line-height: 1;
+    }
+
+    #map-panel-backdrop {
+      display: none;
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, .32);
+      z-index: 990;
+    }
+
+    #map-panel-backdrop.on {
+      display: block;
+    }
+
+    .map-panel-mob-head {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 8px;
+      margin-bottom: 8px;
+      border-bottom: 1px solid var(--bd-soft);
     }
 
     #btn-panel {
@@ -1023,38 +1061,42 @@
       position: absolute;
       top: 10px;
       right: 10px;
-      z-index: 900;
-      background: #fff;
-      border: 1px solid var(--bd);
-      border-radius: 8px;
-      padding: 6px;
-      width: 168px;
-      box-shadow: 0 2px 8px rgba(15, 23, 42, .15);
+      z-index: 920;
+      background: rgba(255, 255, 255, .95);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(203, 213, 225, .9);
+      border-radius: 12px;
+      padding: 4px;
+      width: 156px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, .15);
       display: flex;
       flex-direction: column;
-      gap: 3px;
+      gap: 2px;
     }
 
     .map-tools .tt {
-      font-size: 11.5px;
+      font-size: 10.5px;
       font-weight: 700;
       text-transform: uppercase;
       color: var(--tx2);
-      padding: 2px 4px;
+      padding: 2px 6px;
+      letter-spacing: .4px;
     }
 
     .tool-btn {
-      background: #fff;
+      background: transparent;
       border: 1px solid transparent;
-      border-radius: 6px;
-      padding: 6px 8px;
+      border-radius: 8px;
+      padding: 4px 7px;
       text-align: left;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 600;
       color: var(--tx);
       display: flex;
-      gap: 8px;
+      gap: 6px;
       align-items: center;
+      line-height: 1.2;
+      transition: background .12s, color .12s;
     }
 
     .tool-btn:hover {
@@ -1064,12 +1106,13 @@
     .tool-btn.active {
       background: var(--g);
       color: #fff;
+      box-shadow: 0 2px 6px rgba(21, 128, 61, .28);
     }
 
     .tool-sep {
       height: 1px;
       background: var(--bd-soft);
-      margin: 3px 0;
+      margin: 2px 4px;
     }
 
     .map-bottom-left {
@@ -1137,18 +1180,20 @@
       position: absolute;
       left: 50%;
       transform: translateX(-50%);
-      bottom: 34px;
-      z-index: 950;
-      background: #fff;
-      border: 2px solid var(--g);
-      border-radius: 8px;
-      padding: 8px 12px;
+      bottom: 24px;
+      z-index: 955;
+      background: rgba(255, 255, 255, .97);
+      backdrop-filter: blur(8px);
+      border: 1.5px solid var(--g);
+      border-radius: 12px;
+      padding: 5px 9px;
       display: none;
       align-items: center;
-      gap: 10px;
-      box-shadow: 0 4px 14px rgba(15, 23, 42, .25);
-      max-width: calc(100% - 20px);
+      gap: 6px;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, .22);
+      max-width: calc(100% - 16px);
       flex-wrap: wrap;
+      font-size: 12.5px;
     }
 
     .map-bar.on {
@@ -1548,38 +1593,115 @@
         bottom: 0;
         left: 0;
         transform: translateX(-105%);
-        transition: transform .2s;
-        width: 285px;
-        box-shadow: 4px 0 16px rgba(0, 0, 0, .2);
+        transition: transform .2s ease;
+        width: min(280px, 82vw);
+        box-shadow: 4px 0 18px rgba(0, 0, 0, .24);
+        z-index: 1010;
       }
 
       .map-panel.on {
         transform: none;
       }
 
+      .map-panel-mob-head {
+        display: flex;
+      }
+
+      .map-back-btn {
+        top: 10px !important;
+        left: 10px !important;
+        height: 36px;
+        padding: 0 10px !important;
+        border-radius: 99px !important;
+        font-size: 12px !important;
+      }
+
       #btn-panel {
-        display: inline-block;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        top: 10px;
+        left: auto;
+        right: 94px;
+        height: 36px;
+        padding: 0 10px;
+        border-radius: 99px;
+        background: rgba(255, 255, 255, .95);
+        box-shadow: 0 2px 10px rgba(15, 23, 42, .16);
+        font-size: 12.5px;
+      }
+
+      #btn-panel span {
+        display: none;
       }
 
       .map-search {
-        left: 100px;
-        width: calc(100% - 120px);
-        top: 54px;
+        top: 10px;
+        left: auto;
+        right: 52px;
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        justify-content: center;
+        border-radius: 99px;
+        transition: width .18s ease, padding .18s ease;
+        z-index: 945;
+      }
+
+      .map-search .ms-icon {
+        cursor: pointer;
+        font-size: 15px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 34px;
+        height: 34px;
+        flex-shrink: 0;
+      }
+
+      .map-search:not(.open-mob) input,
+      .map-search:not(.open-mob) .ms-clear {
+        display: none;
+      }
+
+      .map-search.open-mob {
+        width: min(220px, calc(100vw - 110px));
+        padding: 0 10px 0 4px;
+        right: 52px;
+        justify-content: flex-start;
+      }
+
+      .map-search.open-mob .ms-clear {
+        display: inline-flex;
+      }
+
+      #mp-btn-tools-mob {
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        top: 10px !important;
+        right: 10px !important;
+        width: 36px;
+        height: 36px;
+        padding: 0 !important;
+        border-radius: 99px !important;
+        font-size: 16px;
       }
 
       .map-tools {
-        top: 98px;
-        width: auto;
-        max-height: calc(100% - 175px);
+        top: 52px;
+        right: 10px;
+        width: 44px;
+        padding: 4px;
+        gap: 3px;
+        border-radius: 14px;
+        max-height: calc(100% - 148px);
         overflow-y: auto;
       }
 
       .map-tools:not(.open-mob) {
         display: none;
-      }
-
-      #mp-btn-tools-mob {
-        display: inline-flex !important;
       }
 
       .map-tools .tool-btn span,
@@ -1588,13 +1710,39 @@
       }
 
       .map-tools .tool-btn {
-        padding: 8px 10px;
-        font-size: 16px;
+        width: 34px;
+        height: 34px;
+        padding: 0;
+        justify-content: center;
+        font-size: 15px;
+        border-radius: 9px;
+      }
+
+      .coords {
+        display: none;
+      }
+
+      .map-bottom-left {
+        bottom: 68px;
+        left: 10px;
+      }
+
+      .map-bar {
+        bottom: 68px;
+        padding: 5px 8px;
+        gap: 5px;
+        font-size: 12px;
       }
 
       .mp-fab-wrap {
-        bottom: 126px !important;
+        bottom: 72px !important;
         right: 12px !important;
+      }
+
+      #mp-fab-btn {
+        width: 46px !important;
+        height: 46px !important;
+        font-size: 24px !important;
       }
 
       .brand {
@@ -3035,7 +3183,12 @@
 
       <!-- MAP -->
       <section class="view" id="v-map">
+        <div id="map-panel-backdrop" onclick="MapPro.toggleMapPanel(false)"></div>
         <aside class="map-panel" id="map-panel">
+          <div class="map-panel-mob-head">
+            <b style="font-size:13.5px;color:var(--g);" data-i18n="map_filters">Bộ lọc bản đồ</b>
+            <button type="button" class="x-btn" onclick="MapPro.toggleMapPanel(false)" aria-label="Close">✕</button>
+          </div>
           <div class="sec">
             <div class="sec-t" data-i18n="map_filters"></div>
             <div class="fld"><label class="fl" data-i18n="lbl_block">Khối / Block</label><select id="mf-block"
@@ -3084,16 +3237,17 @@
           <div id="map"></div>
           <button class="map-back-btn" onclick="go('dashboard')" data-i18n="btn_back_map"></button>
           <button class="btn ghost" id="btn-panel"
-            onclick="document.getElementById('map-panel').classList.toggle('on')">☰ <span
+            onclick="MapPro.toggleMapPanel()" title="Bộ lọc / Filters">☰ <span
               data-i18n="map_filters"></span></button>
-          <div class="map-search">
-            <span>🔍</span>
+          <div class="map-search" id="map-search-box">
+            <span class="ms-icon" onclick="MapPro.toggleMobileSearch()">🔍</span>
             <input type="text" id="mf-q" data-i18n-ph="map_search_ph" oninput="mapFilterChanged()"
               onkeydown="if(event.key==='Enter') searchEnter()">
+            <button type="button" class="ms-clear" onclick="MapPro.clearMobileSearch()" aria-label="Close">✕</button>
           </div>
 
-          <div id="mp-gps-pill" style="display:none;position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:930;background:rgba(15,23,42,.88);color:#F8FAFC;padding:4px 10px;border-radius:99px;font-size:12px;align-items:center;gap:6px;box-shadow:0 2px 8px rgba(0,0,0,.22);pointer-events:none;"></div>
-          <button type="button" class="btn ghost sm" id="mp-btn-tools-mob" onclick="MapPro.toggleToolsPanel()" style="display:none;position:absolute;top:54px;right:10px;z-index:940;background:#fff;box-shadow:0 2px 8px rgba(15,23,42,.16);">🧰</button>
+          <div id="mp-gps-pill" style="display:none;position:absolute;top:52px;left:50%;transform:translateX(-50%);z-index:930;background:rgba(15,23,42,.86);color:#F8FAFC;padding:3px 9px;border-radius:99px;font-size:11.5px;align-items:center;gap:5px;box-shadow:0 2px 8px rgba(0,0,0,.2);pointer-events:none;"></div>
+          <button type="button" class="btn ghost sm" id="mp-btn-tools-mob" onclick="MapPro.toggleToolsPanel()" title="Công cụ vẽ / Tools" style="display:none;position:absolute;top:10px;right:10px;z-index:940;background:rgba(255,255,255,.95);box-shadow:0 2px 10px rgba(15,23,42,.16);">🧰</button>
 
           <div class="map-tools">
             <div class="tt" data-i18n="tools_title"></div>
@@ -3125,7 +3279,7 @@
             <button class="tool-btn" onclick="MapPro.exportKml()" id="btn-kml">🌍 <span>KML (QGIS)</span></button>
           </div>
 
-          <div class="mp-fab-wrap" id="mp-fab-wrap" style="position:absolute;right:56px;bottom:24px;z-index:960;display:flex;flex-direction:column;align-items:flex-end;gap:8px;">
+          <div class="mp-fab-wrap" id="mp-fab-wrap" style="position:absolute;right:14px;bottom:28px;z-index:960;display:flex;flex-direction:column;align-items:flex-end;gap:8px;">
             <div id="mp-fab-menu" style="display:none;flex-direction:column;gap:6px;background:#fff;border:1px solid var(--bd);border-radius:12px;padding:8px;box-shadow:0 10px 28px rgba(15,23,42,.24);min-width:215px;">
               <button type="button" class="btn ghost sm" style="justify-content:flex-start;" onclick="MapPro.startInterviewGpsForHousehold(null)">📍 <span data-i18n="fab_interview_gps">Ghi GPS phỏng vấn (Hộ)</span></button>
               <button type="button" class="btn ghost sm" style="justify-content:flex-start;" onclick="MapPro.startNewHouseholdOnMap()">🏡 <span data-i18n="fab_new_hh">Tạo hộ mới tại vị trí này</span></button>
@@ -3913,23 +4067,23 @@
   </nav>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261217-173" />
-  <script src="/static/app.js?v=20261217-173"></script>
-  <script src="/static/map-pro.js?v=20261217-173"></script>
-  <script src="/static/calculator-money.js?v=20261217-173"></script>
-  <script src="/static/validation-alerts.js?v=20261217-173"></script>
-  <script src="/static/photo-logs.js?v=20261217-173"></script>
-  <script src="/static/operations-suite.js?v=20261217-173"></script>
-  <script src="/static/propoor-blocks.js?v=20261217-173"></script>
-  <script src="/static/mn-kindergarten.js?v=20261217-173"></script>
-  <script src="/static/ho-plans.js?v=20261217-173"></script>
-  <script src="/static/forms.js?v=20261217-173"></script>
-  <script src="/static/safety-ui.js?v=20261217-173"></script>
-  <script src="/static/offline.js?v=20261217-173"></script>
-  <script src="/static/fix-center.js?v=20261217-173"></script>
-  <script src="/static/ai/ai-knowledge.js?v=20261217-173"></script>
-  <script src="/static/ai/ai-copilot.js?v=20261217-173"></script>
-  <script src="/static/ai/mcnv-ai.js?v=20261217-173"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261217-174" />
+  <script src="/static/app.js?v=20261217-174"></script>
+  <script src="/static/map-pro.js?v=20261217-174"></script>
+  <script src="/static/calculator-money.js?v=20261217-174"></script>
+  <script src="/static/validation-alerts.js?v=20261217-174"></script>
+  <script src="/static/photo-logs.js?v=20261217-174"></script>
+  <script src="/static/operations-suite.js?v=20261217-174"></script>
+  <script src="/static/propoor-blocks.js?v=20261217-174"></script>
+  <script src="/static/mn-kindergarten.js?v=20261217-174"></script>
+  <script src="/static/ho-plans.js?v=20261217-174"></script>
+  <script src="/static/forms.js?v=20261217-174"></script>
+  <script src="/static/safety-ui.js?v=20261217-174"></script>
+  <script src="/static/offline.js?v=20261217-174"></script>
+  <script src="/static/fix-center.js?v=20261217-174"></script>
+  <script src="/static/ai/ai-knowledge.js?v=20261217-174"></script>
+  <script src="/static/ai/ai-copilot.js?v=20261217-174"></script>
+  <script src="/static/ai/mcnv-ai.js?v=20261217-174"></script>
 </body>
 
 </html>

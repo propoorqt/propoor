@@ -83,6 +83,7 @@ public class MainActivity extends Activity {
     private File pendingCameraPhotoFile;
     private File pendingApkFile;
     private String lastFailedUrl = BASE_URL;
+    private long lastBackPressedMs = 0L;
 
     @SuppressWarnings("deprecation")
     private ProgressDialog downloadProgressDialog;
@@ -108,6 +109,15 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         updateWebViewCacheMode();
+    }
+
+    @Override
+    protected void onPause() {
+        try {
+            CookieManager.getInstance().flush();
+        } catch (Exception ignored) {
+        }
+        super.onPause();
     }
 
     @Override
@@ -569,12 +579,47 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
-        } else {
+        if (webView == null) {
             super.onBackPressed();
+            return;
         }
+        webView.evaluateJavascript(
+                "(function(){try{return typeof window.__ppHandleBack==='function' ? !!window.__ppHandleBack() : false;}catch(e){return false;}})()",
+                val -> {
+                    if ("true".equals(val)) {
+                        return;
+                    }
+                    // Avoid navigating back into /login when the user already has an active session
+                    if (webView.canGoBack()) {
+                        android.webkit.WebBackForwardList hist = webView.copyBackForwardList();
+                        int idx = hist != null ? hist.getCurrentIndex() : -1;
+                        String prevUrl = (idx > 0 && hist.getItemAtIndex(idx - 1) != null)
+                                ? hist.getItemAtIndex(idx - 1).getUrl()
+                                : "";
+                        if (prevUrl != null && !prevUrl.contains("/login")) {
+                            webView.goBack();
+                            return;
+                        }
+                    }
+                    long now = System.currentTimeMillis();
+                    if (now - lastBackPressedMs < 2000L) {
+                        try {
+                            CookieManager.getInstance().flush();
+                        } catch (Exception ignored) {
+                        }
+                        finish();
+                    } else {
+                        lastBackPressedMs = now;
+                        Toast.makeText(
+                                MainActivity.this,
+                                "Vuốt hoặc bấm lần nữa để thoát PRO-POOR / Press back again to exit",
+                                Toast.LENGTH_SHORT
+                        ).show();
+                    }
+                }
+        );
     }
 
     private void checkForApkUpdate() {

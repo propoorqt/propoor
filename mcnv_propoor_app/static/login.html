@@ -572,12 +572,26 @@
         } else {
           localStorage.removeItem("mcnv_remember_cred");
         }
-        window.location.href = "/";
+        window.location.replace("/");
       } catch (err) {
         errBox.textContent = t("login_network");
         errBox.style.display = "block";
       }
     }
+
+    // Auto-resume active session so accidental back/reopen never forces re-login
+    (async function autoResumeSession() {
+      const existing = localStorage.getItem("mcnv_token");
+      if (!existing) return;
+      try {
+        const r = await fetch("/api/auth/me", { headers: { Authorization: "Bearer " + existing } });
+        if (r.ok) {
+          const u = await r.json();
+          localStorage.setItem("mcnv_user", JSON.stringify(u));
+          window.location.replace("/");
+        }
+      } catch (_) {}
+    })();
 
     function detectClientOs() {
       const ua = navigator.userAgent || "";

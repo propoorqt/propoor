@@ -15,7 +15,7 @@ from models import AuditLog, Household, User, UserSession
 # Write-through session cache backed by SQLite `user_sessions` (survives restarts; stores SHA-256 hash in DB).
 ACTIVE_TOKENS = {}
 RESTRICTED_TOKENS = set()  # signed in with a temporary or published password: may only change it
-TOKEN_TTL_SECONDS = 12 * 3600
+TOKEN_TTL_SECONDS = 30 * 24 * 3600  # 30 days persistent field session (explicit logout/revoke still invalidates immediately)
 DEFAULT_PASSWORD = "mcnv2026"  # the password of the seeded demo accounts, therefore public
 MIN_PASSWORD = 8
 _OPEN_WHEN_RESTRICTED = {"/api/auth/me", "/api/auth/change-password", "/api/auth/logout"}

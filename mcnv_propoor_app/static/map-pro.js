@@ -512,13 +512,126 @@
     const btn = document.getElementById("mp-fab-btn");
     if (menu) menu.classList.toggle("on", MP.fabOpen);
     if (btn) btn.classList.toggle("open", MP.fabOpen);
+    if (MP.fabOpen) {
+      toggleMapPanel(false);
+      document.querySelector(".map-tools")?.classList.remove("open-mob");
+    }
   }
   function closeFab() { toggleFab(false); }
 
+  function toggleMapPanel(force) {
+    const panel = document.getElementById("map-panel");
+    const bd = document.getElementById("map-panel-backdrop");
+    if (!panel) return;
+    const next = typeof force === "boolean" ? force : !panel.classList.contains("on");
+    panel.classList.toggle("on", next);
+    if (bd) bd.classList.toggle("on", next);
+    if (next) {
+      closeFab();
+      document.querySelector(".map-tools")?.classList.remove("open-mob");
+    }
+  }
+
+  function toggleMobileSearch(force) {
+    const box = document.getElementById("map-search-box");
+    const inp = document.getElementById("mf-q");
+    if (!box) return;
+    const next = typeof force === "boolean" ? force : !box.classList.contains("open-mob");
+    box.classList.toggle("open-mob", next);
+    if (next) {
+      toggleMapPanel(false);
+      closeFab();
+      setTimeout(() => inp && inp.focus(), 60);
+    }
+  }
+
+  function clearMobileSearch() {
+    const inp = document.getElementById("mf-q");
+    if (inp && inp.value) {
+      inp.value = "";
+      if (typeof global.mapFilterChanged === "function") global.mapFilterChanged();
+    }
+    toggleMobileSearch(false);
+  }
+
+  function closeAllMapOverlays(silentMove) {
+    let closed = false;
+    const panel = document.getElementById("map-panel");
+    if (panel && panel.classList.contains("on")) {
+      toggleMapPanel(false);
+      closed = true;
+    }
+    if (MP.fabOpen) {
+      closeFab();
+      closed = true;
+    }
+    const tools = document.querySelector(".map-tools");
+    if (tools && tools.classList.contains("open-mob")) {
+      tools.classList.remove("open-mob");
+      closed = true;
+    }
+    const sbox = document.getElementById("map-search-box");
+    const inp = document.getElementById("mf-q");
+    if (sbox && sbox.classList.contains("open-mob") && (!inp || !inp.value.trim())) {
+      sbox.classList.remove("open-mob");
+      if (!silentMove) closed = true;
+    }
+    return closed;
+  }
+
   function toggleToolsPanel() {
     const el = document.querySelector(".map-tools");
-    if (el) el.classList.toggle("open-mob");
+    if (!el) return;
+    const next = !el.classList.contains("open-mob");
+    el.classList.toggle("open-mob", next);
+    if (next) {
+      toggleMapPanel(false);
+      closeFab();
+    }
   }
+
+  // Android WebView hardware/gesture Back handler: close overlays/modals or go home instead of exiting app
+  global.__ppHandleBack = function () {
+    // 1. Any open modal backdrop
+    const modals = Array.from(document.querySelectorAll(".modal-backdrop.on"));
+    if (modals.length) {
+      const top = modals[modals.length - 1];
+      if (top.id === "modal-feat" && typeof global.cancelFeature === "function") global.cancelFeature();
+      else if (top.id && top.id.startsWith("modal-map-")) top.remove();
+      else top.classList.remove("on");
+      return true;
+    }
+    // 2. Household profile slide-over
+    const prof = document.getElementById("prof-panel");
+    if (prof && prof.classList.contains("on")) {
+      if (typeof global.closeProfile === "function") global.closeProfile();
+      else prof.classList.remove("on");
+      return true;
+    }
+    // 3. Map overlays (filter drawer, FAB, tools, attribute table, mobile nav)
+    if (closeAllMapOverlays()) return true;
+    const attr = document.getElementById("attr-drawer");
+    if (attr && attr.classList.contains("on")) {
+      attr.classList.remove("on");
+      return true;
+    }
+    const mnav = document.getElementById("mobile-nav") || document.querySelector(".mobile-nav.on");
+    if (mnav && mnav.classList.contains("on")) {
+      mnav.classList.remove("on");
+      return true;
+    }
+    // 4. Active drawing/editing/tracking on map
+    if (MP.editing || MP.track || (global.M && (global.M.tool !== "select" || global.M.pick))) {
+      if (typeof global.cancelAction === "function") global.cancelAction();
+      return true;
+    }
+    // 5. If currently on a sub-view (map, households, forms...), return to portal instead of exiting app
+    if (global.S && global.S.view && global.S.view !== "portal" && typeof global.openPortal === "function") {
+      global.openPortal();
+      return true;
+    }
+    return false;
+  };
 
   function startNewHouseholdOnMap() {
     closeFab();
@@ -1654,6 +1767,10 @@
     sampleAveragedGps,
     toggleFab,
     closeFab,
+    toggleMapPanel,
+    toggleMobileSearch,
+    clearMobileSearch,
+    closeAllMapOverlays,
     toggleToolsPanel,
     startNewHouseholdOnMap,
     startInterviewGpsForHousehold,
