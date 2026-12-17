@@ -1319,6 +1319,11 @@ def list_map_points(
             "area_ha": g.area_ha,
             "length_m": g.length_m,
             "label": g.label,
+            "category": getattr(g, "category", None) or ("interview_gps" if g.feature_type == "Point" else "other"),
+            "round_number": getattr(g, "round_number", None),
+            "survey_date": getattr(g, "survey_date", None) or "",
+            "notes": getattr(g, "notes", None) or "",
+            "photo_url": getattr(g, "photo_url", None) or "",
         }
         for g in gis_rows
     ]

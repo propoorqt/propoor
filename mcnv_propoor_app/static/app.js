@@ -913,7 +913,9 @@ function switchBasemap(key) {
   if (!M.map) return;
   if (M.tile) M.map.removeLayer(M.tile);
   const bm = BASEMAPS[key] || BASEMAPS.google_hybrid;
-  M.tile = L.tileLayer(bm.url, { attribution: bm.attr, maxZoom: 20, subdomains: "abc" }).addTo(M.map);
+  M.tile = (typeof MapPro !== "undefined" && MapPro.createOfflineTileLayer)
+    ? MapPro.createOfflineTileLayer(key, bm).addTo(M.map)
+    : L.tileLayer(bm.url, { attribution: bm.attr, maxZoom: 20, subdomains: "abc" }).addTo(M.map);
   M.tile.bringToBack();
 }
 
@@ -976,6 +978,7 @@ function pinIcon(h) {
 }
 
 function popupHtml(h) {
+  if (typeof MapPro !== "undefined" && MapPro.householdPopupHtml) return MapPro.householdPopupHtml(h);
   return `<div class="pop">
     <div class="pid">${esc(h.smart_id)} ${modelChip(h.model_type)}</div>
     <div><b>${esc(h.head_name)}</b> • ${esc(nm(h, "village"))}</div>
@@ -1017,15 +1020,23 @@ function renderMap() {
 
   M.gisGroup.clearLayers();
   let nGis = 0;
+  if (typeof MapPro !== "undefined" && MapPro.renderCategoryFilterSelect) MapPro.renderCategoryFilterSelect();
+  const activeGisCat = (typeof MapPro !== "undefined" && MapPro.state && MapPro.state.activeCatFilter) || "ALL";
   if (chk("lyr-gis")) {
     S.gis.forEach(g => {
       if (!M.shownIds.has(g.household_id)) return;
       if (isMirrorPoint(g)) return;
+      const gCat = g.category || (g.feature_type === "Point" ? "interview_gps" : "other");
+      if (activeGisCat !== "ALL" && gCat !== activeGisCat) return;
+      const st = (typeof MapPro !== "undefined" && MapPro.styleForFeature)
+        ? MapPro.styleForFeature(g)
+        : (g.feature_type === "Polygon" ? { color: "#1B5E20", weight: 2, fillColor: "#22C55E", fillOpacity: .25 } : { color: "#0369A1", weight: 3 });
       const lyr = L.geoJSON(g.geometry, {
-        style: g.feature_type === "Polygon" ? { color: "#1B5E20", weight: 2, fillColor: "#22C55E", fillOpacity: .25 } : { color: "#0369A1", weight: 3 },
-        pointToLayer: (_, ll) => L.circleMarker(ll, { radius: 6, color: "#0369A1", fillColor: "#fff", fillOpacity: 1, weight: 3 })
+        style: st,
+        pointToLayer: (_, ll) => L.circleMarker(ll, g.feature_type === "Point" ? st : { radius: 6, color: "#0369A1", fillColor: "#fff", fillOpacity: 1, weight: 3 })
       });
-      lyr.bindPopup(() => gisPopupHtml(g));
+      lyr._mcnvGisId = g.id;
+      lyr.bindPopup(() => gisPopupHtml(g), { minWidth: 235 });
       lyr.addTo(M.gisGroup);
       nGis++;
     });
@@ -1034,10 +1045,15 @@ function renderMap() {
 
   $("map-result").textContent = `${shown.length} ${t("map_result")} / ${S.hh.length}`;
   const unl = shown.filter(h => h.lat == null || h.lng == null).length;
-  $("map-unlocated").textContent = unl ? `${unl} ${t("map_unlocated")}` : "";
+  $("map-unlocated").innerHTML = unl
+    ? `<button type="button" class="btn ghost sm" style="width:100%;margin-top:4px;color:#B45309;border-color:#F59E0B;" onclick="MapPro.openUnlocatedModal()">📍 ${unl} ${esc(t("map_unlocated"))} → ${getLang() === "en" ? "Quick Pin" : "Cắm mốc nhanh"}</button>`
+    : "";
   if (typeof PP === "undefined" || PP.activeBlock === "ALL" || PP.activeBlock === "MN") {
-    api("/api/mn/teachers").then(res => {
-      (res.items || []).forEach(tc => {
+    const fetchMn = (typeof MapPro !== "undefined" && MapPro.getCachedMnTeachers)
+      ? MapPro.getCachedMnTeachers()
+      : api("/api/mn/teachers").then(res => res.items || []).catch(() => []);
+    fetchMn.then(items => {
+      (items || []).forEach(tc => {
         if (tc.lat == null || tc.lng == null) return;
         const ico = L.divIcon({
           className: "mn-campus-pin",
@@ -1068,6 +1084,7 @@ function isMirrorPoint(g) {
 }
 
 function gisPopupHtml(g) {
+  if (typeof MapPro !== "undefined" && MapPro.gisPopupHtml) return MapPro.gisPopupHtml(g);
   const metric = g.feature_type === "Polygon" ? `${t("m_area")}: <b>${g.area_ha.toFixed(3)} ha</b>`
     : g.feature_type === "Line" ? `${t("m_length")}: <b>${fmtLen(g.length_m)}</b>` : "";
   return `<div class="pop"><div class="pid">${esc(g.label || g.smart_id)}</div>
@@ -1173,7 +1190,11 @@ function resetInteraction() {
   if (cb) cb();
 }
 
-function cancelAction() { resetInteraction(); setTool("select"); }
+function cancelAction() {
+  if (typeof MapPro !== "undefined" && MapPro.handleActionBarCancel && MapPro.handleActionBarCancel()) return;
+  resetInteraction();
+  setTool("select");
+}
 
 function setTool(tool) {
   resetInteraction();
@@ -1197,7 +1218,9 @@ function startPick(text, cb, onCancel, withGps = true) {
 }
 
 function pickGps() {
+  if (typeof MapPro !== "undefined" && MapPro.handleActionBarGps && MapPro.handleActionBarGps()) return;
   navigator.geolocation.getCurrentPosition(pos => {
+    if (typeof MapPro !== "undefined" && MapPro.updateGpsHud) MapPro.updateGpsHud(pos);
     const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
     if (M.pick) {
       const cb = M.pick; M.pick = null; M.pickCancel = null; hideBar();
@@ -1218,6 +1241,7 @@ function pickGps() {
 }
 
 function undoDrawPoint() {
+  if (typeof MapPro !== "undefined" && MapPro.handleActionBarUndo && MapPro.handleActionBarUndo()) return;
   if (!M.pts.length) return;
   M.pts.pop();
   redrawTmp();
@@ -1285,6 +1309,7 @@ function onMapDblClick() {
 }
 
 function finishDraw() {
+  if (typeof MapPro !== "undefined" && MapPro.handleActionBarFinish && MapPro.handleActionBarFinish()) return;
   if (M.tool === "dist" || M.tool === "area") { M.pts = []; redrawTmp(); return; }
   const min = M.tool === "line" ? 2 : 3;
   if (M.pts.length < min) return;
@@ -1293,6 +1318,10 @@ function finishDraw() {
 
 // ---- saving drawn features to a household
 function openFeatureDialog(type, pts) {
+  if (typeof MapPro !== "undefined" && MapPro.openFeatureModal) {
+    MapPro.openFeatureModal({ mode: "create", type, pts });
+    return;
+  }
   M.pending = { type, pts };
   const first = pts[0];
   const withDist = S.hh.map(h => ({ h, d: h.lat != null ? M.map.distance(first, [h.lat, h.lng]) : Infinity }))
@@ -1310,6 +1339,9 @@ function openFeatureDialog(type, pts) {
 function cancelFeature() { closeModal("modal-feat"); if (M.pending && M.pending.type === "Point") M.pending = null; }
 
 async function submitFeature(e) {
+  if (typeof MapPro !== "undefined" && MapPro.submitFeatureForm) {
+    return MapPro.submitFeatureForm(e);
+  }
   e.preventDefault();
   const p = M.pending;
   if (!p) return;
@@ -1335,7 +1367,8 @@ function drawUserLocation(pos, fly = false) {
   M.locGroup.clearLayers();
   L.circle(ll, { radius: pos.coords.accuracy || 25, color: "#0284C7", weight: 1.5, fillColor: "#38BDF8", fillOpacity: 0.14, interactive: false }).addTo(M.locGroup);
   const pulse = L.divIcon({ className: "pp-gps-dot", iconSize: [18, 18], iconAnchor: [9, 9] });
-  L.marker(ll, { icon: pulse, zIndexOffset: 900 }).bindTooltip(`📍 Vị trí của bạn (±${Math.round(pos.coords.accuracy || 0)}m)`).addTo(M.locGroup);
+  L.marker(ll, { icon: pulse, zIndexOffset: 900 }).bindTooltip(`📍 ${getLang() === "en" ? "Your location" : "Vị trí của bạn"} (±${Math.round(pos.coords.accuracy || 0)}m)`).addTo(M.locGroup);
+  if (typeof MapPro !== "undefined" && MapPro.updateGpsHud) MapPro.updateGpsHud(pos);
   if (fly) M.map.flyTo(ll, Math.max(M.map.getZoom(), 16));
 }
 
@@ -1841,7 +1874,7 @@ async function openProfile(id) {
         : `<div class="muted">${esc(t("prof_no_rounds"))}</div>`}</div>
       <div class="psec"><h4>${S.lang === "en" ? "Periodic M&E Indicators" : "Chỉ số Định kỳ & M&E (PRO-POOR)"}</h4><div id="prof-me-indicators"><div class="muted">${esc(t("common_loading"))}</div></div></div>
       <div class="psec"><h4>${esc(t("fr_section_in_profile"))}</h4><div id="prof-forms"><div class="muted">${esc(t("common_loading"))}</div></div></div>
-      <div class="psec"><h4>${esc(t("prof_gis"))}</h4>${d.gis_features.length ? d.gis_features.map(g => `<div>• ${esc(t("ft_" + g.feature_type))}: ${esc(g.label)}${g.area_ha ? ` — ${g.area_ha.toFixed(3)} ha` : ""}${g.length_m && g.feature_type === "Line" ? ` — ${fmtLen(g.length_m)}` : ""}</div>`).join("") : `<div class="muted">${esc(t("common_none"))}</div>`}</div>
+      ${(typeof MapPro !== "undefined" && MapPro.renderProfileGisSection) ? MapPro.renderProfileGisSection(d, editable) : `<div class="psec"><h4>${esc(t("prof_gis"))}</h4>${d.gis_features.length ? d.gis_features.map(g => `<div>• ${esc(t("ft_" + g.feature_type))}: ${esc(g.label)}${g.area_ha ? ` — ${g.area_ha.toFixed(3)} ha` : ""}${g.length_m && g.feature_type === "Line" ? ` — ${fmtLen(g.length_m)}` : ""}</div>`).join("") : `<div class="muted">${esc(t("common_none"))}</div>`}</div>`}
       <div class="psec"><h4>${esc(t("prof_media"))}
         ${editable ? `<button class="btn ghost sm" style="float:right" onclick="openMediaForm(${d.id})">${esc(t("btn_add_media"))}</button>` : ""}
       </h4><div id="prof-media-list" class="media-grid"><div class="muted">${esc(t("common_loading"))}</div></div></div>`;
@@ -4084,7 +4117,7 @@ window.setApkUpdateFreq = function (val) {
   toast(getLang() === "vi" ? "Đã lưu lịch kiểm tra cập nhật" : "Update schedule saved");
 };
 
-const APP_WEB_VERSION = 172;
+const APP_WEB_VERSION = 173;
 window.APP_WEB_VERSION = APP_WEB_VERSION;
 
 function compareSemver(a, b) {

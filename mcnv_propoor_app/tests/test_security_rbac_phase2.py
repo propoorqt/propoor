@@ -365,5 +365,161 @@ class Phase2ReportingAndLogicTests(unittest.TestCase):
         self.assertEqual(r_after.status_code, 401)
 
 
+class Phase3WebGisProTests(unittest.TestCase):
+    def test_household_gis_crud_geometry_edit_photo_and_undo(self):
+        from PIL import Image
+        admin_h = _token_for("locvutrung")
+        field_h = _token_for("field_hp")
+
+        with main.SessionLocal() as db:
+            hh = db.query(Household).filter(Household.archived_at.is_(None)).first()
+            self.assertIsNotNone(hh)
+            hh_id = hh.id
+
+        # 1. Create a Polygon farm_plot bound to household
+        poly1 = {
+            "type": "Polygon",
+            "coordinates": [[[106.600, 16.740], [106.601, 16.740], [106.601, 16.741], [106.600, 16.741], [106.600, 16.740]]],
+        }
+        rc = client.post(
+            "/api/gis-features",
+            headers=admin_h,
+            json={
+                "household_id": hh_id,
+                "feature_type": "Polygon",
+                "geometry": poly1,
+                "label": "Vườn cà phê Test",
+                "category": "farm_plot",
+                "round_number": 1,
+                "survey_date": "2026-12-17",
+                "notes": "Đo thực địa đợt 1",
+                "attributes": {"subject": "Cà phê Catimor", "condition": "Tốt", "declared_area_ha": 1.2},
+                "gps_accuracy_m": 6.5,
+                "captured_offline": True,
+            },
+        )
+        self.assertEqual(rc.status_code, 200, rc.text)
+        feat = rc.json()
+        fid = feat["id"]
+        self.assertEqual(feat["category"], "farm_plot")
+        self.assertEqual(feat["round_number"], 1)
+        self.assertEqual(feat["attributes"].get("subject"), "Cà phê Catimor")
+        self.assertGreater(feat["area_ha"], 0.5)
+        area1 = feat["area_ha"]
+
+        # 2. Edit geometry (double size) + attributes via PUT
+        poly2 = {
+            "type": "Polygon",
+            "coordinates": [[[106.600, 16.740], [106.602, 16.740], [106.602, 16.741], [106.600, 16.741], [106.600, 16.740]]],
+        }
+        ru = client.put(
+            f"/api/gis-features/{fid}",
+            headers=admin_h,
+            json={"geometry": poly2, "label": "Vườn cà phê mở rộng", "category": "livestock_zone", "notes": "Đã kéo đỉnh"},
+        )
+        self.assertEqual(ru.status_code, 200, ru.text)
+        feat2 = ru.json()
+        self.assertEqual(feat2["category"], "livestock_zone")
+        self.assertGreater(feat2["area_ha"], area1 * 1.8)
+
+        # 3. Attach a field photo directly to the GIS feature
+        img_buf = io.BytesIO()
+        Image.new("RGB", (64, 64), (34, 197, 94)).save(img_buf, format="JPEG")
+        rp = client.post(
+            f"/api/gis-features/{fid}/photo",
+            headers=admin_h,
+            files={"file": ("plot.jpg", img_buf.getvalue(), "image/jpeg")},
+        )
+        self.assertEqual(rp.status_code, 200, rp.text)
+        self.assertTrue(rp.json().get("photo_url", "").startswith("/media/gis_photos/"))
+
+        # 4. Soft-delete & immediate 1-tap restore
+        rd = client.delete(f"/api/gis-features/{fid}", headers=admin_h)
+        self.assertEqual(rd.status_code, 200)
+        rr = client.post(f"/api/gis-features/{fid}/restore", headers=admin_h)
+        self.assertEqual(rr.status_code, 200)
+        self.assertTrue(any(g["id"] == fid for g in client.get("/api/gis-features", headers=admin_h).json()))
+
+        # Cleanup
+        client.delete(f"/api/gis-features/{fid}", headers=admin_h)
+
+    def test_monitoring_round_auto_records_interview_gps_and_kml_import_export(self):
+        admin_h = _token_for("locvutrung")
+        vh = _token_for("viewer_me")
+
+        with main.SessionLocal() as db:
+            hh = db.query(Household).filter(Household.archived_at.is_(None)).first()
+            hh_id = hh.id
+
+        # 1. Monitoring round with GPS auto-creates interview_gps Point for this household
+        r_rnd = client.post(
+            f"/api/households/{hh_id}/rounds",
+            headers=admin_h,
+            json={
+                "round_number": 4,
+                "monitoring_date": "2026-12-17",
+                "progress_percent": 80,
+                "health_status": "Ổn định",
+                "notes": "Phỏng vấn thực địa đợt 4",
+                "lat": 16.74512,
+                "lng": 106.61234,
+            },
+        )
+        # If round 4 already exists on this hh, accept 409 or retry with base_version
+        if r_rnd.status_code == 409:
+            cur_v = (r_rnd.json().get("detail") or {}).get("current", {}).get("version")
+            r_rnd = client.post(
+                f"/api/households/{hh_id}/rounds",
+                headers=admin_h,
+                json={
+                    "round_number": 4,
+                    "monitoring_date": "2026-12-17",
+                    "progress_percent": 80,
+                    "health_status": "Ổn định",
+                    "notes": "Phỏng vấn thực địa đợt 4",
+                    "lat": 16.74512,
+                    "lng": 106.61234,
+                    "base_version": cur_v,
+                },
+            )
+        self.assertEqual(r_rnd.status_code, 200, r_rnd.text)
+        glist = client.get(f"/api/gis-features?household_id={hh_id}&category=interview_gps", headers=admin_h).json()
+        self.assertTrue(any(g.get("round_number") == 4 and g.get("category") == "interview_gps" for g in glist))
+
+        # 2. Import KML bound to household
+        sample_kml = b"""<?xml version="1.0" encoding="UTF-8"?>
+        <kml xmlns="http://www.opengis.net/kml/2.2"><Document>
+          <Placemark><name>KML Farm Plot</name>
+            <Polygon><outerBoundaryIs><LinearRing>
+              <coordinates>106.610,16.742,0 106.611,16.742,0 106.611,16.743,0 106.610,16.743,0 106.610,16.742,0</coordinates>
+            </LinearRing></outerBoundaryIs></Polygon>
+          </Placemark>
+        </Document></kml>"""
+        ri = client.post(
+            "/api/gis-features/import",
+            headers=admin_h,
+            data={"household_id": str(hh_id), "category": "farm_plot", "survey_date": "2026-12-17"},
+            files={"file": ("plot.kml", sample_kml, "application/vnd.google-earth.kml+xml")},
+        )
+        self.assertEqual(ri.status_code, 200, ri.text)
+        self.assertEqual(ri.json().get("imported"), 1)
+        imp_id = ri.json()["features"][0]["id"]
+
+        # 3. Export KML works for admin/export roles and denies viewer_me
+        self.assertEqual(client.get("/api/export/gis.kml", headers=vh).status_code, 403)
+        rk = client.get(f"/api/export/gis.kml?household_id={hh_id}", headers=admin_h)
+        self.assertEqual(rk.status_code, 200)
+        self.assertIn("KML Farm Plot", rk.text)
+        self.assertIn("<kml", rk.text)
+
+        # 4. Offline sync bundle contains mn_teachers + enriched gis features
+        rb = client.get("/api/sync/bundle", headers=admin_h)
+        self.assertEqual(rb.status_code, 200)
+        self.assertIn("mn_teachers", rb.json())
+
+        # Cleanup imported feature
+        client.delete(f"/api/gis-features/{imp_id}", headers=admin_h)
+
+
 if __name__ == "__main__":
     unittest.main()

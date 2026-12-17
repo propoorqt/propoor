@@ -23,7 +23,7 @@ Object.assign(I18N.vi, {
   off_logout_pending: "Còn mục chưa đồng bộ. Chúng được giữ mã hóa trên máy và gửi khi bạn đăng nhập lại. Đăng xuất?",
   off_what: "Nội dung", off_when: "Lúc nhập", off_state: "Trạng thái", off_k_household_create: "Thêm hộ", off_k_household_update: "Sửa hồ sơ hộ",
   off_k_round_save: "Đợt giám sát", off_k_support_create: "Gói hỗ trợ", off_k_support_update: "Sửa gói hỗ trợ", off_k_media_create: "Ảnh / ghi âm",
-  off_k_gis_create: "Đối tượng bản đồ", off_k_form_create: "Phiếu mới", off_k_form_update: "Sửa phiếu", off_k_form_submit: "Gửi duyệt phiếu",
+  off_k_gis_create: "Đối tượng bản đồ mới", off_k_gis_update: "Cập nhật đối tượng bản đồ", off_k_gis_delete: "Xóa đối tượng bản đồ", off_k_gis_photo: "Ảnh đối tượng bản đồ", off_k_form_create: "Phiếu mới", off_k_form_update: "Sửa phiếu", off_k_form_submit: "Gửi duyệt phiếu",
   off_k_photo_log_create: "Ảnh nhật ký hiện trường",
   off_err_locked: "Phiếu/hồ sơ đã bị khóa trên máy chủ, không thể ghi đè. Hãy kiểm tra lại hoặc bỏ mục này.",
   off_err_state: "Trạng thái phiếu/hồ sơ đã thay đổi trên máy chủ (đã gửi/duyệt hoặc lưu trữ), không thể gửi tiếp.",
@@ -48,7 +48,7 @@ Object.assign(I18N.en, {
   off_logout_pending: "Some entries are not synced. They stay encrypted on this device and are sent when you sign in again. Sign out?",
   off_what: "Entry", off_when: "Entered", off_state: "State", off_k_household_create: "New household", off_k_household_update: "Household edit",
   off_k_round_save: "Monitoring visit", off_k_support_create: "Support package", off_k_support_update: "Support package edit", off_k_media_create: "Photo / audio",
-  off_k_gis_create: "Map feature", off_k_form_create: "New form", off_k_form_update: "Form edit", off_k_form_submit: "Form submission",
+  off_k_gis_create: "New map feature", off_k_gis_update: "Update map feature", off_k_gis_delete: "Delete map feature", off_k_gis_photo: "Map feature photo", off_k_form_create: "New form", off_k_form_update: "Form edit", off_k_form_submit: "Form submission",
   off_k_photo_log_create: "Field photo log",
   off_err_locked: "This form/record is locked on the server and cannot be overwritten. Review or drop this queued entry.",
   off_err_state: "This form/record state has changed on the server (submitted/approved or archived) and cannot be applied.",
@@ -187,6 +187,7 @@ const Offline = (() => {
     if (p === "/api/meta") return cache.meta;
     if (p === "/api/households" && !url.searchParams.get("archived")) return cache.households;
     if (p === "/api/gis-features") return cache.gis;
+    if (p === "/api/mn/teachers") return { items: Array.isArray(cache.mn_teachers) ? cache.mn_teachers : [] };
     if (p === "/api/dashboard/summary") return cache.summary;
     if (p === "/api/propoor/blocks") {
       const b = cache.blocks;
@@ -214,6 +215,9 @@ const Offline = (() => {
     ["POST", /^\/api\/households\/(-?\d+)\/media$/, "media.create"],
     ["POST", /^\/api\/propoor\/photo-logs$/, "photo_log.create"],
     ["POST", /^\/api\/gis-features$/, "gis.create"],
+    ["PUT", /^\/api\/gis-features\/(-?\d+)$/, "gis.update"],
+    ["DELETE", /^\/api\/gis-features\/(-?\d+)$/, "gis.delete"],
+    ["POST", /^\/api\/gis-features\/(-?\d+)\/photo$/, "gis.photo"],
     ["POST", /^\/api\/forms$/, "form.create"],
     ["PUT", /^\/api\/forms\/(-?\d+)$/, "form.update"],
     ["POST", /^\/api\/forms\/(-?\d+)\/submit$/, "form.submit"],
@@ -226,6 +230,7 @@ const Offline = (() => {
     if (op.kind === "household.update") return "hh:" + ids[0];
     if (op.kind === "round.save") return `round:${ids[0]}:${op.body.round_number}`;
     if (op.kind === "support.update") return "support:" + ids[1];
+    if (op.kind === "gis.update" || op.kind === "gis.delete" || op.kind === "gis.photo") return "gis:" + ids[0];
     if (op.kind === "form.update" || op.kind === "form.submit") return "form:" + ids[0];
     return "op:" + op.opId;
   }
@@ -346,14 +351,110 @@ const Offline = (() => {
       }
       return p;
     }
+    function _localGisMetrics(ftype, geom) {
+      const rad = Math.PI / 180, R = 6371008.8;
+      const haversine = (a, b) => {
+        const dLat = (b[1] - a[1]) * rad, dLng = (b[0] - a[0]) * rad;
+        const s = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * rad) * Math.cos(b[1] * rad) * Math.sin(dLng / 2) ** 2;
+        return 2 * R * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+      };
+      if (!geom || !geom.coordinates) return { area_ha: 0, length_m: 0 };
+      if (ftype === "Line") {
+        const cs = geom.coordinates || [];
+        let len = 0;
+        for (let i = 1; i < cs.length; i++) len += haversine(cs[i - 1], cs[i]);
+        return { area_ha: 0, length_m: Math.round(len * 10) / 10 };
+      }
+      if (ftype === "Polygon") {
+        const ring = (geom.coordinates && geom.coordinates[0]) || [];
+        let s = 0, perim = 0;
+        for (let i = 0; i < ring.length; i++) {
+          const a = ring[i], b = ring[(i + 1) % ring.length];
+          s += (b[0] - a[0]) * rad * (2 + Math.sin(a[1] * rad) + Math.sin(b[1] * rad));
+          if (i > 0) perim += haversine(ring[i - 1], ring[i]);
+        }
+        return { area_ha: Math.round((Math.abs(s) * R * R / 2 / 10000) * 10000) / 10000, length_m: Math.round(perim * 10) / 10 };
+      }
+      return { area_ha: 0, length_m: 0 };
+    }
     if (op.kind === "gis.create") {
       let g = cache.gis.find(x => x.id === op.tempId);
       if (!g) {
         const h = householdOf(body.household_id);
-        g = { id: op.tempId, household_id: h.id, smart_id: h.smart_id, feature_type: body.feature_type, geometry: body.geometry, label: body.label || h.smart_id, area_ha: 0, length_m: 0, pending: true };
+        const m = _localGisMetrics(body.feature_type, body.geometry);
+        g = {
+          id: op.tempId,
+          household_id: h.id,
+          smart_id: h.smart_id,
+          head_name: h.head_name || "",
+          target_group_code: h.target_group_code || "HO",
+          commune_code: h.commune_code || "",
+          village_vi: h.village_vi || "",
+          feature_type: body.feature_type,
+          geometry: body.geometry,
+          label: body.label || h.smart_id,
+          category: body.category || (body.feature_type === "Point" ? "interview_gps" : "other"),
+          round_number: body.round_number || null,
+          survey_date: body.survey_date || today(),
+          notes: body.notes || "",
+          attributes: body.attributes || {},
+          gps_accuracy_m: body.gps_accuracy_m ?? null,
+          captured_offline: true,
+          photo_url: "",
+          area_ha: m.area_ha,
+          length_m: m.length_m,
+          pending: true,
+        };
         cache.gis.push(g);
+        if (!Array.isArray(h.gis_features)) h.gis_features = [];
         h.gis_features.push(g);
+        if (body.feature_type === "Point" && (body.set_household_gps || h.lat == null) && body.geometry && Array.isArray(body.geometry.coordinates)) {
+          h.lng = body.geometry.coordinates[0];
+          h.lat = body.geometry.coordinates[1];
+        }
       }
+      return g;
+    }
+    if (op.kind === "gis.update") {
+      const g = cache.gis.find(x => x.id === ids[0]);
+      if (!g) throw needNet();
+      if (body.household_id !== undefined && body.household_id !== g.household_id) {
+        const oldH = cache.households.find(x => x.id === g.household_id);
+        const newH = householdOf(body.household_id);
+        if (oldH && Array.isArray(oldH.gis_features)) oldH.gis_features = oldH.gis_features.filter(x => x.id !== g.id);
+        g.household_id = newH.id;
+        g.smart_id = newH.smart_id;
+        g.head_name = newH.head_name || "";
+        if (!Array.isArray(newH.gis_features)) newH.gis_features = [];
+        if (!newH.gis_features.some(x => x.id === g.id)) newH.gis_features.push(g);
+      }
+      if (body.geometry) {
+        g.geometry = body.geometry;
+        const m = _localGisMetrics(g.feature_type, body.geometry);
+        g.area_ha = m.area_ha;
+        g.length_m = m.length_m;
+      }
+      ["label", "category", "round_number", "survey_date", "notes", "attributes", "gps_accuracy_m"].forEach(k => {
+        if (body[k] !== undefined) g[k] = body[k];
+      });
+      g.pending = true;
+      g.updated_at = now();
+      return g;
+    }
+    if (op.kind === "gis.delete") {
+      const idx = cache.gis.findIndex(x => x.id === ids[0]);
+      if (idx !== -1) {
+        const g = cache.gis[idx];
+        cache.gis.splice(idx, 1);
+        const h = cache.households.find(x => x.id === g.household_id);
+        if (h && Array.isArray(h.gis_features)) h.gis_features = h.gis_features.filter(x => x.id !== g.id);
+      }
+      return { status: "deleted", pending: true };
+    }
+    if (op.kind === "gis.photo") {
+      const g = cache.gis.find(x => x.id === ids[0]);
+      if (!g) throw needNet();
+      g.pending = true;
       return g;
     }
     // forms
@@ -470,7 +571,7 @@ const Offline = (() => {
         if (body.household_id < 0) { body.household_id = real(body.household_id); unresolved = unresolved || !body.household_id; }
         if (unresolved) continue;  // waits for the record it depends on
         const options = { method: op.method, opId: op.opId };
-        if (op.kind === "media.create" || op.kind === "photo_log.create") {
+        if (op.kind === "media.create" || op.kind === "photo_log.create" || op.kind === "gis.photo") {
           const fd = new FormData();
           if (op.fileInfo && op.file) {
             fd.append(op.fileInfo.field, new Blob([await openBytes(op.file)], { type: op.fileInfo.type }), op.fileInfo.name);
@@ -486,7 +587,7 @@ const Offline = (() => {
         } else options.body = body;
         try {
           const result = await send(path, options);
-          if (op.kind === "household.create" || op.kind === "form.create") {
+          if (op.kind === "household.create" || op.kind === "form.create" || op.kind === "gis.create") {
             idMap[op.tempId] = result.id;
             await metaPut("idMap", idMap);
           }

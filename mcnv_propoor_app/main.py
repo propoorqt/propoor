@@ -327,15 +327,45 @@ class HouseholdUpdate(BaseModel):
     base_version: Optional[int] = None
 
 
+GIS_CATEGORIES = (
+    "interview_gps",
+    "farm_plot",
+    "livestock_zone",
+    "water_infra",
+    "access_road",
+    "garden_school",
+    "tht_production",
+    "other",
+)
+
+
 class GisFeatureCreate(BaseModel):
     household_id: int
     feature_type: Literal["Point", "Line", "Polygon"]
     geometry: dict
     label: str = Field("", max_length=150)
+    category: str = Field("other", max_length=40)
+    round_number: Optional[int] = Field(None, ge=1, le=20)
+    survey_date: str = Field("", max_length=20)
+    notes: str = Field("", max_length=2000)
+    attributes: dict = Field(default_factory=dict)
+    gps_accuracy_m: Optional[float] = Field(None, ge=0, le=50000)
+    captured_offline: bool = False
+    set_household_gps: bool = False
 
 
 class GisFeatureUpdate(BaseModel):
-    label: str = Field(max_length=150)
+    household_id: Optional[int] = None
+    geometry: Optional[dict] = None
+    label: Optional[str] = Field(None, max_length=150)
+    category: Optional[str] = Field(None, max_length=40)
+    round_number: Optional[int] = Field(None, ge=1, le=20)
+    survey_date: Optional[str] = Field(None, max_length=20)
+    notes: Optional[str] = Field(None, max_length=2000)
+    attributes: Optional[dict] = None
+    gps_accuracy_m: Optional[float] = Field(None, ge=0, le=50000)
+    captured_offline: Optional[bool] = None
+    set_household_gps: bool = False
 
 
 class MonitoringRoundCreate(BaseModel):
@@ -1705,6 +1735,47 @@ def upsert_monitoring_round(
         db.add(MonitoringRound(household_id=h.id, monitor_user_id=user.id, **req.model_dump(exclude={"base_version"})))
         action = "CREATE"
 
+    # Record / update representative interview GPS point on the household's spatial layer
+    if req.lat is not None and req.lng is not None:
+        pt_geom = json.dumps({"type": "Point", "coordinates": [round(float(req.lng), 7), round(float(req.lat), 7)]})
+        iv_feat = (
+            db.query(GisFeature)
+            .filter(
+                GisFeature.household_id == h.id,
+                GisFeature.feature_type == "Point",
+                GisFeature.category == "interview_gps",
+                GisFeature.round_number == req.round_number,
+                GisFeature.deleted_at.is_(None),
+            )
+            .first()
+        )
+        if iv_feat:
+            iv_feat.geojson = pt_geom
+            iv_feat.survey_date = req.monitoring_date or iv_feat.survey_date
+            iv_feat.notes = (req.notes or "")[:2000]
+            iv_feat.updated_at = datetime.utcnow()
+        else:
+            db.add(GisFeature(
+                household_id=h.id,
+                feature_type="Point",
+                category="interview_gps",
+                round_number=req.round_number,
+                survey_date=req.monitoring_date or local_today(),
+                geojson=pt_geom,
+                area_ha=0.0,
+                length_m=0.0,
+                label=f"Phỏng vấn Đợt {req.round_number} - {h.smart_id}",
+                notes=(req.notes or "")[:2000],
+                attributes_json=json.dumps({
+                    "officer": req.field_officer_name or (user.full_name or user.username),
+                    "progress_percent": req.progress_percent,
+                    "health_status": req.health_status,
+                }, ensure_ascii=False),
+            ))
+        if h.lat is None or h.lng is None:
+            h.lat = float(req.lat)
+            h.lng = float(req.lng)
+
     h.last_updated_at = datetime.utcnow()
     audit(db, user, action, "monitoring_rounds", hh_id, f"Round {req.round_number} for {h.smart_id}")
     remember(db, user, op_id, "round.save", h.id)
@@ -2052,36 +2123,100 @@ def restore_media(media_id: int, user: User = Depends(get_current_user), db: Ses
     return {"status": "restored"}
 
 
-# --- GIS Features API (drawn points / lines / polygons, linked to a household) ---
+# --- GIS Features API (drawn points / lines / polygons, always owned by a household) ---
+def _safe_gis_attrs(raw: Optional[str]) -> dict:
+    if not raw:
+        return {}
+    try:
+        v = json.loads(raw)
+        return v if isinstance(v, dict) else {}
+    except Exception:
+        return {}
+
+
+def _norm_gis_category(cat: Optional[str], feature_type: str = "") -> str:
+    c = (cat or "").strip().lower()
+    if c in GIS_CATEGORIES:
+        return c
+    return "interview_gps" if feature_type == "Point" else "other"
+
+
+def _compute_gis_metrics(feature_type: str, geometry: dict) -> tuple:
+    coords, err = validate_geometry(feature_type, geometry)
+    if err:
+        raise HTTPException(status_code=400, detail=err)
+    length = area = 0.0
+    norm_geom = geometry
+    if feature_type == "Line":
+        length = line_length_m(coords)
+    elif feature_type == "Polygon":
+        area = ring_area_m2(coords) / 10_000
+        ring = coords + [coords[0]] if coords[0] != coords[-1] else coords
+        length = line_length_m(ring)
+        norm_geom = {"type": "Polygon", "coordinates": [ring]}
+    return norm_geom, round(area, 4), round(length, 1), coords
+
+
 def gis_dict(g: GisFeature) -> dict:
+    hh = g.household
     return {
         "id": g.id,
         "household_id": g.household_id,
-        "smart_id": g.household.smart_id if g.household else "",
+        "smart_id": hh.smart_id if hh else "",
+        "head_name": hh.head_name if hh else "",
+        "target_group_code": (hh.target_group_code or "HO") if hh else "HO",
+        "commune_code": (hh.village.commune.code if hh and hh.village and hh.village.commune else ""),
+        "village_vi": (hh.village.name_vi if hh and hh.village else ""),
         "feature_type": g.feature_type,
         "geometry": json.loads(g.geojson),
-        "area_ha": g.area_ha,
-        "length_m": g.length_m,
-        "label": g.label,
+        "area_ha": g.area_ha or 0.0,
+        "length_m": g.length_m or 0.0,
+        "label": g.label or "",
+        "category": getattr(g, "category", None) or ("interview_gps" if g.feature_type == "Point" else "other"),
+        "round_number": getattr(g, "round_number", None),
+        "survey_date": getattr(g, "survey_date", None) or "",
+        "notes": getattr(g, "notes", None) or "",
+        "attributes": _safe_gis_attrs(getattr(g, "attributes_json", None)),
+        "gps_accuracy_m": getattr(g, "gps_accuracy_m", None),
+        "captured_offline": bool(getattr(g, "captured_offline", False)),
+        "photo_url": getattr(g, "photo_url", None) or "",
+        "created_at": fmt_local(g.created_at) if g.created_at else "",
+        "updated_at": fmt_local(g.updated_at) if getattr(g, "updated_at", None) else "",
     }
 
 
-def _get_feature(db: Session, user: User, fid: int) -> GisFeature:
+def _get_feature(db: Session, user: User, fid: int, allow_deleted: bool = False) -> GisFeature:
     g = db.get(GisFeature, fid)
-    if not g or (g.deleted_at and "delete" not in perms_of(user)):
+    if not g:
         raise HTTPException(status_code=404, detail="Feature not found")
+    if g.deleted_at:
+        can_see_deleted = allow_deleted and ("delete" in perms_of(user) or g.deleted_by == user.id)
+        if not can_see_deleted and "delete" not in perms_of(user):
+            raise HTTPException(status_code=404, detail="Feature not found")
     accessible_household(db, user, g.household_id, write=True)
     return g
 
 
 @app.get("/api/gis-features")
-def list_gis_features(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def list_gis_features(
+    household_id: Optional[int] = None,
+    category: Optional[str] = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     require(user, "view")
     sc = scope_commune(user)
+    blks = allowed_blocks_of(user)
     q = db.query(GisFeature).join(Household).join(Village).join(Commune) \
         .filter(GisFeature.deleted_at.is_(None), Household.archived_at.is_(None))
     if sc:
         q = q.filter(Commune.code == sc)
+    if blks:
+        q = q.filter(Household.target_group_code.in_(list(blks)))
+    if household_id is not None:
+        q = q.filter(GisFeature.household_id == household_id)
+    if category and category != "ALL":
+        q = q.filter(GisFeature.category == category)
     return [gis_dict(g) for g in q.order_by(GisFeature.id).all()]
 
 
@@ -2097,25 +2232,36 @@ def create_gis_feature(
     done = replayed(db, user, op_id, "gis.create")
     if done:
         return gis_dict(db.get(GisFeature, done))
-    coords, err = validate_geometry(req.feature_type, req.geometry)
-    if err:
-        raise HTTPException(status_code=400, detail=err)
-    length = area = 0.0
-    if req.feature_type == "Line":
-        length = line_length_m(coords)
-    elif req.feature_type == "Polygon":
-        area = ring_area_m2(coords) / 10_000
-        ring = coords + [coords[0]] if coords[0] != coords[-1] else coords
-        length = line_length_m(ring)
-        req.geometry = {"type": "Polygon", "coordinates": [ring]}
+    norm_geom, area, length, coords = _compute_gis_metrics(req.feature_type, req.geometry)
+    cat = _norm_gis_category(req.category, req.feature_type)
+    default_label = (
+        f"Phỏng vấn Đợt {req.round_number} - {h.smart_id}" if (cat == "interview_gps" and req.round_number)
+        else h.smart_id
+    )
     g = GisFeature(
-        household_id=h.id, feature_type=req.feature_type,
-        geojson=json.dumps(req.geometry), area_ha=round(area, 4), length_m=round(length, 1),
-        label=req.label.strip() or h.smart_id,
+        household_id=h.id,
+        feature_type=req.feature_type,
+        geojson=json.dumps(norm_geom),
+        area_ha=area,
+        length_m=length,
+        label=req.label.strip() or default_label,
+        category=cat,
+        round_number=req.round_number,
+        survey_date=(req.survey_date or local_today())[:20],
+        notes=(req.notes or "").strip()[:2000],
+        attributes_json=json.dumps(req.attributes or {}, ensure_ascii=False),
+        gps_accuracy_m=req.gps_accuracy_m,
+        captured_offline=bool(req.captured_offline),
+        updated_at=datetime.utcnow(),
     )
     db.add(g)
+    if req.feature_type == "Point" and (req.set_household_gps or (h.lat is None and h.lng is None)):
+        lng_v, lat_v = coords[0]
+        h.lat = float(lat_v)
+        h.lng = float(lng_v)
+        h.last_updated_at = datetime.utcnow()
     db.flush()
-    audit(db, user, "CREATE", "gis_features", g.id, f"{req.feature_type} for {h.smart_id}")
+    audit(db, user, "CREATE", "gis_features", g.id, f"{req.feature_type} [{cat}] for {h.smart_id}")
     remember(db, user, op_id, "gis.create", g.id)
     db.commit()
     db.refresh(g)
@@ -2123,19 +2269,322 @@ def create_gis_feature(
 
 
 @app.put("/api/gis-features/{fid}")
-def update_gis_feature(fid: int, req: GisFeatureUpdate,
-                       user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def update_gis_feature(
+    fid: int,
+    req: GisFeatureUpdate,
+    op_id: Optional[str] = Depends(operation_id),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     require(user, "edit")
     g = _get_feature(db, user, fid)
+    if replayed(db, user, op_id, "gis.update"):
+        return gis_dict(g)
     snapshot(db, user, "gis_feature", g, household_id=g.household_id)
-    g.label = req.label.strip()
-    audit(db, user, "UPDATE", "gis_features", g.id, "Renamed feature")
+    data = req.model_dump(exclude_unset=True)
+    changes = []
+    if "household_id" in data and data["household_id"] is not None and data["household_id"] != g.household_id:
+        new_hh = accessible_household(db, user, data["household_id"], write=True)
+        changes.append(f"household:{g.household_id}->{new_hh.id}")
+        g.household_id = new_hh.id
+    if "geometry" in data and data["geometry"] is not None:
+        norm_geom, area, length, coords = _compute_gis_metrics(g.feature_type, data["geometry"])
+        g.geojson = json.dumps(norm_geom)
+        g.area_ha = area
+        g.length_m = length
+        changes.append("geometry")
+        if g.feature_type == "Point" and data.get("set_household_gps"):
+            hh_target = db.get(Household, g.household_id)
+            if hh_target:
+                hh_target.lng, hh_target.lat = float(coords[0][0]), float(coords[0][1])
+                hh_target.last_updated_at = datetime.utcnow()
+    if "label" in data and data["label"] is not None:
+        g.label = data["label"].strip()
+        changes.append("label")
+    if "category" in data and data["category"] is not None:
+        g.category = _norm_gis_category(data["category"], g.feature_type)
+        changes.append(f"category:{g.category}")
+    if "round_number" in data:
+        g.round_number = data["round_number"]
+        changes.append("round_number")
+    if "survey_date" in data and data["survey_date"] is not None:
+        g.survey_date = data["survey_date"].strip()[:20]
+        changes.append("survey_date")
+    if "notes" in data and data["notes"] is not None:
+        g.notes = data["notes"].strip()[:2000]
+        changes.append("notes")
+    if "attributes" in data and data["attributes"] is not None:
+        g.attributes_json = json.dumps(data["attributes"], ensure_ascii=False)
+        changes.append("attributes")
+    if "gps_accuracy_m" in data:
+        g.gps_accuracy_m = data["gps_accuracy_m"]
+    if "captured_offline" in data and data["captured_offline"] is not None:
+        g.captured_offline = bool(data["captured_offline"])
+    g.updated_at = datetime.utcnow()
+    audit(db, user, "UPDATE", "gis_features", g.id, f"Updated GIS feature ({', '.join(changes) or 'no-op'})")
+    remember(db, user, op_id, "gis.update", g.id)
     db.commit()
+    db.refresh(g)
     return gis_dict(g)
 
 
-def _set_feature_deleted(db: Session, user: User, fid: int, deleted: bool):
+@app.post("/api/gis-features/{fid}/photo")
+async def upload_gis_feature_photo(
+    fid: int,
+    file: UploadFile = File(...),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    require(user, "edit")
     g = _get_feature(db, user, fid)
+    from PIL import Image, ImageOps
+    raw = await file.read()
+    if not raw or len(raw) > 15 * 1024 * 1024:
+        raise HTTPException(400, "Ảnh không hợp lệ hoặc vượt quá 15MB")
+    try:
+        im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
+        im.thumbnail((1280, 1280))
+    except Exception:
+        raise HTTPException(400, "Không thể đọc tệp ảnh")
+    gdir = os.path.join(media_store.UPLOAD_DIR, "gis_photos")
+    os.makedirs(gdir, exist_ok=True)
+    fname = f"gis_{g.id}_{int(time.time())}.jpg"
+    im.save(os.path.join(gdir, fname), format="JPEG", quality=85)
+    g.photo_url = f"/media/gis_photos/{fname}"
+    g.updated_at = datetime.utcnow()
+    audit(db, user, "UPDATE", "gis_features", g.id, f"Attached photo {g.photo_url}")
+    db.commit()
+    db.refresh(g)
+    return gis_dict(g)
+
+
+@app.post("/api/gis-features/import")
+async def import_gis_features_for_household(
+    file: UploadFile = File(...),
+    household_id: int = Form(...),
+    category: str = Form("farm_plot"),
+    round_number: Optional[int] = Form(None),
+    survey_date: str = Form(""),
+    notes: str = Form(""),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Import Point/Line/Polygon features from GeoJSON or KML and bind every feature to the chosen Household."""
+    require(user, "edit")
+    h = accessible_household(db, user, household_id, write=True)
+    raw = await file.read()
+    if not raw or len(raw) > 10 * 1024 * 1024:
+        raise HTTPException(400, "Tệp bản đồ trống hoặc vượt quá 10MB")
+    fname = (file.filename or "").lower()
+    extracted = []
+
+    def _collect_geojson(obj, fallback_label):
+        t = (obj or {}).get("type")
+        if t == "FeatureCollection":
+            for f in obj.get("features") or []:
+                _collect_geojson(f, fallback_label)
+        elif t == "Feature":
+            props = obj.get("properties") or {}
+            lbl = str(props.get("name") or props.get("label") or props.get("Name") or fallback_label or "").strip()
+            geom = obj.get("geometry") or {}
+            _collect_geojson({"_lbl": lbl, **geom}, lbl)
+        elif t == "Point":
+            extracted.append(("Point", {"type": "Point", "coordinates": obj["coordinates"][:2]}, obj.get("_lbl") or fallback_label))
+        elif t == "LineString":
+            extracted.append(("Line", {"type": "LineString", "coordinates": [c[:2] for c in obj["coordinates"]]}, obj.get("_lbl") or fallback_label))
+        elif t == "MultiLineString":
+            for ln in obj.get("coordinates") or []:
+                extracted.append(("Line", {"type": "LineString", "coordinates": [c[:2] for c in ln]}, obj.get("_lbl") or fallback_label))
+        elif t == "Polygon":
+            ring = [c[:2] for c in (obj.get("coordinates") or [[]])[0]]
+            extracted.append(("Polygon", {"type": "Polygon", "coordinates": [ring]}, obj.get("_lbl") or fallback_label))
+        elif t == "MultiPolygon":
+            for poly in obj.get("coordinates") or []:
+                if poly:
+                    ring = [c[:2] for c in poly[0]]
+                    extracted.append(("Polygon", {"type": "Polygon", "coordinates": [ring]}, obj.get("_lbl") or fallback_label))
+
+    def _parse_kml_coords(text: str) -> list:
+        out = []
+        for tok in (text or "").replace("\n", " ").replace("\t", " ").split():
+            parts = tok.split(",")
+            if len(parts) >= 2:
+                try:
+                    out.append([float(parts[0]), float(parts[1])])
+                except ValueError:
+                    pass
+        return out
+
+    if fname.endswith(".kml") or raw.lstrip().startswith(b"<"):
+        import xml.etree.ElementTree as ET
+        try:
+            root = ET.fromstring(raw.decode("utf-8", errors="replace"))
+        except Exception:
+            raise HTTPException(400, "Tệp KML không hợp lệ")
+        for pm in root.iter():
+            if not pm.tag.endswith("Placemark"):
+                continue
+            name_el = next((c for c in pm if c.tag.endswith("name")), None)
+            lbl = (name_el.text or "").strip() if name_el is not None else ""
+            for el in pm.iter():
+                if el.tag.endswith("Point"):
+                    ce = next((c for c in el.iter() if c.tag.endswith("coordinates")), None)
+                    pts = _parse_kml_coords(ce.text if ce is not None else "")
+                    if pts:
+                        extracted.append(("Point", {"type": "Point", "coordinates": pts[0]}, lbl))
+                elif el.tag.endswith("LineString"):
+                    ce = next((c for c in el.iter() if c.tag.endswith("coordinates")), None)
+                    pts = _parse_kml_coords(ce.text if ce is not None else "")
+                    if len(pts) >= 2:
+                        extracted.append(("Line", {"type": "LineString", "coordinates": pts}, lbl))
+                elif el.tag.endswith("Polygon"):
+                    ce = next((c for c in el.iter() if c.tag.endswith("coordinates")), None)
+                    pts = _parse_kml_coords(ce.text if ce is not None else "")
+                    if len(pts) >= 3:
+                        extracted.append(("Polygon", {"type": "Polygon", "coordinates": [pts]}, lbl))
+    else:
+        try:
+            parsed = json.loads(raw.decode("utf-8"))
+        except Exception:
+            raise HTTPException(400, "Chỉ hỗ trợ tệp .geojson, .json hoặc .kml hợp lệ")
+        _collect_geojson(parsed, h.smart_id)
+
+    if not extracted:
+        raise HTTPException(400, "Không tìm thấy đối tượng Điểm/Tuyến/Vùng hợp lệ trong tệp")
+    if len(extracted) > 200:
+        raise HTTPException(400, "Tệp vượt quá giới hạn 200 đối tượng mỗi lần nhập")
+
+    created = []
+    for idx, (ftype, geom, lbl) in enumerate(extracted, start=1):
+        try:
+            norm_geom, area, length, _coords = _compute_gis_metrics(ftype, geom)
+        except HTTPException:
+            continue
+        cat = _norm_gis_category(category, ftype)
+        g = GisFeature(
+            household_id=h.id,
+            feature_type=ftype,
+            geojson=json.dumps(norm_geom),
+            area_ha=area,
+            length_m=length,
+            label=(lbl or f"{h.smart_id} #{idx}")[:150],
+            category=cat,
+            round_number=round_number,
+            survey_date=(survey_date or local_today())[:20],
+            notes=(notes or f"Imported from {file.filename or 'file'}")[:2000],
+            attributes_json=json.dumps({"import_file": file.filename or ""}, ensure_ascii=False),
+            updated_at=datetime.utcnow(),
+        )
+        db.add(g)
+        db.flush()
+        created.append(g)
+
+    if not created:
+        raise HTTPException(400, "Không có hình học hợp lệ nào được nhập (kiểm tra tọa độ trong vùng Việt Nam/WGS84)")
+    audit(db, user, "CREATE", "gis_features", h.id, f"Imported {len(created)} GIS features from {file.filename} for {h.smart_id}")
+    db.commit()
+    return {"imported": len(created), "features": [gis_dict(g) for g in created]}
+
+
+@app.get("/api/export/gis.kml")
+def export_gis_kml(
+    household_id: Optional[int] = None,
+    commune: Optional[str] = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Export scoped household points and GIS features as styled KML for Google Earth & QGIS/LVT4U."""
+    require(user, "export")
+    from xml.sax.saxutils import escape as _xesc
+    rows = scoped_households(user, db, commune=commune)
+    if household_id is not None:
+        rows = [h for h in rows if h.id == household_id]
+    hh_ids = {h.id for h in rows}
+    gis_rows = (
+        db.query(GisFeature)
+        .filter(GisFeature.deleted_at.is_(None), GisFeature.household_id.in_(list(hh_ids) or [-1]))
+        .order_by(GisFeature.id)
+        .all()
+    )
+    styles = {
+        "interview_gps": ("ff0284c7", "660284c7"),
+        "farm_plot": ("ff15803d", "5522c55e"),
+        "livestock_zone": ("ff0c58ea", "550c58ea"),
+        "water_infra": ("ffdb7706", "55db7706"),
+        "access_road": ("ff2626dc", "552626dc"),
+        "garden_school": ("ff9333ea", "559333ea"),
+        "tht_production": ("ff0d9488", "550d9488"),
+        "other": ("ff1b5e20", "5522c55e"),
+    }
+    parts = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<kml xmlns="http://www.opengis.net/kml/2.2"><Document>',
+        '<name>MCNV PRO-POOR WebGIS Export</name>',
+    ]
+    for skey, (line_col, poly_col) in styles.items():
+        parts.append(
+            f'<Style id="st_{skey}"><LineStyle><color>{line_col}</color><width>2.5</width></LineStyle>'
+            f'<PolyStyle><color>{poly_col}</color></PolyStyle></Style>'
+        )
+    parts.append('<Folder><name>Households (GPS)</name>')
+    for h in rows:
+        if h.lat is None or h.lng is None:
+            continue
+        desc = (
+            f"<table><tr><td><b>Smart ID</b></td><td>{_xesc(h.smart_id or '')}</td></tr>"
+            f"<tr><td><b>Xã / Thôn</b></td><td>{_xesc((h.village.commune.name_vi if h.village and h.village.commune else '') + ' - ' + (h.village.name_vi if h.village else ''))}</td></tr>"
+            f"<tr><td><b>Mô hình</b></td><td>{_xesc(h.model_type or '')}</td></tr>"
+            f"<tr><td><b>Trạng thái</b></td><td>{_xesc(h.status or '')}</td></tr></table>"
+        )
+        parts.append(
+            f'<Placemark><name>{_xesc(h.smart_id or str(h.id))}</name>'
+            f'<description><![CDATA[{desc}]]></description>'
+            f'<styleUrl>#st_interview_gps</styleUrl>'
+            f'<Point><coordinates>{h.lng},{h.lat},0</coordinates></Point></Placemark>'
+        )
+    parts.append('</Folder><Folder><name>GIS Features (Points / Lines / Polygons)</name>')
+    for g in gis_rows:
+        try:
+            geom = json.loads(g.geojson)
+        except Exception:
+            continue
+        cat = _norm_gis_category(getattr(g, "category", None), g.feature_type)
+        desc = (
+            f"<table><tr><td><b>Hộ (Smart ID)</b></td><td>{_xesc(g.household.smart_id if g.household else '')}</td></tr>"
+            f"<tr><td><b>Phân loại</b></td><td>{_xesc(cat)}</td></tr>"
+            f"<tr><td><b>Đợt / Ngày</b></td><td>{_xesc(str(g.round_number or '') + ' ' + (g.survey_date or ''))}</td></tr>"
+            f"<tr><td><b>Diện tích / Dài</b></td><td>{g.area_ha or 0:.3f} ha / {g.length_m or 0:.1f} m</td></tr>"
+            f"<tr><td><b>Ghi chú</b></td><td>{_xesc(g.notes or '')}</td></tr></table>"
+        )
+        g_xml = ""
+        if geom.get("type") == "Point":
+            c = geom["coordinates"]
+            g_xml = f"<Point><coordinates>{c[0]},{c[1]},0</coordinates></Point>"
+        elif geom.get("type") == "LineString":
+            cs = " ".join(f"{c[0]},{c[1]},0" for c in geom["coordinates"])
+            g_xml = f"<LineString><tessellate>1</tessellate><coordinates>{cs}</coordinates></LineString>"
+        elif geom.get("type") == "Polygon":
+            ring = (geom.get("coordinates") or [[]])[0]
+            cs = " ".join(f"{c[0]},{c[1]},0" for c in ring)
+            g_xml = f"<Polygon><tessellate>1</tessellate><outerBoundaryIs><LinearRing><coordinates>{cs}</coordinates></LinearRing></outerBoundaryIs></Polygon>"
+        if g_xml:
+            parts.append(
+                f'<Placemark><name>{_xesc(g.label or (g.household.smart_id if g.household else str(g.id)))}</name>'
+                f'<description><![CDATA[{desc}]]></description>'
+                f'<styleUrl>#st_{cat}</styleUrl>{g_xml}</Placemark>'
+            )
+    parts.append('</Folder></Document></kml>')
+    audit(db, user, "EXPORT", "gis_features", "kml", f"{len(rows)} hh, {len(gis_rows)} features")
+    db.commit()
+    return Response(
+        content="\n".join(parts),
+        media_type="application/vnd.google-earth.kml+xml; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="MCNV_PROPOOR_gis.kml"'},
+    )
+
+
+def _set_feature_deleted(db: Session, user: User, fid: int, deleted: bool):
+    g = _get_feature(db, user, fid, allow_deleted=(not deleted))
     snapshot(db, user, "gis_feature", g, "delete" if deleted else "restore", household_id=g.household_id)
     g.deleted_at = datetime.utcnow() if deleted else None
     g.deleted_by = user.id if deleted else None
@@ -2152,7 +2601,7 @@ def delete_gis_feature(fid: int, user: User = Depends(get_current_user), db: Ses
 
 @app.post("/api/gis-features/{fid}/restore")
 def restore_gis_feature(fid: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    require(user, "delete")
+    require(user, "edit", "delete")
     _set_feature_deleted(db, user, fid, False)
     return {"status": "restored"}
 
@@ -2398,6 +2847,13 @@ def sync_bundle(user: User = Depends(get_current_user), db: Session = Depends(ge
             media[str(m.household_id)].append(media_dict(m, rounds_of[m.household_id]))
     names = {u.id: u.full_name for u in db.query(User).all()}
     from routes_propoor import list_blocks as _pp_blocks
+    mn_teachers = []
+    try:
+        from routes_mn import list_teachers as _mn_list_teachers
+        mn_res = _mn_list_teachers(db=db, user=user)
+        mn_teachers = (mn_res.get("items") or []) if isinstance(mn_res, dict) else []
+    except Exception:
+        mn_teachers = []
     bundle = {
         "generated_at": fmt_local(datetime.utcnow()),
         "user": user_payload(user),
@@ -2405,7 +2861,8 @@ def sync_bundle(user: User = Depends(get_current_user), db: Session = Depends(ge
         "summary": dashboard_summary(target_group_code=None, user=user, db=db),
         "blocks": _pp_blocks(user=user, db=db),
         "households": [detail_dict(db, h) for h in households],
-        "gis": list_gis_features(user, db),
+        "gis": list_gis_features(user=user, db=db),
+        "mn_teachers": mn_teachers,
         "media": media,
         "templates": list_templates(user),
         "forms": [form_dict(db, f, True, names) for f in _visible_forms(db, user)],

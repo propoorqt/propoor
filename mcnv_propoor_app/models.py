@@ -187,7 +187,9 @@ class SupportPackage(Base):
 
 
 class GisFeature(Base):
-    """Spatial features (Point, Line, Polygon) for GIS mapping."""
+    """Spatial features (Point, Line, Polygon) for GIS mapping — always owned by a Household.
+    - Point: representative interview/monitoring GPS points (per survey round) or key household waypoints.
+    - Line / Polygon: measured boundaries, farm plots, livestock zones, roads, water lines per household data needs."""
     __tablename__ = "gis_features"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -197,6 +199,15 @@ class GisFeature(Base):
     area_ha = Column(Float, default=0.0)
     length_m = Column(Float, default=0.0)
     label = Column(String(150), default="")
+    category = Column(String(40), default="other")  # interview_gps, farm_plot, livestock_zone, water_infra, access_road, garden_school, tht_production, other
+    round_number = Column(Integer, nullable=True)  # linked interview / monitoring round (1..4+)
+    survey_date = Column(String(20), default="")  # YYYY-MM-DD
+    notes = Column(Text, default="")
+    attributes_json = Column(Text, default="{}")  # flexible per-feature attributes (crop, condition, year, linked_module...)
+    gps_accuracy_m = Column(Float, nullable=True)
+    captured_offline = Column(Boolean, default=False)
+    photo_url = Column(String(255), default="")
+    updated_at = Column(DateTime, nullable=True)
     deleted_at = Column(DateTime, nullable=True)  # hidden, never erased
     deleted_by = Column(Integer, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)

@@ -630,6 +630,60 @@ Object.assign(I18N.en, {
   mob_all: "All"
 });
 
+Object.assign(I18N.vi, {
+  gis_tool_walk: "Đi bộ đo rẫy",
+  gis_follow_gps: "Bám GPS",
+  gis_offline_tiles: "Nền Offline",
+  gis_import_kml: "Nhập KML",
+  fab_interview_gps: "Ghi GPS phỏng vấn (Hộ)",
+  fab_new_hh: "Tạo hộ mới tại vị trí này",
+  fab_draw_poly: "Đo vẽ Vùng / Thửa cho hộ",
+  fab_draw_line: "Đo vẽ Tuyến / Đường cho hộ",
+  fab_walk_track: "Đi bộ đo rẫy GPS (Offline)",
+  fab_import_kml: "Nhập KML / GeoJSON cho hộ",
+  fab_offline_tiles: "Tải bản đồ nền Offline",
+  feat_category: "Phân loại đối tượng",
+  feat_round: "Gắn đợt phỏng vấn",
+  feat_date: "Ngày đo vẽ / phỏng vấn",
+  feat_subject: "Cây trồng / Vật nuôi / Mục đích",
+  feat_condition: "Hiện trạng thực tế",
+  feat_declared_area: "Diện tích hộ khai báo (ha)",
+  feat_photo: "Ảnh thực địa đối tượng",
+  feat_notes: "Ghi chú hiện trường",
+  feat_set_hh_gps: "Đặt điểm này làm tọa độ vị trí chính của hộ",
+  feat_hh_search_ph: "🔍 Tìm mã hộ, tên chủ hộ, thôn...",
+  feat_label_ph: "VD: Vườn cà phê Đợt 1",
+  feat_subject_ph: "VD: Cà phê Catimor, Chuồng dê...",
+  feat_notes_ph: "Ghi chú thêm về ranh giới, phỏng vấn hoặc điều kiện thực địa...",
+});
+
+Object.assign(I18N.en, {
+  gis_tool_walk: "Walk GPS Track",
+  gis_follow_gps: "Follow GPS",
+  gis_offline_tiles: "Offline Tiles",
+  gis_import_kml: "Import KML",
+  fab_interview_gps: "Record Interview GPS (HH)",
+  fab_new_hh: "Create Household Here",
+  fab_draw_poly: "Draw Area / Plot for HH",
+  fab_draw_line: "Draw Line / Route for HH",
+  fab_walk_track: "Walk-to-Polygon GPS (Offline)",
+  fab_import_kml: "Import KML / GeoJSON for HH",
+  fab_offline_tiles: "Download Offline Basemap",
+  feat_category: "Feature Category",
+  feat_round: "Linked Interview Round",
+  feat_date: "Survey / Interview Date",
+  feat_subject: "Crop / Livestock / Purpose",
+  feat_condition: "Field Condition",
+  feat_declared_area: "Declared Area (ha)",
+  feat_photo: "Field Feature Photo",
+  feat_notes: "Field Notes",
+  feat_set_hh_gps: "Set this point as the household's primary GPS location",
+  feat_hh_search_ph: "🔍 Search Smart ID, head name, village...",
+  feat_label_ph: "e.g., Coffee Plot Round 1",
+  feat_subject_ph: "e.g., Catimor Coffee, Goat Barn...",
+  feat_notes_ph: "Additional notes on boundaries, interview or field status...",
+});
+
 // Stored data values are Vietnamese (database); translate known values for the English UI.
 const DATA_EN = {
   "Đang triển khai": "In progress", "Hoàn thành": "Completed", "Tạm dừng": "Paused",
