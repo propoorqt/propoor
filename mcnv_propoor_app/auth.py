@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Sessions, roles, commune scoping, password policy and the audit trail, shared by every router."""
+import hashlib
 import json
 import os
 import time
@@ -8,16 +9,116 @@ from typing import Optional
 from fastapi import Depends, Header, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from database import get_db
-from models import AuditLog, Household, User
+from database import SessionLocal, get_db
+from models import AuditLog, Household, User, UserSession
 
-# Simple in-memory session store: token -> (user_id, expires_at). Single process by design.
+# Write-through session cache backed by SQLite `user_sessions` (survives restarts; stores SHA-256 hash in DB).
 ACTIVE_TOKENS = {}
 RESTRICTED_TOKENS = set()  # signed in with a temporary or published password: may only change it
 TOKEN_TTL_SECONDS = 12 * 3600
 DEFAULT_PASSWORD = "mcnv2026"  # the password of the seeded demo accounts, therefore public
 MIN_PASSWORD = 8
 _OPEN_WHEN_RESTRICTED = {"/api/auth/me", "/api/auth/change-password", "/api/auth/logout"}
+
+
+def _hash_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def create_session(
+    db: Session,
+    user_id: int,
+    raw_token: str,
+    restricted: bool = False,
+    ip: str = "",
+    user_agent: str = "",
+    ttl: Optional[int] = None,
+) -> float:
+    now = time.time()
+    exp = now + (ttl if ttl is not None else TOKEN_TTL_SECONDS)
+    ACTIVE_TOKENS[raw_token] = (user_id, exp)
+    if restricted:
+        RESTRICTED_TOKENS.add(raw_token)
+    else:
+        RESTRICTED_TOKENS.discard(raw_token)
+    # Opportunistic cleanup of expired sessions
+    try:
+        db.query(UserSession).filter(UserSession.expires_at < now).delete(synchronize_session=False)
+    except Exception:
+        pass
+    db.merge(UserSession(
+        token_hash=_hash_token(raw_token),
+        user_id=user_id,
+        expires_at=exp,
+        restricted=bool(restricted),
+        ip_address=(ip or "")[:64],
+        user_agent=(user_agent or "")[:200],
+    ))
+    return exp
+
+
+def lookup_session(db: Session, raw_token: str) -> Optional[tuple]:
+    """Return (user_id, expires_at, restricted) from RAM cache or persistent SQLite `user_sessions`."""
+    if not raw_token:
+        return None
+    now = time.time()
+    entry = ACTIVE_TOKENS.get(raw_token)
+    if entry is not None:
+        uid, exp = entry
+        if exp < now:
+            ACTIVE_TOKENS.pop(raw_token, None)
+            RESTRICTED_TOKENS.discard(raw_token)
+            try:
+                db.query(UserSession).filter(UserSession.token_hash == _hash_token(raw_token)).delete(synchronize_session=False)
+                db.commit()
+            except Exception:
+                db.rollback()
+            return None
+        return uid, exp, (raw_token in RESTRICTED_TOKENS)
+
+    row = db.query(UserSession).filter(UserSession.token_hash == _hash_token(raw_token)).first()
+    if not row:
+        return None
+    if row.expires_at < now:
+        try:
+            db.delete(row)
+            db.commit()
+        except Exception:
+            db.rollback()
+        return None
+    ACTIVE_TOKENS[raw_token] = (row.user_id, row.expires_at)
+    if row.restricted:
+        RESTRICTED_TOKENS.add(raw_token)
+    return row.user_id, row.expires_at, bool(row.restricted)
+
+
+def delete_session(db: Optional[Session], raw_token: str):
+    if not raw_token:
+        return
+    ACTIVE_TOKENS.pop(raw_token, None)
+    RESTRICTED_TOKENS.discard(raw_token)
+    th = _hash_token(raw_token)
+    if db is not None:
+        db.query(UserSession).filter(UserSession.token_hash == th).delete(synchronize_session=False)
+        db.commit()
+    else:
+        with SessionLocal() as sdb:
+            sdb.query(UserSession).filter(UserSession.token_hash == th).delete(synchronize_session=False)
+            sdb.commit()
+
+
+def unrestrict_session(db: Optional[Session], raw_token: str):
+    if not raw_token:
+        return
+    RESTRICTED_TOKENS.discard(raw_token)
+    th = _hash_token(raw_token)
+    if db is not None:
+        db.query(UserSession).filter(UserSession.token_hash == th).update({"restricted": False}, synchronize_session=False)
+        db.commit()
+    else:
+        with SessionLocal() as sdb:
+            sdb.query(UserSession).filter(UserSession.token_hash == th).update({"restricted": False}, synchronize_session=False)
+            sdb.commit()
 
 
 def strict_passwords() -> bool:
@@ -37,11 +138,26 @@ def token_from(authorization: Optional[str]) -> str:
     return (authorization or "").replace("Bearer ", "").strip()
 
 
-def revoke_sessions(user_id: int, keep: Optional[str] = None):
+def revoke_sessions(user_id: int, keep: Optional[str] = None, db: Optional[Session] = None):
     for tok, (uid, _) in list(ACTIVE_TOKENS.items()):
         if uid == user_id and tok != keep:
             ACTIVE_TOKENS.pop(tok, None)
             RESTRICTED_TOKENS.discard(tok)
+    keep_hash = _hash_token(keep) if keep else None
+
+    def _purge(sess: Session):
+        q = sess.query(UserSession).filter(UserSession.user_id == user_id)
+        if keep_hash:
+            q = q.filter(UserSession.token_hash != keep_hash)
+        q.delete(synchronize_session=False)
+
+    if db is not None:
+        _purge(db)
+        db.commit()
+    else:
+        with SessionLocal() as sdb:
+            _purge(sdb)
+            sdb.commit()
 
 
 def user_custom_perms(user: User) -> Optional[dict]:
@@ -171,17 +287,14 @@ def get_current_user(
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Not authenticated")
     token = token_from(authorization)
-    entry = ACTIVE_TOKENS.get(token)
-    if not entry:
+    sess = lookup_session(db, token)
+    if not sess:
         raise HTTPException(status_code=401, detail="Invalid or expired session")
-    user_id, expires = entry
-    if expires < time.time():
-        ACTIVE_TOKENS.pop(token, None)
-        raise HTTPException(status_code=401, detail="Invalid or expired session")
+    user_id, _expires, is_restricted = sess
     user = db.query(User).filter(User.id == user_id, User.is_active == True).first()  # noqa: E712
     if not user:
         raise HTTPException(status_code=401, detail="User not found or inactive")
-    if token in RESTRICTED_TOKENS and request.url.path not in _OPEN_WHEN_RESTRICTED:
+    if is_restricted and request.url.path not in _OPEN_WHEN_RESTRICTED:
         raise HTTPException(status_code=403, detail="password_change_required")
     # Populate audit actor metadata on SQLAlchemy Session for DeletedRecordVault
     db.info["actor_id"] = user.id

@@ -334,6 +334,36 @@ class Phase2ReportingAndLogicTests(unittest.TestCase):
         wb_c = openpyxl.load_workbook(io.BytesIO(rc.content))
         self.assertGreaterEqual(len(wb_c.sheetnames), 2)
 
+    def test_persistent_user_sessions_survive_ram_clear_and_revoke_cleanly(self):
+        import secrets
+        from models import UserSession
+
+        with main.SessionLocal() as db:
+            u = db.query(User).filter(User.username == "locvutrung").first()
+            raw_tok = secrets.token_urlsafe(32)
+            auth_mod.create_session(db, u.id, raw_tok, restricted=False, ip="127.0.0.1", user_agent="pytest")
+            db.commit()
+            # Ensure plaintext token is NOT stored in DB, only SHA-256 hash
+            row = db.query(UserSession).filter(UserSession.token_hash == auth_mod._hash_token(raw_tok)).first()
+            self.assertIsNotNone(row)
+            self.assertNotEqual(row.token_hash, raw_tok)
+
+        # Simulate server process restart by clearing all RAM caches
+        auth_mod.ACTIVE_TOKENS.clear()
+        auth_mod.RESTRICTED_TOKENS.clear()
+
+        hdr = {"Authorization": f"Bearer {raw_tok}"}
+        r_me = client.get("/api/auth/me", headers=hdr)
+        self.assertEqual(r_me.status_code, 200, f"Session should survive server restart: {r_me.text}")
+        self.assertEqual(r_me.json().get("username"), "locvutrung")
+
+        # Logout must permanently revoke both RAM and SQLite
+        r_out = client.post("/api/auth/logout", headers=hdr)
+        self.assertEqual(r_out.status_code, 200)
+        auth_mod.ACTIVE_TOKENS.clear()
+        r_after = client.get("/api/auth/me", headers=hdr)
+        self.assertEqual(r_after.status_code, 401)
+
 
 if __name__ == "__main__":
     unittest.main()

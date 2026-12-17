@@ -29,10 +29,10 @@ from sqlalchemy.orm import Session, selectinload
 import safety
 from auth import (
     ACTIVE_TOKENS, DEFAULT_PASSWORD, MIN_PASSWORD, RESTRICTED_TOKENS, TOKEN_TTL_SECONDS,
-    allowed_blocks_of, audit, check_scope, get_client_ip, get_current_user, is_admin,
-    is_read_only_role, password_problem, perms_of, require, require_block, require_commune,
-    require_view, revoke_sessions, scope_commune, strict_passwords, token_from,
-    user_custom_perms, user_payload,
+    allowed_blocks_of, audit, check_scope, create_session, delete_session, get_client_ip,
+    get_current_user, is_admin, is_read_only_role, lookup_session, password_problem, perms_of,
+    require, require_block, require_commune, require_view, revoke_sessions, scope_commune,
+    strict_passwords, token_from, unrestrict_session, user_custom_perms, user_payload,
 )
 from database import engine, Base, get_db, SessionLocal, ensure_schema, pending_changes
 from integrity import apply_snapshot, claim, conflict, operation_id, remember, replayed, snapshot
@@ -443,15 +443,13 @@ def _require_media_token(request: Request, db: Session, require_view_perm: bool 
         tok = auth_hdr[7:].strip()
     if not tok:
         tok = request.cookies.get("mcnv_session", "").strip()
-    entry = ACTIVE_TOKENS.get(tok)
-    if not entry or entry[1] < time.time():
-        if entry:
-            ACTIVE_TOKENS.pop(tok, None)
-            RESTRICTED_TOKENS.discard(tok)
+    sess = lookup_session(db, tok)
+    if not sess:
         raise HTTPException(status_code=401, detail="Authentication required")
-    if tok in RESTRICTED_TOKENS:
+    uid, _exp, is_restricted = sess
+    if is_restricted:
         raise HTTPException(status_code=403, detail="password_change_required")
-    user = db.query(User).filter(User.id == entry[0], User.is_active == True).first()  # noqa: E712
+    user = db.query(User).filter(User.id == uid, User.is_active == True).first()  # noqa: E712
     if not user:
         raise HTTPException(status_code=401, detail="User not found or inactive")
     if require_view_perm:
@@ -480,9 +478,15 @@ def login(req: LoginRequest, request: Request, response: Response, db: Session =
         user.password_hash = hash_password(req.password)
 
     token = secrets.token_urlsafe(32)
-    ACTIVE_TOKENS[token] = (user.id, time.time() + TOKEN_TTL_SECONDS)
-    if strict_passwords() and (req.password == DEFAULT_PASSWORD or user.must_change_password):
-        RESTRICTED_TOKENS.add(token)
+    must_change = bool(strict_passwords() and (req.password == DEFAULT_PASSWORD or user.must_change_password))
+    create_session(
+        db,
+        user.id,
+        token,
+        restricted=must_change,
+        ip=get_client_ip(request),
+        user_agent=(request.headers.get("user-agent") or "")[:200],
+    )
     audit(db, user, "LOGIN", "users", user.id, f"User {user.username} logged in")
     db.commit()
     _set_session_cookie(response, request, token)
@@ -511,10 +515,9 @@ def guest_session():
 
 
 @app.post("/api/auth/logout")
-def logout(response: Response, authorization: Optional[str] = Header(None)):
+def logout(response: Response, authorization: Optional[str] = Header(None), db: Session = Depends(get_db)):
     token = token_from(authorization)
-    ACTIVE_TOKENS.pop(token, None)
-    RESTRICTED_TOKENS.discard(token)
+    delete_session(db, token)
     response.delete_cookie("mcnv_session", path="/")
     return {"status": "logged_out"}
 
@@ -557,8 +560,8 @@ def change_password(req: PasswordChange, authorization: str = Header(...),
     audit(db, user, "UPDATE", "users", user.id, "Changed own password")
     db.commit()
     token = token_from(authorization)
-    RESTRICTED_TOKENS.discard(token)
-    revoke_sessions(user.id, keep=token)  # sign out other devices
+    unrestrict_session(db, token)
+    revoke_sessions(user.id, keep=token, db=db)  # sign out other devices
     return {"status": "changed"}
 
 
@@ -2930,8 +2933,9 @@ def submit_fix_center_report(
     # Identify authenticated user if present; allow unauthenticated APK startup crash reports only
     actor = None
     tok = token_from(authorization) or request.cookies.get("mcnv_session", "").strip()
-    if tok and tok in ACTIVE_TOKENS and ACTIVE_TOKENS[tok][1] >= time.time():
-        actor = db.query(User).filter(User.id == ACTIVE_TOKENS[tok][0], User.is_active == True).first()  # noqa: E712
+    sess = lookup_session(db, tok) if tok else None
+    if sess:
+        actor = db.query(User).filter(User.id == sess[0], User.is_active == True).first()  # noqa: E712
     is_apk_crash = req.source == "apk" and req.report_type == "crash"
     if actor is None and not is_apk_crash:
         raise HTTPException(401, "Authentication required")

@@ -759,6 +759,19 @@ class EmailOtp(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
+class UserSession(Base):
+    """Persistent bearer sessions stored in SQLite (SHA-256 token hash only) so restarts never drop active users."""
+    __tablename__ = "user_sessions"
+
+    token_hash = Column(String(64), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    expires_at = Column(Float, nullable=False, index=True)
+    restricted = Column(Boolean, default=False, nullable=False)
+    ip_address = Column(String(64), default="")
+    user_agent = Column(String(200), default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
 class FeedbackReport(Base):
     """Fix Center user error / feedback reports (Webapp & Android APK)."""
     __tablename__ = "feedback_reports"
