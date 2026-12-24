@@ -222,55 +222,361 @@ function ppActiveSubLabel() {
   return "";
 }
 
+function ppIsNavActive(it) {
+  if (!it) return false;
+  if (it.mnTab) {
+    if (S.view !== "mn_milk" || typeof MN === "undefined") return false;
+    if (it.mnTab === "allergy") return MN.tab === "allergy" || MN.tab === "incident";
+    return MN.tab === it.mnTab;
+  }
+  if (it.opsTab) {
+    if (S.view !== "propoor_ops" || typeof OPS === "undefined") return false;
+    if (OPS.tab !== it.opsTab) return false;
+    if (it.opsTab === "tht" && it.thtSection !== undefined) {
+      if (it.thtSection === null) return !OPS.thtSection;
+      if (it.thtSection === "prod") return OPS.thtSection === "prod" || OPS.thtSection === "asset";
+      return OPS.thtSection === it.thtSection;
+    }
+    return true;
+  }
+  return S.view === it.id;
+}
+
+window.ppNavTo = async function (viewId, opts) {
+  document.body.classList.remove("mob-menu-open", "sb-open");
+  opts = opts || {};
+  if (opts.mnTab && typeof MN !== "undefined") {
+    MN.tab = opts.mnTab;
+    if (S.view === "mn_milk" && typeof renderMnTabContent === "function") {
+      renderMnTabContent();
+      return;
+    }
+    await go("mn_milk");
+    return;
+  }
+  if (opts.opsTab && typeof OPS !== "undefined") {
+    OPS.tab = opts.opsTab;
+    OPS.singleTeamMode = Boolean(opts.singleTeam);
+    OPS.thtSection = opts.thtSection !== undefined ? opts.thtSection : null;
+    if (S.view === "propoor_ops" && typeof renderPropoorOps === "function") {
+      await renderPropoorOps();
+      if (typeof renderSidebar === "function") renderSidebar();
+      if (typeof renderBlockTabs === "function") renderBlockTabs();
+      return;
+    }
+    await go("propoor_ops");
+    return;
+  }
+  await go(viewId);
+};
+
+function ppNavOnclick(it) {
+  const opts = {};
+  if (it.mnTab) opts.mnTab = it.mnTab;
+  if (it.opsTab) opts.opsTab = it.opsTab;
+  if (it.singleTeam) opts.singleTeam = true;
+  if (it.thtSection !== undefined) opts.thtSection = it.thtSection;
+  if (Object.keys(opts).length) {
+    return `ppNavTo('${escJs(it.id)}',${JSON.stringify(opts).replace(/"/g, "'")})`;
+  }
+  return `ppNavTo('${escJs(it.id)}')`;
+}
+
+function getPillarMenuConfig(blk) {
+  const vi = ppIsVi();
+  const photosLbl = vi ? `Thư viện ảnh (${ppPhotoCount()})` : `Photos (${ppPhotoCount()})`;
+  const hasView = typeof can === "function" ? can("view") : true;
+  const hasUsers = typeof can === "function" ? can("manage_users") : false;
+
+  if (blk === "MN") {
+    return {
+      pillarIcon: "🍼",
+      secTitle: vi ? "CHƯƠNG TRÌNH MẦM NON" : "KINDERGARTEN PROGRAM",
+      mobPrimary: { id: "mn_milk", mnTab: "milk", ico: "🥛", label: vi ? "Sữa hạt" : "Nut Milk" },
+      mainItems: [
+        { id: "dashboard", icoKey: "dash", mobIco: "📊", label: vi ? "Tổng quan Mầm non" : "MN Overview" },
+        { id: "mn_portal", icoKey: "home", mobIco: "🏫", label: vi ? "Chọn 2 Trường MN" : "2 Kindergartens" },
+        { id: "map", icoKey: "map", mobIco: "🗺️", label: vi ? "Bản đồ Điểm trường" : "School Map" },
+      ],
+      blockItems: [
+        { id: "mn_milk", mnTab: "milk", icoKey: "doc", mobIco: "🥛", label: vi ? "Sữa hạt học đường (Mẫu 01)" : "Nut Milk Log (Form 01)" },
+        { id: "mn_milk", mnTab: "garden", icoKey: "doc", mobIco: "🥬", label: vi ? "Vườn rau sạch trường học" : "School Clean Garden" },
+        { id: "mn_milk", mnTab: "allergy", icoKey: "check", mobIco: "⚠️", label: vi ? "Trẻ dị ứng & Sự cố (Mẫu 02)" : "Allergies & Incidents" },
+        { id: "mn_milk", mnTab: "teacher", icoKey: "users", mobIco: "👩‍🏫", label: vi ? "Hồ sơ Giáo viên & Điểm trường" : "Teachers & Sites" },
+        { id: "propoor_ops", opsTab: "mn_ops", icoKey: "doc", mobIco: "📦", label: vi ? "Vật tư, Nguyên liệu & Hỗ trợ KT" : "Supplies & Tech Support" },
+        { id: "propoor_indicators", icoKey: "chart", mobIco: "📈", label: vi ? "Chỉ số Mầm non (CS-MN)" : "MN Indicators (CS-MN)" },
+        { id: "propoor_photos", icoKey: "cam", mobIco: "📷", label: photosLbl },
+      ],
+      planItems: [
+        { id: "propoor_plan", icoKey: "cal", mobIco: "📅", label: vi ? "Kế hoạch Mầm non" : "MN Workplan" },
+        { id: "propoor_budget", icoKey: "wallet", mobIco: "💰", label: vi ? "Ngân sách Mầm non" : "MN Budget" },
+        { id: "reports", icoKey: "dl", mobIco: "📥", label: t("nav_reports") },
+        ...(hasUsers ? [{ id: "users", icoKey: "lock", mobIco: "🔐", label: t("nav_users") }] : []),
+      ],
+      tabs: [
+        { id: "dashboard", mobIco: "📊", label: vi ? "Tổng quan MN" : "MN KPIs" },
+        { id: "mn_portal", mobIco: "🏫", label: vi ? "2 Trường MN" : "2 Schools" },
+        { id: "mn_milk", mnTab: "milk", mobIco: "🥛", label: vi ? "Sữa hạt học đường" : "Nut Milk" },
+        { id: "mn_milk", mnTab: "garden", mobIco: "🥬", label: vi ? "Vườn rau sạch" : "Clean Garden" },
+        { id: "mn_milk", mnTab: "allergy", mobIco: "⚠️", label: vi ? "Dị ứng & Sự cố" : "Allergies" },
+        { id: "mn_milk", mnTab: "teacher", mobIco: "👩‍🏫", label: vi ? "Giáo viên" : "Teachers" },
+        { id: "propoor_ops", opsTab: "mn_ops", mobIco: "📦", label: vi ? "Vật tư & KT" : "Supplies" },
+        { id: "propoor_budget", mobIco: "💰", label: vi ? "Ngân sách" : "Budget" },
+        { id: "propoor_indicators", mobIco: "📈", label: vi ? "Chỉ số MN" : "Indicators" },
+        { id: "propoor_photos", mobIco: "📷", label: photosLbl },
+      ],
+    };
+  }
+
+  if (blk === "THT") {
+    return {
+      pillarIcon: "🏢",
+      secTitle: vi ? "VẬN HÀNH TỔ HỢP TÁC" : "COOPERATIVE OPERATIONS",
+      mobPrimary: { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: null, ico: "📒", label: vi ? "Sổ tay THT" : "THT Ops" },
+      mainItems: [
+        { id: "dashboard", icoKey: "dash", mobIco: "📊", label: vi ? "Tổng quan Tổ hợp tác" : "THT Overview" },
+        { id: "tht_portal", icoKey: "home", mobIco: "🏢", label: vi ? "Chọn 5 Tổ hợp tác" : "5 Cooperatives" },
+        { id: "map", icoKey: "map", mobIco: "🗺️", label: vi ? "Bản đồ Tổ hợp tác" : "THT Map" },
+      ],
+      blockItems: [
+        { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: null, icoKey: "doc", mobIco: "📒", label: vi ? "Sổ tay THT (7 mục)" : "THT Handbook (7)" },
+        { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "staff", icoKey: "users", mobIco: "👥", label: vi ? "Nhân sự & Vốn góp THT" : "Members & Equity" },
+        { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "att", icoKey: "cal", mobIco: "⏱️", label: vi ? "Chấm công & Tham gia" : "Attendance" },
+        { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "prod", icoKey: "doc", mobIco: "🌱", label: vi ? "Sản xuất & Tài sản THT" : "Production & Assets" },
+        { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "doc", icoKey: "doc", mobIco: "📁", label: vi ? "Hồ sơ & Hợp đồng PDF" : "Legal Docs & Contracts" },
+        ...(hasView ? [{ id: "households", icoKey: "users", mobIco: "📋", label: vi ? "Hộ thành viên THT" : "THT Households", mobDup: true }] : []),
+        ...(hasView ? [{ id: "me", icoKey: "chart", mobIco: "📈", label: vi ? "Giám sát & Tiến độ THT" : "THT Monitoring" }] : []),
+        ...(hasView ? [{ id: "forms", icoKey: "doc", mobIco: "📝", label: vi ? "Phiếu Kế hoạch THT" : "THT Plan Forms" }] : []),
+        { id: "propoor_indicators", icoKey: "chart", mobIco: "📊", label: vi ? "Chỉ số THT (CS-THT)" : "THT Indicators" },
+        { id: "propoor_photos", icoKey: "cam", mobIco: "📷", label: photosLbl },
+      ],
+      planItems: [
+        { id: "propoor_plan", icoKey: "cal", mobIco: "📅", label: vi ? "Kế hoạch Hoạt động" : "Workplan" },
+        { id: "propoor_budget", icoKey: "wallet", mobIco: "💰", label: vi ? "Ngân sách THT" : "THT Budget" },
+        { id: "reports", icoKey: "dl", mobIco: "📥", label: t("nav_reports") },
+        ...(hasUsers ? [{ id: "users", icoKey: "lock", mobIco: "🔐", label: t("nav_users") }] : []),
+      ],
+      tabs: [
+        { id: "dashboard", mobIco: "📊", label: vi ? "Tổng quan THT" : "THT KPIs" },
+        { id: "tht_portal", mobIco: "🏢", label: vi ? "5 Tổ hợp tác" : "5 Teams" },
+        { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: null, mobIco: "📒", label: vi ? "Sổ tay THT" : "Handbook" },
+        { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "att", mobIco: "⏱️", label: vi ? "Chấm công" : "Attendance" },
+        { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "prod", mobIco: "🌱", label: vi ? "Sản xuất" : "Production" },
+        { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "fin", mobIco: "💰", label: vi ? "Tài chính THT" : "THT Finance" },
+        { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "doc", mobIco: "📁", label: vi ? "Hồ sơ & HĐ" : "Docs" },
+        { id: "propoor_indicators", mobIco: "📈", label: vi ? "Chỉ số THT" : "Indicators" },
+        { id: "propoor_photos", mobIco: "📷", label: photosLbl },
+      ],
+    };
+  }
+
+  if (blk === "HO") {
+    return {
+      pillarIcon: "👨‍👩‍👧",
+      secTitle: vi ? "QUẢN LÝ HỘ CÁ THỂ" : "INDIVIDUAL HOUSEHOLDS",
+      mobPrimary: { id: "households", ico: "👨‍👩‍👧", label: vi ? "Hộ cá thể" : "Households" },
+      mainItems: [
+        { id: "dashboard", icoKey: "dash", mobIco: "📊", label: vi ? "Tổng quan Hộ cá thể" : "HO Overview" },
+        { id: "map", icoKey: "map", mobIco: "🗺️", label: vi ? "Bản đồ Hộ hưởng lợi" : "Household Map" },
+      ],
+      blockItems: [
+        ...(hasView ? [{ id: "households", icoKey: "users", mobIco: "👨‍👩‍👧", label: vi ? "Danh sách Hộ cá thể" : "Households List", mobDup: true }] : []),
+        { id: "ho_plans", icoKey: "doc", mobIco: "🐄", label: vi ? "Kế hoạch Hộ cá thể (45)" : "Household Plans (45)" },
+        ...(hasView ? [{ id: "me", icoKey: "doc", mobIco: "📋", label: vi ? "Thăm hộ & Tiến độ (4 đợt)" : "Field Visits (4 Rounds)" }] : []),
+        ...(hasView ? [{ id: "forms", icoKey: "doc", mobIco: "📝", label: vi ? "Phiếu kế hoạch Hộ" : "Planning Forms" }] : []),
+        ...(hasView ? [{ id: "propoor_ops", opsTab: "chk", icoKey: "check", mobIco: "🏡", label: vi ? "Kiểm tra Trưởng thôn" : "Village Leader Check" }] : []),
+        { id: "propoor_indicators", icoKey: "chart", mobIco: "📈", label: vi ? "Chỉ số Hộ (CS-HO)" : "HO Indicators" },
+        { id: "propoor_leaders", icoKey: "home", mobIco: "🧑‍🌾", label: t("nav_propoor_leaders") },
+        { id: "propoor_photos", icoKey: "cam", mobIco: "📷", label: photosLbl },
+        ...(hasView ? [{ id: "quality", icoKey: "check", mobIco: "🔎", label: t("nav_quality") }] : []),
+      ],
+      planItems: [
+        { id: "propoor_plan", icoKey: "cal", mobIco: "📅", label: vi ? "Kế hoạch Hoạt động" : "Workplan" },
+        { id: "propoor_budget", icoKey: "wallet", mobIco: "💰", label: vi ? "Ngân sách Hộ" : "HO Budget" },
+        { id: "reports", icoKey: "dl", mobIco: "📥", label: t("nav_reports") },
+        ...(hasUsers ? [{ id: "users", icoKey: "lock", mobIco: "🔐", label: t("nav_users") }] : []),
+      ],
+      tabs: [
+        { id: "dashboard", mobIco: "📊", label: vi ? "Tổng quan Hộ" : "HO KPIs" },
+        ...(hasView ? [{ id: "households", mobIco: "👨‍👩‍👧", label: vi ? "Danh sách Hộ" : "Households" }] : []),
+        { id: "ho_plans", mobIco: "🐄", label: vi ? "Kế hoạch Hộ (45)" : "HH Plans (45)" },
+        ...(hasView ? [{ id: "me", mobIco: "📋", label: vi ? "Thăm hộ & Tiến độ" : "Field Visits" }] : []),
+        ...(hasView ? [{ id: "forms", mobIco: "📝", label: vi ? "Phiếu kế hoạch" : "Forms" }] : []),
+        { id: "propoor_plan", mobIco: "📅", label: vi ? "Hoạt động" : "Workplan" },
+        { id: "propoor_budget", mobIco: "💰", label: vi ? "Ngân sách" : "Budget" },
+        { id: "propoor_indicators", mobIco: "📈", label: vi ? "Chỉ số Hộ" : "Indicators" },
+        { id: "propoor_photos", mobIco: "📷", label: photosLbl },
+      ],
+    };
+  }
+
+  if (blk === "NT") {
+    return {
+      pillarIcon: "🚜",
+      secTitle: vi ? "QUẢN LÝ NÔNG TRẠI" : "SMALLHOLDER FARMS",
+      mobPrimary: { id: "households", ico: "🚜", label: vi ? "Nông trại" : "Farms" },
+      mainItems: [
+        { id: "dashboard", icoKey: "dash", mobIco: "📊", label: vi ? "Tổng quan Nông trại" : "Farm Overview" },
+        { id: "map", icoKey: "map", mobIco: "🗺️", label: vi ? "Bản đồ Vùng canh tác" : "Farm Polygon Map" },
+      ],
+      blockItems: [
+        ...(hasView ? [{ id: "households", icoKey: "users", mobIco: "🚜", label: vi ? "Danh sách Nông trại" : "Farms List", mobDup: true }] : []),
+        ...(hasView ? [{ id: "forms", icoKey: "doc", mobIco: "📝", label: vi ? "Phiếu Nông trại (HKD_3c)" : "Farm Plans (HKD_3c)" }] : []),
+        ...(hasView ? [{ id: "me", icoKey: "doc", mobIco: "📋", label: vi ? "Giám sát Nông trại" : "Farm Monitoring" }] : []),
+        { id: "propoor_indicators", icoKey: "chart", mobIco: "📈", label: vi ? "Chỉ số Nông trại (CS-NT)" : "Farm Indicators" },
+        { id: "propoor_leaders", icoKey: "home", mobIco: "🧑‍🌾", label: t("nav_propoor_leaders") },
+        { id: "propoor_photos", icoKey: "cam", mobIco: "📷", label: photosLbl },
+        ...(hasView ? [{ id: "quality", icoKey: "check", mobIco: "🔎", label: t("nav_quality") }] : []),
+      ],
+      planItems: [
+        { id: "propoor_plan", icoKey: "cal", mobIco: "📅", label: vi ? "Kế hoạch Nông trại" : "Farm Workplan" },
+        { id: "propoor_budget", icoKey: "wallet", mobIco: "💰", label: vi ? "Ngân sách Nông trại" : "Farm Budget" },
+        { id: "reports", icoKey: "dl", mobIco: "📥", label: t("nav_reports") },
+        ...(hasUsers ? [{ id: "users", icoKey: "lock", mobIco: "🔐", label: t("nav_users") }] : []),
+      ],
+      tabs: [
+        { id: "dashboard", mobIco: "📊", label: vi ? "Tổng quan NT" : "Farm KPIs" },
+        ...(hasView ? [{ id: "households", mobIco: "🚜", label: vi ? "Danh sách Nông trại" : "Farms" }] : []),
+        ...(hasView ? [{ id: "forms", mobIco: "📝", label: vi ? "Phiếu HKD_3c" : "HKD_3c Forms" }] : []),
+        ...(hasView ? [{ id: "me", mobIco: "📋", label: vi ? "Giám sát Nông trại" : "Monitoring" }] : []),
+        { id: "map", mobIco: "🗺️", label: vi ? "Vùng canh tác" : "Farm Map" },
+        { id: "propoor_plan", mobIco: "📅", label: vi ? "Kế hoạch" : "Workplan" },
+        { id: "propoor_budget", mobIco: "💰", label: vi ? "Ngân sách" : "Budget" },
+        { id: "propoor_indicators", mobIco: "📈", label: vi ? "Chỉ số NT" : "Indicators" },
+        { id: "propoor_photos", mobIco: "📷", label: photosLbl },
+      ],
+    };
+  }
+
+  // Default: ALL (Toàn dự án — giữ đầy đủ toàn bộ chức năng tổng hợp)
+  return {
+    pillarIcon: "🌐",
+    secTitle: vi ? "QUẢN LÝ TOÀN DỰ ÁN" : "PROJECT MANAGEMENT",
+    mobPrimary: { id: "households", ico: "👥", label: vi ? "Thành viên" : "Members" },
+    mainItems: [
+      { id: "dashboard", icoKey: "dash", mobIco: "📊", label: t("nav_dashboard") },
+      { id: "map", icoKey: "map", mobIco: "🗺️", label: t("nav_map") },
+    ],
+    blockItems: [
+      ...(hasView ? [{ id: "households", icoKey: "users", mobIco: "👥", label: vi ? "Thành viên" : "Members", mobDup: true }] : []),
+      { id: "ho_plans", icoKey: "doc", mobIco: "🐄", label: vi ? "Kế hoạch Hộ cá thể (45)" : "Household Plans (45)" },
+      { id: "mn_milk", icoKey: "doc", mobIco: "🥛", label: t("nav_mn_milk") },
+      ...(hasView ? [{ id: "me", icoKey: "doc", mobIco: "📋", label: t("nav_me") }] : []),
+      ...(hasView ? [{ id: "forms", icoKey: "doc", mobIco: "📝", label: t("nav_forms") }] : []),
+      { id: "propoor_indicators", icoKey: "chart", mobIco: "📈", label: vi ? "Chỉ số & Báo cáo" : "Indicators & Report" },
+      { id: "propoor_leaders", icoKey: "home", mobIco: "🧑‍🌾", label: t("nav_propoor_leaders") },
+      { id: "propoor_photos", icoKey: "cam", mobIco: "📷", label: photosLbl },
+      ...(hasView ? [{ id: "quality", icoKey: "check", mobIco: "🔎", label: t("nav_quality") }] : []),
+    ],
+    planItems: [
+      { id: "propoor_plan", icoKey: "cal", mobIco: "📅", label: t("nav_propoor_plan") },
+      { id: "propoor_budget", icoKey: "wallet", mobIco: "💰", label: t("nav_propoor_budget") },
+      { id: "propoor_coord", icoKey: "users", mobIco: "🤝", label: t("nav_propoor_coord") },
+      { id: "reports", icoKey: "dl", mobIco: "📥", label: t("nav_reports") },
+      ...(hasUsers ? [{ id: "users", icoKey: "lock", mobIco: "🔐", label: t("nav_users") }] : []),
+    ],
+    tabs: [
+      { id: "dashboard", mobIco: "📊", label: vi ? "Tổng quan chỉ số" : "KPI Dashboard" },
+      ...(hasView ? [{ id: "households", mobIco: "👥", label: vi ? "Thành viên" : "Members" }] : []),
+      { id: "ho_plans", mobIco: "🐄", label: vi ? "Kế hoạch Hộ (45)" : "HH Plans (45)" },
+      { id: "mn_milk", mobIco: "🥛", label: vi ? "Sữa hạt Mầm non" : "Nut Milk" },
+      ...(hasView ? [{ id: "me", mobIco: "📋", label: vi ? "Thăm hộ & Tiến độ" : "Field Visits" }] : []),
+      { id: "propoor_plan", mobIco: "📅", label: vi ? "Kế hoạch" : "Workplan" },
+      { id: "propoor_budget", mobIco: "💰", label: vi ? "Ngân sách" : "Budget" },
+      { id: "propoor_indicators", mobIco: "📈", label: vi ? "Chỉ số & Báo cáo" : "Indicators" },
+      { id: "propoor_photos", mobIco: "📷", label: photosLbl },
+    ],
+  };
+}
+
+window.syncMobileBottomBar = function () {
+  const nav = $("pp-mob-bottom");
+  if (!nav) return;
+  const vi = ppIsVi();
+  const canV = id => (typeof canView === "function" ? canView(id) : true);
+  const cfg = getPillarMenuConfig(PP.activeBlock || "ALL");
+  let prim = cfg.mobPrimary;
+  if (!canV(prim.id) || (prim.id === "households" && typeof can === "function" && !can("view"))) {
+    prim = { id: "propoor_indicators", ico: "📈", label: vi ? "Chỉ số" : "KPIs" };
+  }
+  const btns = nav.querySelectorAll("button");
+  if (btns[0]) { const sp = btns[0].querySelector("span:last-child"); if (sp) sp.textContent = vi ? "Trang chủ" : "Home"; }
+  if (btns[1]) {
+    const sp = btns[1].querySelector("span:last-child");
+    if (sp) sp.textContent = vi ? "Tổng quan" : "Overview";
+    btns[1].classList.toggle("active", S.view === "dashboard");
+  }
+  if (btns[2]) {
+    const icoEl = btns[2].querySelector(".ico");
+    const lblEl = btns[2].querySelector("span:last-child");
+    if (icoEl) icoEl.textContent = prim.ico;
+    if (lblEl) lblEl.textContent = prim.label;
+    btns[2].setAttribute("data-mob-view", prim.id);
+    btns[2].onclick = () => {
+      const opts = {};
+      if (prim.mnTab) opts.mnTab = prim.mnTab;
+      if (prim.opsTab) opts.opsTab = prim.opsTab;
+      if (prim.singleTeam) opts.singleTeam = true;
+      if (prim.thtSection !== undefined) opts.thtSection = prim.thtSection;
+      window.ppNavTo(prim.id, opts);
+    };
+    const primActive = prim.mnTab ? S.view === "mn_milk"
+      : (prim.opsTab ? S.view === "propoor_ops" : S.view === prim.id);
+    btns[2].classList.toggle("active", primActive);
+  }
+  if (btns[3]) {
+    const sp = btns[3].querySelector("span:last-child");
+    if (sp) sp.textContent = vi ? "Bản đồ" : "Map";
+    btns[3].classList.toggle("active", S.view === "map");
+  }
+  if (btns[4]) {
+    const sp = btns[4].querySelector("span:last-child");
+    if (sp) sp.textContent = vi ? "Tất cả" : "All";
+    btns[4].classList.toggle("active", document.body.classList.contains("mob-menu-open"));
+  }
+};
+
 function renderSidebar() {
   const sb = $("pp-sidebar");
   const vi = ppIsVi();
-  const blk = PP.blocks.find(b => b.code === PP.activeBlock);
+  const activeBlk = PP.activeBlock || "ALL";
+  const blk = PP.blocks.find(b => b.code === activeBlk);
   const blkLabel = blk ? (vi ? blk.name_vi : blk.name_en) : t("blk_all");
   const subLabel = ppActiveSubLabel();
+  const cfg = getPillarMenuConfig(activeBlk);
   const pill = $("pp-active-pillar-pill");
   if (pill) {
-    const icoMap = { THT: "🏢", HO: "👨‍👩‍👧", NT: "🚜", MN: "🍼", ALL: "🌐" };
-    const ico = icoMap[PP.activeBlock || "ALL"] || "📌";
-    pill.innerHTML = `<span>${ico}</span><span>${esc(blkLabel)}${subLabel ? " • " + esc(subLabel) : ""}</span>`;
+    pill.innerHTML = `<span>${cfg.pillarIcon || "📌"}</span><span>${esc(blkLabel)}${subLabel ? " • " + esc(subLabel) : ""}</span>`;
   }
   if (!sb) return;
   const canV = id => (typeof canView === "function" ? canView(id) : true);
-  const item = (id, icoKey, label) => canV(id)
-    ? `<button class="pp-sb-item${S.view === id ? " active" : ""}" onclick="go('${id}')"><span class="pp-sb-ico pp-ico-${id}">${SB_ICONS[icoKey] || ""}</span><span>${esc(label)}</span></button>`
-    : "";
+  const renderSbItem = it => {
+    if (!canV(it.id)) return "";
+    const active = ppIsNavActive(it) ? " active" : "";
+    const btn = `<button class="pp-sb-item${active}" onclick="${ppNavOnclick(it)}"><span class="pp-sb-ico pp-ico-${esc(it.id)}">${SB_ICONS[it.icoKey] || ""}</span><span>${esc(it.label)}</span></button>`;
+    return it.mobDup ? `<div class="pp-sb-mob-dup">${btn}</div>` : btn;
+  };
+
+  const mainHtml = cfg.mainItems.map(renderSbItem).filter(Boolean).join("");
+  const blockHtml = cfg.blockItems.map(renderSbItem).filter(Boolean).join("");
+  const planHtml = cfg.planItems.map(renderSbItem).filter(Boolean).join("");
 
   sb.innerHTML = `
     <div class="pp-sb-head">
       <div class="sb-title">${esc(t("brand_title"))}</div>
-      <div class="sb-sub" style="font-weight:700;color:#1B5E20;">${esc(blkLabel)}</div>
+      <div class="sb-sub" style="font-weight:700;color:#1B5E20;">${cfg.pillarIcon} ${esc(blkLabel)}</div>
       ${subLabel ? `<div style="margin-top:4px;padding:4px 8px;border-radius:4px;background:#DCFCE7;border:1px solid #86EFAC;color:#14532D;font-size:12px;font-weight:800;line-height:1.3;">📌 ${esc(subLabel)}</div>` : ""}
     </div>
     <div class="pp-sb-nav">
       <div class="pp-sb-mob-dup">
         <div class="pp-sb-sec">${vi ? "CHÍNH" : "MAIN"}</div>
-        ${item("dashboard", "dash", t("nav_dashboard"))}
-        ${item("map", "map", t("nav_map"))}
+        ${mainHtml}
       </div>
 
-      <div class="pp-sb-sec">${vi ? "QUẢN LÝ KHỐI" : "BLOCK MANAGEMENT"}</div>
-      <div class="pp-sb-mob-dup">${can("view") ? item("households", "users", vi ? "Thành viên" : "Members") : ""}</div>
-      ${PP.activeBlock === "THT" ? item("propoor_ops", "doc", vi ? "Sổ tay Vận hành & THT" : "Operations & THT") : ""}
-      ${(PP.activeBlock === "HO" || PP.activeBlock === "ALL") ? item("ho_plans", "doc", vi ? "Kế hoạch Hộ cá thể (45)" : "Household Plans (45)") : ""}
-      ${(PP.activeBlock === "MN" || PP.activeBlock === "ALL") ? item("mn_milk", "doc", t("nav_mn_milk")) : ""}
-      ${can("view") ? item("me", "doc", t("nav_me")) : ""}
-      ${can("view") ? item("forms", "doc", t("nav_forms")) : ""}
-      ${item("propoor_indicators", "chart", vi ? "Chỉ số & Báo cáo" : "Indicators & Report")}
-      ${item("propoor_leaders", "home", t("nav_propoor_leaders"))}
-      ${item("propoor_photos", "cam", vi ? `Thư viện ảnh (${ppPhotoCount()})` : `Photos (${ppPhotoCount()})`)}
-      ${can("view") ? item("quality", "check", t("nav_quality")) : ""}
+      <div class="pp-sb-sec">${esc(cfg.secTitle)}</div>
+      ${blockHtml}
 
-      <div class="pp-sb-sec">${vi ? "KẾ HOẠCH & TÀI CHÍNH" : "PLANNING & FINANCE"}</div>
-      ${item("propoor_plan", "cal", t("nav_propoor_plan"))}
-      ${item("propoor_budget", "wallet", t("nav_propoor_budget"))}
-      ${item("propoor_coord", "users", t("nav_propoor_coord"))}
-      ${item("reports", "dl", t("nav_reports"))}
-      ${can("manage_users") ? item("users", "lock", t("nav_users")) : ""}
+      ${planHtml ? `<div class="pp-sb-sec">${vi ? "KẾ HOẠCH & TÀI CHÍNH" : "PLANNING & FINANCE"}</div>${planHtml}` : ""}
     </div>
     <div class="pp-sb-foot">
       <div class="pp-sb-mob-actions">
@@ -285,35 +591,37 @@ function renderSidebar() {
 
 function renderBlockTabs() {
   const el = $("pp-block-tabs");
+  const mobHead = $("pp-mob-tabs-head");
   if (!el) return;
   if (S.view === "users" || S.view === "audit" || S.view === "safety") {
     el.innerHTML = "";
-    document.querySelectorAll("#pp-mob-bottom button[data-mob-view]").forEach(btn => {
-      btn.classList.toggle("active", btn.getAttribute("data-mob-view") === S.view);
-    });
+    if (mobHead) mobHead.innerHTML = "";
+    syncMobileBottomBar();
     if (typeof renderLiveClock === "function") renderLiveClock();
     return;
   }
   const vi = ppIsVi();
+  const activeBlk = PP.activeBlock || "ALL";
+  const blk = PP.blocks.find(b => b.code === activeBlk);
+  const blkLabel = blk ? (vi ? blk.name_vi : blk.name_en) : t("blk_all");
+  const subLabel = ppActiveSubLabel();
+  const cfg = getPillarMenuConfig(activeBlk);
   const canV = id => (typeof canView === "function" ? canView(id) : true);
-  const tabs = [
-    ["dashboard", vi ? "Tổng quan chỉ số" : "KPI Dashboard"],
-    ...(can("view") ? [["households", vi ? "Thành viên" : "Members"]] : []),
-    ...(PP.activeBlock === "THT" ? [["propoor_ops", vi ? "Sổ tay THT" : "Operations"]] : []),
-    ...(PP.activeBlock === "HO" ? [["ho_plans", vi ? "Kế hoạch Hộ (45)" : "HH Plans (45)"]] : []),
-    ...(PP.activeBlock === "MN" ? [["mn_milk", vi ? "Chương trình sữa hạt học đường" : "School Nut Milk & Garden"]] : []),
-    ...(can("view") ? [["me", vi ? "Thăm hộ & Tiến độ" : "Field Visits"]] : []),
-    ["propoor_plan", vi ? "Kế hoạch" : "Workplan"],
-    ["propoor_budget", vi ? "Ngân sách" : "Budget"],
-    ["propoor_indicators", vi ? "Chỉ số & Báo cáo" : "Indicators"],
-    ["propoor_photos", vi ? `Thư viện ảnh (${ppPhotoCount()})` : `Photos (${ppPhotoCount()})`],
-  ].filter(([id]) => canV(id));
-  el.innerHTML = tabs.map(([id, lbl]) =>
-    `<button class="pp-tab-btn pp-tab-${id}${S.view === id ? " active" : ""}" onclick="document.body.classList.remove('mob-menu-open');go('${id}')">${esc(lbl)}</button>`
-  ).join("");
-  document.querySelectorAll("#pp-mob-bottom button[data-mob-view]").forEach(btn => {
-    btn.classList.toggle("active", btn.getAttribute("data-mob-view") === S.view);
-  });
+  const tabs = cfg.tabs.filter(it => canV(it.id));
+
+  if (mobHead) {
+    mobHead.innerHTML = `
+      <span class="pp-mob-th-title">${cfg.pillarIcon} ${esc(blkLabel)}${subLabel ? ` • ${esc(subLabel)}` : ""}</span>
+      <button type="button" class="pp-mob-th-close" onclick="document.body.classList.remove('mob-menu-open');syncMobileBottomBar();" aria-label="${vi ? "Đóng" : "Close"}">✕</button>
+    `;
+  }
+
+  el.innerHTML = tabs.map(it => {
+    const active = ppIsNavActive(it) ? " active" : "";
+    return `<button type="button" class="pp-tab-btn pp-tab-${esc(it.id)}${active}" onclick="${ppNavOnclick(it)}"><span class="pp-tab-ico">${it.mobIco || ""}</span><span>${esc(it.label)}</span></button>`;
+  }).join("");
+
+  syncMobileBottomBar();
   if (typeof renderLiveClock === "function") renderLiveClock();
 }
 

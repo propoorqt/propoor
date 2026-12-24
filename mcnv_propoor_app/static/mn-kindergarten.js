@@ -285,6 +285,8 @@ function renderMnTabContent() {
     const keys = ["milk", "garden", "allergy", "incident", "teacher"];
     b.className = "btn sm " + (MN.tab === keys[idx] ? "" : "ghost");
   });
+  if (typeof renderSidebar === "function") renderSidebar();
+  if (typeof renderBlockTabs === "function") renderBlockTabs();
 
   if (MN.tab === "milk") {
     body.innerHTML = `

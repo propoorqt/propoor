@@ -368,9 +368,13 @@ function applyI18n() {
     ub.onclick = () => { if (typeof openMyProfileModal === "function") openMyProfileModal(); };
   }
   if ($("btn-refresh-app")) $("btn-refresh-app").title = lang === "vi" ? "Kiểm tra & Cập nhật bản mới" : "Check for updates";
-  const mobBtns = document.querySelectorAll("#pp-mob-bottom button span:last-child");
-  const mobLbls = lang === "vi" ? ["Trang chủ", "Tổng quan", "Thành viên", "Bản đồ", "Tất cả"] : ["Home", "Overview", "Members", "Map", "All"];
-  mobBtns.forEach((sp, i) => { if (mobLbls[i]) sp.textContent = mobLbls[i]; });
+  if (typeof syncMobileBottomBar === "function") {
+    syncMobileBottomBar();
+  } else {
+    const mobBtns = document.querySelectorAll("#pp-mob-bottom button span:last-child");
+    const mobLbls = lang === "vi" ? ["Trang chủ", "Tổng quan", "Thành viên", "Bản đồ", "Tất cả"] : ["Home", "Overview", "Members", "Map", "All"];
+    mobBtns.forEach((sp, i) => { if (mobLbls[i]) sp.textContent = mobLbls[i]; });
+  }
   const authBtn = $("btn-auth-action");
   if (authBtn) {
     if (me.is_guest) {
@@ -4164,14 +4168,22 @@ window.submitMyProfileForm = async function (e) {
 window.toggleMobileAllMenu = function () {
   document.body.classList.remove("sb-open");
   document.body.classList.toggle("mob-menu-open");
+  if (typeof syncMobileBottomBar === "function") syncMobileBottomBar();
 };
+
+document.addEventListener("click", function (e) {
+  if (!document.body.classList.contains("mob-menu-open")) return;
+  if (e.target.closest("#pp-tabs-row") || e.target.closest("#mob-btn-all")) return;
+  document.body.classList.remove("mob-menu-open");
+  if (typeof syncMobileBottomBar === "function") syncMobileBottomBar();
+});
 
 window.setApkUpdateFreq = function (val) {
   localStorage.setItem("pp_apk_update_freq", val || "startup");
   toast(getLang() === "vi" ? "Đã lưu lịch kiểm tra cập nhật" : "Update schedule saved");
 };
 
-const APP_WEB_VERSION = 180;
+const APP_WEB_VERSION = 181;
 window.APP_WEB_VERSION = APP_WEB_VERSION;
 window.PP_ICO_FILTER = `<svg class="pp-ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>`;
 window.PP_ICO_EXCEL = `<svg class="pp-ico-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2" width="18" height="20" rx="3" fill="#107C41"/><path d="M8 8l8 8M16 8l-8 8" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round"/></svg>`;

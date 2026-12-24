@@ -24,6 +24,8 @@
   window.setThtSection = function (sec) {
     OPS.thtSection = sec || null;
     renderPropoorOps();
+    if (typeof renderSidebar === "function") renderSidebar();
+    if (typeof renderBlockTabs === "function") renderBlockTabs();
   };
 
   const DOC_CATS = [
@@ -272,6 +274,34 @@
     }
 
     const en = isEn();
+    const activeBlk = (typeof PP !== "undefined" && PP.activeBlock) ? PP.activeBlock : "ALL";
+    if (activeBlk === "MN" && OPS.tab === "mn_ops") {
+      host.innerHTML = `
+        <div class="page-head pp-one-row" style="flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button type="button" class="btn ghost sm pp-mob-btn" onclick="go('mn_portal')" title="${en ? "Switch school" : "Chọn trường khác"}"><span aria-hidden="true">←</span><span class="mob-lbl">${en ? "2 Schools" : "2 Trường"}</span></button>
+            <h2 style="margin:0;font-size:18px;">📦 ${en ? "Kindergarten Supplies, Ingredients & Tech Support" : "Vật tư, Nguyên liệu & Hỗ trợ Kỹ thuật Mầm non"}</h2>
+          </div>
+          <div class="pp-head-actions">
+            <button type="button" class="btn ghost sm pp-mob-btn" onclick="openMoneyCalculator(null)" title="${en ? "Calculator" : "Máy tính"}"><span aria-hidden="true">🧮</span><span class="mob-lbl">${en ? "Calculator" : "Máy tính"}</span></button>
+          </div>
+        </div>
+        <div id="ops-tab-body"></div>
+      `;
+      await renderOpsMnExtras();
+      return;
+    }
+
+    if (activeBlk === "HO" && OPS.tab === "chk") {
+      host.innerHTML = `
+        <div class="page-head pp-one-row" style="flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+          <h2 style="margin:0;font-size:18px;">🏡 ${en ? "Village Leader Field Checks — Individual Households" : "Kiểm tra của Trưởng thôn — Hộ cá thể"}</h2>
+        </div>
+        <div id="ops-tab-body"></div>
+      `;
+      await renderOpsLeaderChecks();
+      return;
+    }
     const tabs = en ? [
       ["tht", "🏢 Cooperatives (5 Teams)"],
       ["ho", "👨‍👩‍👧 Individual HH & Members"],
