@@ -126,6 +126,7 @@
     ];
     const showOne = () => {
       track.innerHTML = items[_tickerIdx % items.length];
+      track.title = track.textContent || "";
     };
     showOne();
     track.onclick = () => {

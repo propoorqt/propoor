@@ -285,6 +285,7 @@ function ppNavOnclick(it) {
 function getPillarMenuConfig(blk) {
   const vi = ppIsVi();
   const photosLbl = vi ? `Thư viện ảnh (${ppPhotoCount()})` : `Photos (${ppPhotoCount()})`;
+  const photosTabLbl = vi ? `Ảnh (${ppPhotoCount()})` : `Photos (${ppPhotoCount()})`;
   const hasView = typeof can === "function" ? can("view") : true;
   const hasUsers = typeof can === "function" ? can("manage_users") : false;
 
@@ -314,16 +315,16 @@ function getPillarMenuConfig(blk) {
         ...(hasUsers ? [{ id: "users", icoKey: "lock", mobIco: "🔐", label: t("nav_users") }] : []),
       ],
       tabs: [
-        { id: "dashboard", mobIco: "📊", label: vi ? "Tổng quan MN" : "MN KPIs" },
-        { id: "mn_portal", mobIco: "🏫", label: vi ? "2 Trường MN" : "2 Schools" },
-        { id: "mn_milk", mnTab: "milk", mobIco: "🥛", label: vi ? "Sữa hạt học đường" : "Nut Milk" },
-        { id: "mn_milk", mnTab: "garden", mobIco: "🥬", label: vi ? "Vườn rau sạch" : "Clean Garden" },
-        { id: "mn_milk", mnTab: "allergy", mobIco: "⚠️", label: vi ? "Dị ứng & Sự cố" : "Allergies" },
-        { id: "mn_milk", mnTab: "teacher", mobIco: "👩‍🏫", label: vi ? "Giáo viên" : "Teachers" },
-        { id: "propoor_ops", opsTab: "mn_ops", mobIco: "📦", label: vi ? "Vật tư & KT" : "Supplies" },
-        { id: "propoor_budget", mobIco: "💰", label: vi ? "Ngân sách" : "Budget" },
-        { id: "propoor_indicators", mobIco: "📈", label: vi ? "Chỉ số MN" : "Indicators" },
-        { id: "propoor_photos", mobIco: "📷", label: photosLbl },
+        { id: "dashboard", mobIco: "📊", label: vi ? "Tổng quan" : "MN KPIs", title: vi ? "Tổng quan Trường Mầm non" : "Kindergarten KPIs" },
+        { id: "mn_portal", mobIco: "🏫", label: vi ? "2 Trường" : "2 Schools", title: vi ? "Chọn 2 Trường Mầm non" : "Switch Kindergarten" },
+        { id: "mn_milk", mnTab: "milk", mobIco: "🥛", label: vi ? "Sữa hạt" : "Nut Milk", title: vi ? "Chương trình Sữa hạt học đường (Mẫu 01)" : "School Nut Milk Log" },
+        { id: "mn_milk", mnTab: "garden", mobIco: "🥬", label: vi ? "Vườn rau" : "Garden", title: vi ? "Vườn rau sạch trường học" : "School Clean Garden" },
+        { id: "mn_milk", mnTab: "allergy", mobIco: "⚠️", label: vi ? "Dị ứng & SC" : "Allergies", title: vi ? "Trẻ dị ứng & Sự cố (Mẫu 02)" : "Allergies & Incidents" },
+        { id: "mn_milk", mnTab: "teacher", mobIco: "👩‍🏫", label: vi ? "Giáo viên" : "Teachers", title: vi ? "Hồ sơ Giáo viên & Điểm trường" : "Teachers & Sites" },
+        { id: "propoor_ops", opsTab: "mn_ops", mobIco: "📦", label: vi ? "Vật tư & KT" : "Supplies", title: vi ? "Vật tư, Nguyên liệu & Hỗ trợ kỹ thuật" : "Supplies & Tech Support" },
+        { id: "propoor_budget", mobIco: "💰", label: vi ? "Ngân sách" : "Budget", title: vi ? "Ngân sách Mầm non" : "MN Budget" },
+        { id: "propoor_indicators", mobIco: "📈", label: vi ? "Chỉ số MN" : "Indicators", title: vi ? "Chỉ số Mầm non (CS-MN)" : "MN Indicators" },
+        { id: "propoor_photos", mobIco: "📷", label: photosTabLbl, title: photosLbl },
       ],
     };
   }
@@ -357,15 +358,15 @@ function getPillarMenuConfig(blk) {
         ...(hasUsers ? [{ id: "users", icoKey: "lock", mobIco: "🔐", label: t("nav_users") }] : []),
       ],
       tabs: [
-        { id: "dashboard", mobIco: "📊", label: vi ? "Tổng quan THT" : "THT KPIs" },
-        { id: "tht_portal", mobIco: "🏢", label: vi ? "5 Tổ hợp tác" : "5 Teams" },
-        { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: null, mobIco: "📒", label: vi ? "Sổ tay THT" : "Handbook" },
-        { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "att", mobIco: "⏱️", label: vi ? "Chấm công" : "Attendance" },
-        { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "prod", mobIco: "🌱", label: vi ? "Sản xuất" : "Production" },
-        { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "fin", mobIco: "💰", label: vi ? "Tài chính THT" : "THT Finance" },
-        { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "doc", mobIco: "📁", label: vi ? "Hồ sơ & HĐ" : "Docs" },
-        { id: "propoor_indicators", mobIco: "📈", label: vi ? "Chỉ số THT" : "Indicators" },
-        { id: "propoor_photos", mobIco: "📷", label: photosLbl },
+        { id: "dashboard", mobIco: "📊", label: vi ? "Tổng quan" : "THT KPIs", title: vi ? "Tổng quan Tổ hợp tác" : "Cooperative KPIs" },
+        { id: "tht_portal", mobIco: "🏢", label: vi ? "5 Tổ HT" : "5 Teams", title: vi ? "Chọn 5 Tổ hợp tác" : "5 Cooperatives" },
+        { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: null, mobIco: "📒", label: vi ? "Sổ tay THT" : "Handbook", title: vi ? "Sổ tay THT (7 mục)" : "THT Handbook (7)" },
+        { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "att", mobIco: "⏱️", label: vi ? "Chấm công" : "Attendance", title: vi ? "Chấm công & Tham gia" : "Attendance" },
+        { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "prod", mobIco: "🌱", label: vi ? "Sản xuất" : "Production", title: vi ? "Sản xuất & Tài sản THT" : "Production & Assets" },
+        { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "fin", mobIco: "💰", label: vi ? "Tài chính" : "Finance", title: vi ? "Tài chính Tổ hợp tác" : "THT Finance" },
+        { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "doc", mobIco: "📁", label: vi ? "Hồ sơ & HĐ" : "Docs", title: vi ? "Hồ sơ & Hợp đồng PDF" : "Legal Docs & Contracts" },
+        { id: "propoor_indicators", mobIco: "📈", label: vi ? "Chỉ số THT" : "Indicators", title: vi ? "Chỉ số THT (CS-THT)" : "THT Indicators" },
+        { id: "propoor_photos", mobIco: "📷", label: photosTabLbl, title: photosLbl },
       ],
     };
   }
@@ -397,15 +398,15 @@ function getPillarMenuConfig(blk) {
         ...(hasUsers ? [{ id: "users", icoKey: "lock", mobIco: "🔐", label: t("nav_users") }] : []),
       ],
       tabs: [
-        { id: "dashboard", mobIco: "📊", label: vi ? "Tổng quan Hộ" : "HO KPIs" },
-        ...(hasView ? [{ id: "households", mobIco: "👨‍👩‍👧", label: vi ? "Danh sách Hộ" : "Households" }] : []),
-        { id: "ho_plans", mobIco: "🐄", label: vi ? "Kế hoạch Hộ (45)" : "HH Plans (45)" },
-        ...(hasView ? [{ id: "me", mobIco: "📋", label: vi ? "Thăm hộ & Tiến độ" : "Field Visits" }] : []),
-        ...(hasView ? [{ id: "forms", mobIco: "📝", label: vi ? "Phiếu kế hoạch" : "Forms" }] : []),
-        { id: "propoor_plan", mobIco: "📅", label: vi ? "Hoạt động" : "Workplan" },
-        { id: "propoor_budget", mobIco: "💰", label: vi ? "Ngân sách" : "Budget" },
-        { id: "propoor_indicators", mobIco: "📈", label: vi ? "Chỉ số Hộ" : "Indicators" },
-        { id: "propoor_photos", mobIco: "📷", label: photosLbl },
+        { id: "dashboard", mobIco: "📊", label: vi ? "Tổng quan" : "HO KPIs", title: vi ? "Tổng quan Hộ cá thể" : "Household KPIs" },
+        ...(hasView ? [{ id: "households", mobIco: "👨‍👩‍👧", label: vi ? "Hộ cá thể" : "Households", title: vi ? "Danh sách Hộ cá thể" : "Households List" }] : []),
+        { id: "ho_plans", mobIco: "🐄", label: vi ? "KH Hộ (45)" : "HH Plans (45)", title: vi ? "Kế hoạch Hộ cá thể (45)" : "Household Plans (45)" },
+        ...(hasView ? [{ id: "me", mobIco: "📋", label: vi ? "Thăm hộ" : "Field Visits", title: vi ? "Thăm hộ & Tiến độ (4 đợt)" : "Field Visits (4 Rounds)" }] : []),
+        ...(hasView ? [{ id: "forms", mobIco: "📝", label: vi ? "Phiếu KH" : "Forms", title: vi ? "Phiếu kế hoạch Hộ" : "Planning Forms" }] : []),
+        { id: "propoor_plan", mobIco: "📅", label: vi ? "Hoạt động" : "Workplan", title: vi ? "Kế hoạch Hoạt động" : "Workplan" },
+        { id: "propoor_budget", mobIco: "💰", label: vi ? "Ngân sách" : "Budget", title: vi ? "Ngân sách Hộ" : "HO Budget" },
+        { id: "propoor_indicators", mobIco: "📈", label: vi ? "Chỉ số Hộ" : "Indicators", title: vi ? "Chỉ số Hộ (CS-HO)" : "HO Indicators" },
+        { id: "propoor_photos", mobIco: "📷", label: photosTabLbl, title: photosLbl },
       ],
     };
   }
@@ -435,15 +436,15 @@ function getPillarMenuConfig(blk) {
         ...(hasUsers ? [{ id: "users", icoKey: "lock", mobIco: "🔐", label: t("nav_users") }] : []),
       ],
       tabs: [
-        { id: "dashboard", mobIco: "📊", label: vi ? "Tổng quan NT" : "Farm KPIs" },
-        ...(hasView ? [{ id: "households", mobIco: "🚜", label: vi ? "Danh sách Nông trại" : "Farms" }] : []),
-        ...(hasView ? [{ id: "forms", mobIco: "📝", label: vi ? "Phiếu HKD_3c" : "HKD_3c Forms" }] : []),
-        ...(hasView ? [{ id: "me", mobIco: "📋", label: vi ? "Giám sát Nông trại" : "Monitoring" }] : []),
-        { id: "map", mobIco: "🗺️", label: vi ? "Vùng canh tác" : "Farm Map" },
-        { id: "propoor_plan", mobIco: "📅", label: vi ? "Kế hoạch" : "Workplan" },
-        { id: "propoor_budget", mobIco: "💰", label: vi ? "Ngân sách" : "Budget" },
-        { id: "propoor_indicators", mobIco: "📈", label: vi ? "Chỉ số NT" : "Indicators" },
-        { id: "propoor_photos", mobIco: "📷", label: photosLbl },
+        { id: "dashboard", mobIco: "📊", label: vi ? "Tổng quan" : "Farm KPIs", title: vi ? "Tổng quan Nông trại" : "Farm KPIs" },
+        ...(hasView ? [{ id: "households", mobIco: "🚜", label: vi ? "Nông trại" : "Farms", title: vi ? "Danh sách Nông trại" : "Farms List" }] : []),
+        ...(hasView ? [{ id: "forms", mobIco: "📝", label: vi ? "Phiếu HKD_3c" : "HKD_3c", title: vi ? "Phiếu Kế hoạch Nông trại (HKD_3c)" : "Farm Plans (HKD_3c)" }] : []),
+        ...(hasView ? [{ id: "me", mobIco: "📋", label: vi ? "Giám sát" : "Monitoring", title: vi ? "Giám sát Nông trại" : "Farm Monitoring" }] : []),
+        { id: "map", mobIco: "🗺️", label: vi ? "Vùng canh tác" : "Farm Map", title: vi ? "Bản đồ Vùng canh tác" : "Farm Polygon Map" },
+        { id: "propoor_plan", mobIco: "📅", label: vi ? "Kế hoạch" : "Workplan", title: vi ? "Kế hoạch Nông trại" : "Farm Workplan" },
+        { id: "propoor_budget", mobIco: "💰", label: vi ? "Ngân sách" : "Budget", title: vi ? "Ngân sách Nông trại" : "Farm Budget" },
+        { id: "propoor_indicators", mobIco: "📈", label: vi ? "Chỉ số NT" : "Indicators", title: vi ? "Chỉ số Nông trại (CS-NT)" : "Farm Indicators" },
+        { id: "propoor_photos", mobIco: "📷", label: photosTabLbl, title: photosLbl },
       ],
     };
   }
@@ -476,15 +477,15 @@ function getPillarMenuConfig(blk) {
       ...(hasUsers ? [{ id: "users", icoKey: "lock", mobIco: "🔐", label: t("nav_users") }] : []),
     ],
     tabs: [
-      { id: "dashboard", mobIco: "📊", label: vi ? "Tổng quan chỉ số" : "KPI Dashboard" },
-      ...(hasView ? [{ id: "households", mobIco: "👥", label: vi ? "Thành viên" : "Members" }] : []),
-      { id: "ho_plans", mobIco: "🐄", label: vi ? "Kế hoạch Hộ (45)" : "HH Plans (45)" },
-      { id: "mn_milk", mobIco: "🥛", label: vi ? "Sữa hạt Mầm non" : "Nut Milk" },
-      ...(hasView ? [{ id: "me", mobIco: "📋", label: vi ? "Thăm hộ & Tiến độ" : "Field Visits" }] : []),
-      { id: "propoor_plan", mobIco: "📅", label: vi ? "Kế hoạch" : "Workplan" },
-      { id: "propoor_budget", mobIco: "💰", label: vi ? "Ngân sách" : "Budget" },
-      { id: "propoor_indicators", mobIco: "📈", label: vi ? "Chỉ số & Báo cáo" : "Indicators" },
-      { id: "propoor_photos", mobIco: "📷", label: photosLbl },
+      { id: "dashboard", mobIco: "📊", label: vi ? "Tổng quan" : "KPIs", title: vi ? "Tổng quan chỉ số" : "KPI Dashboard" },
+      ...(hasView ? [{ id: "households", mobIco: "👥", label: vi ? "Thành viên" : "Members", title: vi ? "Danh sách Thành viên" : "Members" }] : []),
+      { id: "ho_plans", mobIco: "🐄", label: vi ? "KH Hộ (45)" : "HH Plans", title: vi ? "Kế hoạch Hộ cá thể (45)" : "Household Plans (45)" },
+      { id: "mn_milk", mobIco: "🥛", label: vi ? "Sữa hạt MN" : "Nut Milk", title: vi ? "Chương trình Sữa hạt Mầm non" : "School Nut Milk" },
+      ...(hasView ? [{ id: "me", mobIco: "📋", label: vi ? "Thăm hộ" : "Visits", title: vi ? "Thăm hộ & Tiến độ" : "Field Visits" }] : []),
+      { id: "propoor_plan", mobIco: "📅", label: vi ? "Kế hoạch" : "Workplan", title: vi ? "Kế hoạch Hoạt động" : "Workplan" },
+      { id: "propoor_budget", mobIco: "💰", label: vi ? "Ngân sách" : "Budget", title: vi ? "Bảng Ngân sách" : "Budget" },
+      { id: "propoor_indicators", mobIco: "📈", label: vi ? "Chỉ số" : "Indicators", title: vi ? "Chỉ số & Báo cáo Hợp nhất" : "Indicators & Report" },
+      { id: "propoor_photos", mobIco: "📷", label: photosTabLbl, title: photosLbl },
     ],
   };
 }
@@ -546,7 +547,9 @@ function renderSidebar() {
   const cfg = getPillarMenuConfig(activeBlk);
   const pill = $("pp-active-pillar-pill");
   if (pill) {
-    pill.innerHTML = `<span>${cfg.pillarIcon || "📌"}</span><span>${esc(blkLabel)}${subLabel ? " • " + esc(subLabel) : ""}</span>`;
+    const fullPillTxt = `${blkLabel}${subLabel ? " • " + subLabel : ""}`;
+    pill.innerHTML = `<span>${cfg.pillarIcon || "📌"}</span><span>${esc(fullPillTxt)}</span>`;
+    pill.title = `${fullPillTxt} — ${vi ? "Bấm để về Trang chủ chọn chuyên đề" : "Click to return to Home"}`;
   }
   if (!sb) return;
   const canV = id => (typeof canView === "function" ? canView(id) : true);
@@ -618,7 +621,8 @@ function renderBlockTabs() {
 
   el.innerHTML = tabs.map(it => {
     const active = ppIsNavActive(it) ? " active" : "";
-    return `<button type="button" class="pp-tab-btn pp-tab-${esc(it.id)}${active}" onclick="${ppNavOnclick(it)}"><span class="pp-tab-ico">${it.mobIco || ""}</span><span>${esc(it.label)}</span></button>`;
+    const ttl = it.title ? ` title="${esc(it.title)}"` : "";
+    return `<button type="button" class="pp-tab-btn pp-tab-${esc(it.id)}${active}"${ttl} onclick="${ppNavOnclick(it)}"><span class="pp-tab-ico">${it.mobIco || ""}</span><span>${esc(it.label)}</span></button>`;
   }).join("");
 
   syncMobileBottomBar();
