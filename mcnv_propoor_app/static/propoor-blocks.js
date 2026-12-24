@@ -422,7 +422,6 @@ function getPillarMenuConfig(blk) {
       ],
       blockItems: [
         ...(hasView ? [{ id: "households", icoKey: "users", mobIco: "🚜", label: vi ? "Danh sách Nông trại" : "Farms List", mobDup: true }] : []),
-        ...(hasView ? [{ id: "forms", icoKey: "doc", mobIco: "📝", label: vi ? "Phiếu Nông trại (HKD_3c)" : "Farm Plans (HKD_3c)" }] : []),
         ...(hasView ? [{ id: "me", icoKey: "doc", mobIco: "📋", label: vi ? "Giám sát Nông trại" : "Farm Monitoring" }] : []),
         { id: "propoor_indicators", icoKey: "chart", mobIco: "📈", label: vi ? "Chỉ số Nông trại (CS-NT)" : "Farm Indicators" },
         { id: "propoor_leaders", icoKey: "home", mobIco: "🧑‍🌾", label: t("nav_propoor_leaders") },
@@ -438,7 +437,6 @@ function getPillarMenuConfig(blk) {
       tabs: [
         { id: "dashboard", mobIco: "📊", label: vi ? "Tổng quan" : "Farm KPIs", title: vi ? "Tổng quan Nông trại" : "Farm KPIs" },
         ...(hasView ? [{ id: "households", mobIco: "🚜", label: vi ? "Nông trại" : "Farms", title: vi ? "Danh sách Nông trại" : "Farms List" }] : []),
-        ...(hasView ? [{ id: "forms", mobIco: "📝", label: vi ? "Phiếu HKD_3c" : "HKD_3c", title: vi ? "Phiếu Kế hoạch Nông trại (HKD_3c)" : "Farm Plans (HKD_3c)" }] : []),
         ...(hasView ? [{ id: "me", mobIco: "📋", label: vi ? "Giám sát" : "Monitoring", title: vi ? "Giám sát Nông trại" : "Farm Monitoring" }] : []),
         { id: "map", mobIco: "🗺️", label: vi ? "Vùng canh tác" : "Farm Map", title: vi ? "Bản đồ Vùng canh tác" : "Farm Polygon Map" },
         { id: "propoor_plan", mobIco: "📅", label: vi ? "Kế hoạch" : "Workplan", title: vi ? "Kế hoạch Nông trại" : "Farm Workplan" },
