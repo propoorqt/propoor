@@ -560,7 +560,7 @@
     const initErrMsg = pf.error_message || "";
     const initStack = pf.stack_trace || "";
     const initContact = pf.user_contact || curUser.phone || curUser.email || "";
-    const appVer = "web-v" + (typeof global.APP_WEB_VERSION !== "undefined" ? global.APP_WEB_VERSION : 185);
+    const appVer = "web-v" + (typeof global.APP_WEB_VERSION !== "undefined" ? global.APP_WEB_VERSION : 186);
     const devInfo = `${navigator.userAgent || "browser"} (${window.innerWidth}x${window.innerHeight})`;
 
     let mode = pf.mode || (initErrMsg || pf.report_type === "crash" ? "bug" : "suggestion");

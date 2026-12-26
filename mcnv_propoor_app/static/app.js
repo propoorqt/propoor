@@ -2,6 +2,20 @@
    All user-entered text goes through esc() before reaching innerHTML. */
 'use strict';
 
+// Reversible UI feature flag: hide all funding/grant (tài trợ) & counterpart (đối ứng) amounts without deleting code/data.
+// Flip PROPOOR_SHOW_FUNDING to true to restore all budget views, KPIs, columns, forms, and print sections.
+window.PROPOOR_SHOW_FUNDING = false;
+window.ppShowFunding = function () { return Boolean(window.PROPOOR_SHOW_FUNDING); };
+window.setPropoorShowFunding = function (show) {
+  window.PROPOOR_SHOW_FUNDING = Boolean(show);
+  if (document.body) document.body.classList.toggle("pp-hide-funding", !window.PROPOOR_SHOW_FUNDING);
+  if (typeof renderNav === "function") renderNav();
+  if (typeof renderSidebar === "function") renderSidebar();
+  if (typeof renderBlockTabs === "function") renderBlockTabs();
+  if (typeof S !== "undefined" && S.view && typeof renderView === "function") renderView(S.view);
+};
+if (document.body) document.body.classList.toggle("pp-hide-funding", !window.PROPOOR_SHOW_FUNDING);
+
 let token = localStorage.getItem("mcnv_token") || "";
 let me = JSON.parse(localStorage.getItem("mcnv_user") || "{}");
 let PERMS = new Set(me.permissions || []);
@@ -20,6 +34,7 @@ const can = (...p) => {
   });
 };
 const canView = (viewId) => {
+  if (viewId === "propoor_budget" && !window.ppShowFunding()) return false;
   const cp = me && me.custom_permissions;
   if (viewId === "propoor_indicators") {
     if (me && me.role_code === "admin") return true;
@@ -280,7 +295,7 @@ function onSearchInput() {
       .some(v => v && fold(v).includes(fq))
   ).slice(0, 6);
   const navResults = NAV.flatMap(g => g.items)
-    .filter(i => !i.soon && can(...i.need) && fold(t(i.k)).includes(fq))
+    .filter(i => !i.soon && can(...i.need) && canView(i.id) && fold(t(i.k)).includes(fq))
     .slice(0, 4);
   if (!hhResults.length && !navResults.length) { closeSearch(); return; }
   $("search-results").innerHTML =
@@ -711,9 +726,9 @@ async function loadDash() {
   } else if (activeBlk === "THT") {
     cards = [
       card("", `${num(k.total_households)}`, viDash ? "Tổ / Mô hình THT" : "Cooperative Teams", "", can("view") ? "goHouseholds()" : ""),
-      card("", num(k.total_delivered_m), t("kpi_delivered_m"), "", "openBudgetFiltered('THT','MCNV')"),
-      card("", k.total_households > 0 ? "9 triệu đ" : "0 đ", viDash ? "Tiền mặt TV đóng góp" : "Member Cash Contrib", "", "OPS.thtSection='staff';go('propoor_ops')"),
-      card("", k.total_households > 0 ? "309 triệu đ" : "0 đ", viDash ? "Tổng vốn góp TV (9M + 300M đất)" : "Total Member Equity", "", "OPS.thtSection='staff';go('propoor_ops')"),
+      card("pp-funding-only", num(k.total_delivered_m), t("kpi_delivered_m"), "", "openBudgetFiltered('THT','MCNV')"),
+      card("pp-funding-only", k.total_households > 0 ? "9 triệu đ" : "0 đ", viDash ? "Tiền mặt TV đóng góp" : "Member Cash Contrib", "", "OPS.thtSection='staff';go('propoor_ops')"),
+      card("pp-funding-only", k.total_households > 0 ? "309 triệu đ" : "0 đ", viDash ? "Tổng vốn góp TV (9M + 300M đất)" : "Total Member Equity", "", "OPS.thtSection='staff';go('propoor_ops')"),
       card("", num(k.monitored_households), t("kpi_monitored_hh"), "", can("view") ? "goMeFiltered('monitored')" : ""),
     ];
   } else if (activeBlk) {
@@ -723,9 +738,9 @@ async function loadDash() {
     const invVnd = k.total_invest_vnd != null ? k.total_invest_vnd : (mcnvVnd + cpVnd);
     cards = [
       card("", `${num(k.total_households)} / ${num(k.target_households)}`, t("kpi_hh_target"), progBar(pct), can("view") ? "goHouseholds()" : ""),
-      card("", `<span style="color:#107C41;">${fmtVndDash(mcnvVnd)}</span>`, viDash ? "Tiền MCNV hỗ trợ" : "MCNV Support", "", `openBudgetFiltered('${esc(activeBlk)}','MCNV')`),
-      card("", `<span style="color:#B45309;">${fmtVndDash(cpVnd)}</span>`, viDash ? "Vốn đối ứng hộ" : "Counterpart", "", `openBudgetFiltered('${esc(activeBlk)}','Hộ/THT đối ứng')`),
-      card("", fmtVndDash(invVnd), viDash ? "Tổng kinh phí đầu tư" : "Total Investment", "", `openBudgetFiltered('${esc(activeBlk)}','')`),
+      card("pp-funding-only", `<span style="color:#107C41;">${fmtVndDash(mcnvVnd)}</span>`, viDash ? "Tiền MCNV hỗ trợ" : "MCNV Support", "", `openBudgetFiltered('${esc(activeBlk)}','MCNV')`),
+      card("pp-funding-only", `<span style="color:#B45309;">${fmtVndDash(cpVnd)}</span>`, viDash ? "Vốn đối ứng hộ" : "Counterpart", "", `openBudgetFiltered('${esc(activeBlk)}','Hộ/THT đối ứng')`),
+      card("pp-funding-only", fmtVndDash(invVnd), viDash ? "Tổng kinh phí đầu tư" : "Total Investment", "", `openBudgetFiltered('${esc(activeBlk)}','')`),
       card("", num(k.monitored_households), t("kpi_monitored_hh"), "", can("view") ? "goMeFiltered('monitored')" : ""),
     ];
   } else {
@@ -734,8 +749,8 @@ async function loadDash() {
     const cpVnd = k.total_counterpart_vnd != null ? k.total_counterpart_vnd : Math.round((k.total_counterpart_m || 0) * 1e6);
     cards = [
       card("", `${num(k.total_households)} / ${num(k.target_households)}`, t("kpi_hh_target"), progBar(pct), can("view") ? "goHouseholds()" : ""),
-      card("", `<span style="color:#107C41;">${fmtVndDash(mcnvVnd)}</span>`, viDash ? "Tiền MCNV hỗ trợ" : "MCNV Support", "", "openBudgetFiltered('ALL','MCNV')"),
-      card("", `<span style="color:#B45309;">${fmtVndDash(cpVnd)}</span>`, viDash ? "Vốn đối ứng hộ" : "Counterpart", "", "openBudgetFiltered('ALL','Hộ/THT đối ứng')"),
+      card("pp-funding-only", `<span style="color:#107C41;">${fmtVndDash(mcnvVnd)}</span>`, viDash ? "Tiền MCNV hỗ trợ" : "MCNV Support", "", "openBudgetFiltered('ALL','MCNV')"),
+      card("pp-funding-only", `<span style="color:#B45309;">${fmtVndDash(cpVnd)}</span>`, viDash ? "Vốn đối ứng hộ" : "Counterpart", "", "openBudgetFiltered('ALL','Hộ/THT đối ứng')"),
       card("", `${k.woman_headed_pct}%`, t("kpi_woman_pct"), "", can("view") ? "goHouseholds()" : ""),
     ];
     if (dashRes && dashRes.block_counts) {
@@ -1019,7 +1034,7 @@ function popupHtml(h) {
     <div><b>${esc(h.head_name)}</b> • ${esc(nm(h, "village"))}</div>
     <div class="muted">${esc(t("th_woman"))}: ${esc(h.beneficiary_woman_name)}</div>
     <div><i>${esc(nm(h, "activity"))}</i></div>
-    <div>${esc(t("th_budget"))}: <b>${num(h.support_amount_vnd)}</b></div>
+    <div class="pp-funding-only">${esc(t("th_budget"))}: <b>${num(h.support_amount_vnd)}</b></div>
     <div>${esc(t("th_progress"))}: ${h.progress}%${progBar(h.progress)}</div>
     <div style="margin-top:4px">${h.verified ? `<span class="badge b-ok">${esc(t("f_ver_yes"))}</span>` : `<span class="badge b-mute">${esc(t("f_ver_no"))}</span>`} ${issueBadges(h)}</div>
     <div class="pbtns"><button class="btn sm" data-act="profile" data-id="${h.id}">${esc(t("btn_view_profile"))}</button></div>
@@ -1159,7 +1174,7 @@ function renderAttrTable(shown) {
   $("attr-body").innerHTML = shown.map(h => `<tr class="clickable" id="ar-${h.id}" onclick="focusHH(${h.id})">
     <td><b>${esc(h.smart_id)}</b></td><td class="ctr">${modelChip(h.model_type)}</td><td>${esc(nm(h, "commune"))}</td><td>${esc(nm(h, "village"))}</td>
     <td>${esc(h.head_name)}</td><td>${esc(h.beneficiary_woman_name)}</td><td>${esc(nm(h, "activity"))}</td>
-    <td class="num">${num(h.support_amount_vnd)}</td><td>${esc(tv(h.status))}</td><td style="min-width:90px">${h.progress}%${progBar(h.progress)}</td></tr>`).join("");
+    <td class="num pp-funding-only">${num(h.support_amount_vnd)}</td><td>${esc(tv(h.status))}</td><td style="min-width:90px">${h.progress}%${progBar(h.progress)}</td></tr>`).join("");
 }
 
 function highlightRow(id) {
@@ -1544,8 +1559,8 @@ function renderHouseholds() {
       </div>
     </td>
     <td>${esc(nm(h, "activity"))}</td>
-    <td class="num" onclick="event.stopPropagation();openBlockView('${escJs(grp)}','propoor_budget')">${num(h.support_amount_vnd)}</td>
-    <td class="num" onclick="event.stopPropagation();openBlockView('${escJs(grp)}','propoor_budget')">${num(h.delivered_vnd)}</td>
+    <td class="num pp-funding-only" onclick="event.stopPropagation();openBlockView('${escJs(grp)}','propoor_budget')">${num(h.support_amount_vnd)}</td>
+    <td class="num pp-funding-only" onclick="event.stopPropagation();openBlockView('${escJs(grp)}','propoor_budget')">${num(h.delivered_vnd)}</td>
     <td>${esc(tv(h.status))}</td><td class="ctr">${yesNo(h.verified)}</td>
     <td class="ctr">${h.lat != null ? "📍" : `<span class="badge b-warn">${esc(t("prof_no_gps"))}</span>`}</td>
     <td style="white-space:nowrap" onclick="event.stopPropagation()">
@@ -1607,7 +1622,7 @@ function renderHouseholds() {
         thtMemHost.innerHTML = `
           <div class="card" style="padding:8px;">
             <div class="tbl-wrap"><table class="pp-mob-cards" data-excel-slot="hl-tht-filter-slot">
-              <thead><tr><th>#</th><th>Họ và tên</th><th>Ngày sinh</th><th>Giới tính</th><th class="num">Tiền mặt góp (VNĐ)</th><th class="num">%</th><th>Hiện vật / Lao động</th></tr></thead>
+              <thead><tr><th>#</th><th>Họ và tên</th><th>Ngày sinh</th><th>Giới tính</th><th class="num pp-funding-only">Tiền mặt góp (VNĐ)</th><th class="num pp-funding-only">%</th><th>Hiện vật / Lao động</th></tr></thead>
               <tbody>
                 ${mems.map((m, idx) => {
                   const dob = parseDob(m.role_in_model) || (m.birth_year || "—");
@@ -1622,8 +1637,8 @@ function renderHouseholds() {
                     <td data-lbl="Họ và tên"><b>${esc(m.full_name)}</b>${isLeaderRole ? ` <span class="badge ok" style="font-size:10.5px;margin-left:4px;">${esc(relStr)}</span>` : ""}</td>
                     <td data-lbl="Ngày sinh">${esc(dob)}</td>
                     <td data-lbl="Giới tính">${esc(m.gender || "—")}</td>
-                    <td class="num" data-lbl="Tiền mặt góp"><b style="color:#107C41;">${num(cash)} đ</b></td>
-                    <td class="num" data-lbl="Tỷ lệ">${pct}%</td>
+                    <td class="num pp-funding-only" data-lbl="Tiền mặt góp"><b style="color:#107C41;">${num(cash)} đ</b></td>
+                    <td class="num pp-funding-only" data-lbl="Tỷ lệ">${pct}%</td>
                     <td data-lbl="Hiện vật / LĐ">${esc(inKind)}</td>
                   </tr>`;
                 }).join("")}
@@ -1715,12 +1730,13 @@ async function openProfile(id) {
     const hhTotal = bs.total_invest_vnd != null ? Number(bs.total_invest_vnd) : (hhMcnv + hhCp);
     const hhBlk = d.target_group_code || "HO";
     const scrollBudgetSec = "document.getElementById('prof-budget-batches')?.scrollIntoView({behavior:'smooth',block:'start'})";
+    const showFundProf = window.ppShowFunding();
     const renderBatchRowsHtml = b => {
       const rows = Array.isArray(b.budget_rows) ? b.budget_rows : [];
       if (!rows.length) {
-        return `<div class="muted" style="font-size:12px;margin-top:4px;">${isViProf ? "Chưa có bảng khoản mục chi tiết cho đợt này." : "No itemized rows for this batch yet."}</div>`;
+        return `<div class="muted pp-funding-only" style="font-size:12px;margin-top:4px;">${isViProf ? "Chưa có bảng khoản mục chi tiết cho đợt này." : "No itemized rows for this batch yet."}</div>`;
       }
-      return `<div class="tbl-wrap" style="margin-top:6px;"><table>
+      return `<div class="tbl-wrap pp-funding-only" style="margin-top:6px;"><table>
         <thead><tr>
           <th>#</th>
           <th>${isViProf ? "Hạng mục chi" : "Item"}</th>
@@ -1778,15 +1794,15 @@ async function openProfile(id) {
         ${can("delete") && !d.archived_at ? `<button class="btn danger sm" onclick="archiveHousehold(${d.id})">${esc(t("ar_button"))}</button>` : ""}
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;margin-bottom:10px;">
-        <div class="kpi clickable" style="padding:8px;border-left:3px solid #0F172A;" onclick="${scrollBudgetSec}" title="${isViProf ? "Bấm xem chi tiết theo từng đợt" : "View breakdown by batch"}">
+        <div class="kpi clickable pp-funding-only" style="padding:8px;border-left:3px solid #0F172A;" onclick="${scrollBudgetSec}" title="${isViProf ? "Bấm xem chi tiết theo từng đợt" : "View breakdown by batch"}">
           <div class="kpi-val" style="font-size:14px;color:#0F172A;">${num(hhTotal)} đ</div>
           <div class="kpi-lbl" style="font-size:11px;">${isViProf ? "Tổng kinh phí" : "Total Budget"}</div>
         </div>
-        <div class="kpi clickable" style="padding:8px;border-left:3px solid #107C41;" onclick="${scrollBudgetSec}" title="${isViProf ? "Bấm xem chi tiết tiền MCNV hỗ trợ" : "View MCNV support"}">
+        <div class="kpi clickable pp-funding-only" style="padding:8px;border-left:3px solid #107C41;" onclick="${scrollBudgetSec}" title="${isViProf ? "Bấm xem chi tiết tiền MCNV hỗ trợ" : "View MCNV support"}">
           <div class="kpi-val" style="font-size:14px;color:#107C41;">${num(hhMcnv)} đ</div>
           <div class="kpi-lbl" style="font-size:11px;">${isViProf ? "Tiền MCNV hỗ trợ" : "MCNV Support"}</div>
         </div>
-        <div class="kpi clickable" style="padding:8px;border-left:3px solid #B45309;" onclick="${scrollBudgetSec}" title="${isViProf ? "Bấm xem chi tiết vốn đối ứng" : "View counterpart"}">
+        <div class="kpi clickable pp-funding-only" style="padding:8px;border-left:3px solid #B45309;" onclick="${scrollBudgetSec}" title="${isViProf ? "Bấm xem chi tiết vốn đối ứng" : "View counterpart"}">
           <div class="kpi-val" style="font-size:14px;color:#B45309;">${num(hhCp)} đ</div>
           <div class="kpi-lbl" style="font-size:11px;">${isViProf ? "Vốn đối ứng hộ" : "Counterpart"}</div>
         </div>
@@ -1805,9 +1821,9 @@ async function openProfile(id) {
       </dl></div>
       <div class="psec green" id="prof-budget-batches">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
-          <h4 style="margin:0;">💰 ${isViProf ? "Ngân sách Hỗ trợ & Vốn Đối ứng theo từng Đợt" : "Support & Counterpart Budget by Batch"}</h4>
+          <h4 style="margin:0;">${showFundProf ? `💰 ${isViProf ? "Ngân sách Hỗ trợ & Vốn Đối ứng theo từng Đợt" : "Support & Counterpart Budget by Batch"}` : `📋 ${isViProf ? "Kế hoạch Sinh kế theo từng Đợt" : "Livelihood Plans by Batch"}`}</h4>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" class="btn ghost sm" onclick="closeProfile();if(typeof openBudgetFiltered==='function')openBudgetFiltered('${escJs(hhBlk)}','');else go('propoor_budget');">📊 ${isViProf ? "Bảng Ngân sách Khối" : "Block Budget Ledger"}</button>
+            <button type="button" class="btn ghost sm pp-funding-only" onclick="closeProfile();if(typeof openBudgetFiltered==='function')openBudgetFiltered('${escJs(hhBlk)}','');else go('propoor_budget');">📊 ${isViProf ? "Bảng Ngân sách Khối" : "Block Budget Ledger"}</button>
             ${editable && typeof openHoPlanFormForHousehold === "function" ? `<button type="button" class="btn sm" onclick="openHoPlanFormForHousehold(${d.id})">+ ${isViProf ? "Thêm Đợt / Kế hoạch" : "Add Batch / Plan"}</button>` : ""}
           </div>
         </div>
@@ -1816,22 +1832,22 @@ async function openProfile(id) {
             <thead><tr>
               <th>${isViProf ? "Đợt hỗ trợ" : "Batch"}</th>
               <th>${isViProf ? "Mô hình" : "Model"}</th>
-              <th class="num">${isViProf ? "Tiền MCNV hỗ trợ" : "MCNV Support"}</th>
-              <th class="num">${isViProf ? "Vốn đối ứng" : "Counterpart"}</th>
-              <th class="num">${isViProf ? "Tổng kinh phí" : "Total Budget"}</th>
+              <th class="num pp-funding-only">${isViProf ? "Tiền MCNV hỗ trợ" : "MCNV Support"}</th>
+              <th class="num pp-funding-only">${isViProf ? "Vốn đối ứng" : "Counterpart"}</th>
+              <th class="num pp-funding-only">${isViProf ? "Tổng kinh phí" : "Total Budget"}</th>
               <th>${isViProf ? "Trạng thái" : "Status"}</th>
             </tr></thead>
             <tbody>
               ${batches.map(b => `<tr>
                 <td><span class="badge ok">${esc(b.batch_label || b.cycle_label || "—")}</span></td>
                 <td><b>${esc(b.category || d.model_type || "")}</b><div class="muted" style="font-size:11.5px;">${esc(b.model_title || "")}</div></td>
-                <td class="num" style="color:#107C41;font-weight:700;">${num(b.mcnv_support_vnd)} đ</td>
-                <td class="num" style="color:#B45309;font-weight:700;">${num(b.counterpart_vnd)} đ</td>
-                <td class="num" style="font-weight:800;">${num(b.total_invest_vnd)} đ</td>
+                <td class="num pp-funding-only" style="color:#107C41;font-weight:700;">${num(b.mcnv_support_vnd)} đ</td>
+                <td class="num pp-funding-only" style="color:#B45309;font-weight:700;">${num(b.counterpart_vnd)} đ</td>
+                <td class="num pp-funding-only" style="font-weight:800;">${num(b.total_invest_vnd)} đ</td>
                 <td><span class="badge">${esc(b.status || tv(d.status))}</span></td>
               </tr>`).join("")}
             </tbody>
-            <tfoot>
+            <tfoot class="pp-funding-only">
               <tr style="background:#F8FAFC;font-weight:800;">
                 <td colspan="2" style="text-align:right;">${isViProf ? "TỔNG CỘNG HỘ:" : "HOUSEHOLD TOTAL:"}</td>
                 <td class="num" style="color:#107C41;">${num(hhMcnv)} đ</td>
@@ -1854,7 +1870,7 @@ async function openProfile(id) {
               ${renderBatchRowsHtml(b)}
               <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
                 ${b.plan_id ? `<button type="button" class="btn sm" onclick="var pl=(window._profileLinkedPlans||{})[${b.plan_id}];if(pl&&typeof HO_P!=='undefined'){if(!HO_P.items.some(x=>x.id===pl.id))HO_P.items.push(pl);}if(typeof openHoPlanDetail==='function'){openHoPlanDetail(${b.plan_id});}else{go('ho_plans');}">🔍 ${isViProf ? "Xem toàn văn Kế hoạch & Rủi ro" : "Full Plan & Risks"}</button>` : ""}
-                ${b.plan_id && editable && typeof openHoPlanForm === "function" ? `<button type="button" class="btn ghost sm" onclick="var pl=(window._profileLinkedPlans||{})[${b.plan_id}];if(pl&&typeof HO_P!=='undefined'){if(!HO_P.items.some(x=>x.id===pl.id))HO_P.items.push(pl);}openHoPlanForm(${b.plan_id})">✏️ ${isViProf ? "Sửa Dự toán đợt này" : "Edit Batch Budget"}</button>` : ""}
+                ${b.plan_id && editable && typeof openHoPlanForm === "function" ? `<button type="button" class="btn ghost sm" onclick="var pl=(window._profileLinkedPlans||{})[${b.plan_id}];if(pl&&typeof HO_P!=='undefined'){if(!HO_P.items.some(x=>x.id===pl.id))HO_P.items.push(pl);}openHoPlanForm(${b.plan_id})">✏️ ${showFundProf ? (isViProf ? "Sửa Dự toán đợt này" : "Edit Batch Budget") : (isViProf ? "Sửa Kế hoạch đợt này" : "Edit Batch Plan")}</button>` : ""}
                 ${b.pdf_url ? `<button type="button" class="btn ghost sm" onclick="if(typeof openPdfViewerModal==='function'){openPdfViewerModal('${escJs(encodeURI(b.pdf_url))}','${escJs(b.model_title || d.beneficiary_woman_name || "Kế hoạch PDF")}');}else{window.open('${escJs(encodeURI(b.pdf_url))}','_blank');}">📄 PDF</button>` : ""}
                 ${b.doc_url ? `<a class="btn ghost sm" href="${esc(b.doc_url)}" target="_blank" rel="noopener">📝 Word</a>` : ""}
               </div>
@@ -1862,9 +1878,9 @@ async function openProfile(id) {
           }).join("")}
         ` : `<dl class="kv">
           ${kv("th_activity", esc(nm(d, "activity")))}
-          ${kv("money_budget", `<span style="color:#107C41;font-weight:700;">${num(hhMcnv)} đ</span>`)}
-          <dt>${isViProf ? "Vốn đối ứng" : "Counterpart"}</dt><dd><span style="color:#B45309;font-weight:700;">${num(hhCp)} đ</span> ${d.livelihood.counterpart_description ? `(${esc(d.livelihood.counterpart_description)})` : ""}</dd>
-          <dt>${isViProf ? "Tổng kinh phí" : "Total Budget"}</dt><dd><b>${num(hhTotal)} đ</b></dd>
+          ${showFundProf ? kv("money_budget", `<span style="color:#107C41;font-weight:700;">${num(hhMcnv)} đ</span>`) : ""}
+          ${showFundProf ? `<dt>${isViProf ? "Vốn đối ứng" : "Counterpart"}</dt><dd><span style="color:#B45309;font-weight:700;">${num(hhCp)} đ</span> ${d.livelihood.counterpart_description ? `(${esc(d.livelihood.counterpart_description)})` : ""}</dd>` : ""}
+          ${showFundProf ? `<dt>${isViProf ? "Tổng kinh phí" : "Total Budget"}</dt><dd><b>${num(hhTotal)} đ</b></dd>` : ""}
           ${kv("th_status", esc(tv(d.status)))}
         </dl>`}
       </div>
@@ -1909,7 +1925,7 @@ async function openProfile(id) {
           </tr>`).join("")}</tbody>
         </table></div>` : `<div class="muted">${esc(t("common_none"))}</div>`}
       </div>
-      <div class="psec"><h4>💰 ${getLang() === "vi" ? "Sổ Quỹ & Tài chính chi tiêu hộ" : "Household Financial Ledger"} (${(rel.finances || []).length})
+      <div class="psec pp-funding-only"><h4>💰 ${getLang() === "vi" ? "Sổ Quỹ & Tài chính chi tiêu hộ" : "Household Financial Ledger"} (${(rel.finances || []).length})
         ${editable ? `<button class="btn ghost sm" style="float:right" onclick="openHhChildFinModal(${d.id})">+ Ghi Thu / Chi</button>` : ""}
       </h4>
         ${(rel.finances || []).length ? `<div class="tbl-wrap"><table>
@@ -1919,7 +1935,7 @@ async function openProfile(id) {
           </tr>`).join("")}</tbody>
         </table></div>` : `<div class="muted">${esc(t("common_none"))}</div>`}
       </div>
-      <div class="psec"><h4>${esc(t("prof_sec_financials"))}
+      <div class="psec pp-funding-only"><h4>${esc(t("prof_sec_financials"))}
         ${editable ? `<button class="btn ghost sm" style="float:right" onclick="openSupportForm(${d.id})">${esc(t("btn_add_support"))}</button>` : ""}
       </h4>${d.support_packages.length ? d.support_packages.map(p => `
         <div class="rcard"><div class="rhead"><b>${esc(p.funding_source)}</b> <span class="badge b-mute">${esc(tv(p.disbursement_status))}</span>
@@ -2332,7 +2348,7 @@ function openHhForm(id) {
   $("f-womanhead").checked = h ? h.is_woman_headed : false;
   $("f-act").value = h ? h.activity_vi : "";
   $("f-act-en").value = h ? h.activity_en : "";
-  $("f-amount").value = h ? h.support_amount_vnd : 0;
+  $("f-amount").value = h ? (h.support_amount_vnd ?? 0) : 0;
   $("f-disb").value = (h && h.disbursement_status) || "Chưa giải ngân";
   $("f-counterpart-desc").value = h ? h.counterpart_description : "";
   $("f-status").value = h ? h.status : S.meta.statuses[0];
@@ -2568,7 +2584,7 @@ window.openMeQuickActionModal = async function (hhId) {
   } else if (editable && grp === "MN") {
     extraChips.push(`<button type="button" class="btn ghost sm" onclick="${closeMeQa}if(typeof MN!=='undefined'){MN.filterSchool='${h.id}';MN.tab='milk';}go('mn_milk')">🥛 ${vi ? "Ghi nhận Nấu sữa hạt" : "Nut Milk Log"}</button>`);
   }
-  extraChips.push(`<button type="button" class="btn ghost sm" onclick="${closeMeQa}openProfile(${h.id})">👤 ${vi ? "Hồ sơ & Dự toán hộ" : "Profile & Budget"}</button>`);
+  extraChips.push(`<button type="button" class="btn ghost sm" onclick="${closeMeQa}openProfile(${h.id})">👤 ${window.ppShowFunding() ? (vi ? "Hồ sơ & Dự toán hộ" : "Profile & Budget") : (vi ? "Hồ sơ hộ" : "Household Profile")}</button>`);
   extraChips.push(`<button type="button" class="btn ghost sm" onclick="${closeMeQa}focusHH(${h.id})">📍 ${vi ? "Xem trên Bản đồ" : "View on Map"}</button>`);
 
   const statusChips = `${issueBadges(h) || (h.monitored
@@ -2662,7 +2678,7 @@ window.openMeQuickActionModal = async function (hhId) {
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:8px;padding:7px 10px;font-size:12.5px;">
           <div>
             <b>📋 ${vi ? "Kế hoạch Hộ:" : "Household Plan:"}</b> ${esc(lp.model_title || lp.category)}
-            <span class="muted">(${esc(lp.cycle_label || "")} • MCNV ${num(lp.mcnv_support_vnd)} đ)</span>
+            <span class="muted">(${esc(lp.cycle_label || "")}<span class="pp-funding-only"> • MCNV ${num(lp.mcnv_support_vnd)} đ</span>)</span>
           </div>
           <button type="button" class="btn ghost sm" onclick="${closeMeQa}if(typeof openHoPlanDetail==='function'){openHoPlanDetail(${lp.id});}else{openBlockView('HO','ho_plans');}">${vi ? "Mở Kế hoạch Hộ →" : "Open Plan →"}</button>
         </div>`).join("");
@@ -2742,10 +2758,10 @@ async function renderReports() {
     </td>
     <td class="num">${v.count}</td>
     <td class="num">${v.monitored}</td>
-    <td class="num">${num(v.budget_m)}</td>
-    <td class="num">${num(v.delivered_m)}</td>
+    <td class="num pp-funding-only">${num(v.budget_m)}</td>
+    <td class="num pp-funding-only">${num(v.delivered_m)}</td>
   </tr>`).join("") +
-    `<tr style="font-weight:800;background:var(--g-soft)" data-no-detail="1"><td colspan="2">${esc(t("common_total"))}</td><td class="num">${tot.c}</td><td class="num">${tot.m}</td><td class="num">${num(Math.round(tot.b * 100) / 100)}</td><td class="num">${num(Math.round(tot.d * 100) / 100)}</td></tr>`;
+    `<tr style="font-weight:800;background:var(--g-soft)" data-no-detail="1"><td colspan="2">${esc(t("common_total"))}</td><td class="num">${tot.c}</td><td class="num">${tot.m}</td><td class="num pp-funding-only">${num(Math.round(tot.b * 100) / 100)}</td><td class="num pp-funding-only">${num(Math.round(tot.d * 100) / 100)}</td></tr>`;
 }
 
 async function downloadFile(path, name) {
@@ -3980,20 +3996,23 @@ function printHouseholdSummaryPdf() {
   if (!d) return;
   const w = window.open("", "_blank");
   if (!w) return;
+  const showFundPrint = window.ppShowFunding();
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(d.smart_id)}</title>
     <style>body{font-family:Arial,sans-serif;padding:20px;font-size:12.5px;color:#0F172A;}h2,h3{color:#1B5E20;margin:12px 0 6px;}table{width:100%;border-collapse:collapse;margin-bottom:10px;}th,td{border:1px solid #CBD5E1;padding:5px 7px;text-align:left;}th{background:#F1F5F9;}</style>
     </head><body>
     <h2>HỒ SƠ TỔNG HỢP THÀNH VIÊN: ${esc(d.smart_id)} — ${esc(d.beneficiary_woman_name || d.head_name)}</h2>
-    <p><b>Chủ hộ:</b> ${esc(d.head_name)} | <b>Thôn/Xã:</b> ${esc(nm(d, "village"))}, ${esc(nm(d, "commune"))} | <b>Mô hình:</b> ${esc(d.model_type)} | <b>MCNV hỗ trợ:</b> ${num(d.support_amount_vnd)} đ</p>
+    <p><b>Chủ hộ:</b> ${esc(d.head_name)} | <b>Thôn/Xã:</b> ${esc(nm(d, "village"))}, ${esc(nm(d, "commune"))} | <b>Mô hình:</b> ${esc(d.model_type)}${showFundPrint ? ` | <b>MCNV hỗ trợ:</b> ${num(d.support_amount_vnd)} đ` : ""}</p>
     <h3>1. Kế hoạch Sản xuất (${plans.length})</h3>
-    ${plans.length ? `<table><thead><tr><th>Loại hình</th><th>Mô hình</th><th>MCNV</th><th>Đối ứng</th><th>Tổng</th></tr></thead><tbody>${plans.map(p => `<tr><td>${esc(p.category)}</td><td>${esc(p.model_title)}</td><td>${num(p.mcnv_support_vnd)}</td><td>${num(p.counterpart_vnd)}</td><td>${num(p.total_invest_vnd)}</td></tr>`).join("")}</tbody></table>` : "<p>Chưa có</p>"}
+    ${plans.length ? (showFundPrint
+      ? `<table><thead><tr><th>Loại hình</th><th>Mô hình</th><th>MCNV</th><th>Đối ứng</th><th>Tổng</th></tr></thead><tbody>${plans.map(p => `<tr><td>${esc(p.category)}</td><td>${esc(p.model_title)}</td><td>${num(p.mcnv_support_vnd)}</td><td>${num(p.counterpart_vnd)}</td><td>${num(p.total_invest_vnd)}</td></tr>`).join("")}</tbody></table>`
+      : `<table><thead><tr><th>Loại hình</th><th>Mô hình</th><th>Chu kỳ</th></tr></thead><tbody>${plans.map(p => `<tr><td>${esc(p.category)}</td><td>${esc(p.model_title)}</td><td>${esc(p.cycle_label || "—")}</td></tr>`).join("")}</tbody></table>`) : "<p>Chưa có</p>"}
     <h3>2. Tập huấn (${(rel.trainings || []).length}) &amp; 3. Tài sản (${(rel.assets || []).length}) &amp; 4. Nhật ký (${(rel.diaries || []).length})</h3>
     <table><thead><tr><th>Nhóm</th><th>Ngày</th><th>Nội dung</th><th>SL</th><th>Giá trị</th><th>Trạng thái</th></tr></thead><tbody>
       ${[...(rel.trainings || []).map(x => ({ ...x, _g: "Tập huấn" })), ...(rel.assets || []).map(x => ({ ...x, _g: "Tài sản" })), ...(rel.diaries || []).map(x => ({ ...x, _g: "Nhật ký" }))].map(x => `<tr><td>${x._g}</td><td>${esc(x.log_date)}</td><td>${esc(x.item_name)}</td><td>${x.quantity} ${esc(x.unit)}</td><td>${num(x.value_vnd)} đ</td><td>${esc(x.status)}</td></tr>`).join("") || "<tr><td colspan='6'>Chưa có</td></tr>"}
     </tbody></table>
-    <h3>5. Sổ Quỹ Tài chính hộ (${(rel.finances || []).length})</h3>
-    <table><thead><tr><th>Ngày</th><th>Loại</th><th>Hạng mục</th><th>Số tiền</th></tr></thead><tbody>${(rel.finances || []).map(f => `<tr><td>${esc(f.entry_date)}</td><td>${f.direction === "in" ? "Thu" : "Chi"}</td><td>${esc(f.category)}</td><td>${num(f.amount_vnd)} đ</td></tr>`).join("") || "<tr><td colspan='4'>Chưa có</td></tr>"}</tbody></table>
-    <h3>6. Giám sát &amp; Đánh giá M&amp;E (${(d.rounds || []).length} đợt)</h3>
+    ${showFundPrint ? `<h3>5. Sổ Quỹ Tài chính hộ (${(rel.finances || []).length})</h3>
+    <table><thead><tr><th>Ngày</th><th>Loại</th><th>Hạng mục</th><th>Số tiền</th></tr></thead><tbody>${(rel.finances || []).map(f => `<tr><td>${esc(f.entry_date)}</td><td>${f.direction === "in" ? "Thu" : "Chi"}</td><td>${esc(f.category)}</td><td>${num(f.amount_vnd)} đ</td></tr>`).join("") || "<tr><td colspan='4'>Chưa có</td></tr>"}</tbody></table>` : ""}
+    <h3>${showFundPrint ? "6" : "5"}. Giám sát &amp; Đánh giá M&amp;E (${(d.rounds || []).length} đợt)</h3>
     <table><thead><tr><th>Đợt</th><th>Ngày</th><th>Tiến độ</th><th>Tình trạng</th><th>Ghi chú</th></tr></thead><tbody>${(d.rounds || []).map(r => `<tr><td>Đợt ${r.round_number}</td><td>${esc(r.monitoring_date)}</td><td>${r.progress_percent}%</td><td>${esc(r.health_status)}</td><td>${esc(r.notes)}</td></tr>`).join("") || "<tr><td colspan='5'>Chưa có</td></tr>"}</tbody></table>
     <script>window.onload=function(){window.print();}</script></body></html>`);
   w.document.close();
@@ -4203,7 +4222,7 @@ window.setApkUpdateFreq = function (val) {
   toast(getLang() === "vi" ? "Đã lưu lịch kiểm tra cập nhật" : "Update schedule saved");
 };
 
-const APP_WEB_VERSION = 185;
+const APP_WEB_VERSION = 186;
 window.APP_WEB_VERSION = APP_WEB_VERSION;
 window.PP_ICO_FILTER = `<svg class="pp-ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>`;
 window.PP_ICO_EXCEL = `<svg class="pp-ico-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2" width="18" height="20" rx="3" fill="#107C41"/><path d="M8 8l8 8M16 8l-8 8" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round"/></svg>`;

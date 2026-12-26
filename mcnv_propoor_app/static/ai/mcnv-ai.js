@@ -61,12 +61,13 @@
         const village = en ? (d.village_en || d.village_vi || d.village || "-") : (d.village_vi || d.village_name || d.village || "-");
         const commune = en ? (d.commune_en || d.commune_vi || d.commune || "-") : (d.commune_vi || d.commune_name || d.commune || "-");
         const rounds = Array.isArray(d.rounds) ? d.rounds.length : (d.round_count || 0);
+        const showFund = typeof window.ppShowFunding === "function" ? window.ppShowFunding() : true;
         const lines = en ? [
           `HOUSEHOLD ${d.smart_id || ""} — ${d.head_name || "Unknown"}:`,
           `• Beneficiary woman: ${d.beneficiary_woman_name || "-"}`,
           `• Location: ${village} / ${commune}`,
           `• Livelihood model: ${d.model_type || "-"}`,
-          `• Support budget: ${fmtNum(d.support_amount_vnd)} VND`,
+          ...(showFund ? [`• Support budget: ${fmtNum(d.support_amount_vnd)} VND`] : []),
           `• Verification: ${d.verified ? "Verified" : "Not verified"}`,
           `• GPS: ${gps}`,
           `• Monitoring rounds recorded: ${rounds}`
@@ -75,12 +76,12 @@
           `• Phụ nữ thụ hưởng: ${d.beneficiary_woman_name || "-"}`,
           `• Địa bàn: ${village} / ${commune}`,
           `• Mô hình sinh kế: ${d.model_type || "-"}`,
-          `• Định mức hỗ trợ: ${fmtNum(d.support_amount_vnd)} VNĐ`,
+          ...(showFund ? [`• Định mức hỗ trợ: ${fmtNum(d.support_amount_vnd)} VNĐ`] : []),
           `• Trạng thái xác minh: ${d.verified ? "Đã xác minh" : "Chưa xác minh"}`,
           `• Tọa độ: ${gps}`,
           `• Số đợt giám sát đã ghi nhận: ${rounds}`
         ];
-        if (d.livelihood && d.livelihood.disbursement_status) {
+        if (showFund && d.livelihood && d.livelihood.disbursement_status) {
           lines.push(en ? `• Disbursement: ${d.livelihood.disbursement_status}` : `• Giải ngân: ${d.livelihood.disbursement_status}`);
         }
         return lines.join("\n");
@@ -98,12 +99,13 @@
             ? "KPI data is still loading. Please wait until the dashboard finishes loading and try again."
             : "Dữ liệu KPI chưa nạp xong. Bạn vui lòng đợi trang tải xong bảng điều khiển rồi thử lại.";
         }
+        const showFund = typeof window.ppShowFunding === "function" ? window.ppShowFunding() : true;
         if (en) {
           return (
             "MCNV PRO-POOR M&E PROJECT OVERVIEW:\n" +
             `• Total households: ${fmtNum(k.total_households)} / target ${fmtNum(k.target_households)}\n` +
             `• Verified: ${fmtNum(k.verified_households)} / ${fmtNum(k.total_households)}\n` +
-            `• Total support budget: ${fmtNum(k.total_budget_m)}M VND\n` +
+            (showFund ? `• Total support budget: ${fmtNum(k.total_budget_m)}M VND\n` : "") +
             `• Women-headed households: ${k.woman_headed_pct}%\n` +
             `• Monitored: ${fmtNum(k.monitored_households)} | Pending: ${fmtNum(k.not_monitored_households)}\n` +
             `• Delayed: ${fmtNum(k.delayed_households)} | Risk alerts: ${fmtNum(k.risk_alerts)}\n` +
@@ -114,7 +116,7 @@
           "TỔNG QUAN DỰ ÁN MCNV PRO-POOR M&E:\n" +
           `• Tổng số hộ: ${fmtNum(k.total_households)} / mục tiêu ${fmtNum(k.target_households)} hộ\n` +
           `• Đã xác minh: ${fmtNum(k.verified_households)} / ${fmtNum(k.total_households)} hộ\n` +
-          `• Tổng ngân sách hỗ trợ: ${fmtNum(k.total_budget_m)} triệu VNĐ\n` +
+          (showFund ? `• Tổng ngân sách hỗ trợ: ${fmtNum(k.total_budget_m)} triệu VNĐ\n` : "") +
           `• Tỷ lệ hộ do phụ nữ làm chủ: ${k.woman_headed_pct}%\n` +
           `• Đã giám sát M&E: ${fmtNum(k.monitored_households)} | Chưa giám sát: ${fmtNum(k.not_monitored_households)}\n` +
           `• Chậm tiến độ: ${fmtNum(k.delayed_households)} | Cảnh báo rủi ro: ${fmtNum(k.risk_alerts)}\n` +

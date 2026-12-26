@@ -169,7 +169,7 @@
               <div><b>Nhân sự tham gia:</b> ${esc(a.participants || "Cán bộ dự án, Trưởng thôn, Hộ dân")}</div>
               <div><b>Chỉ số áp dụng:</b> <code>${esc(a.indicator_codes || "—")}</code></div>
             </div>
-            <div class="card" style="background:#F0FDF4;padding:10px 12px;border-color:#C6D6CC;">
+            <div class="card pp-funding-only" style="background:#F0FDF4;padding:10px 12px;border-color:#C6D6CC;">
               <div><b>Ngân sách dự toán (${esc(a.budget_source)}):</b> <b style="color:#107C41;">${moneyVal(a.budget_planned)}</b></div>
               <div><b>Thực chi / Giải ngân:</b> <b>${moneyVal(a.budget_actual)}</b> (${disbPct}%)</div>
             </div>
@@ -241,6 +241,7 @@
       const totFin = finItems.filter(x => x.team_id === tm.id).reduce((s, x) => s + (x.amount_vnd || 0), 0) + hhBudget;
       const totDays = Math.round(attItems.filter(x => x.team_id === tm.id).reduce((s, x) => s + (Number(x.work_days) || 0.5), 0) * 100) / 100;
       const cover = thtCoverFor(tm, idx);
+      const showFundCard = typeof window.ppShowFunding === "function" ? window.ppShowFunding() : true;
       return `
         <div class="pp-portal-card" role="button" tabindex="0" onclick="OPS.selectedTeamId=${tm.id};OPS.singleTeamMode=true;OPS.thtSection=null;OPS.tab='tht';go('dashboard');">
           <div class="pp-portal-cover">
@@ -250,7 +251,7 @@
             <div class="pp-portal-title">${esc(thtName(tm))}</div>
             <div class="pp-portal-stats">
               <div><b>${hhCnt}</b><span>${en ? "Members" : "Hộ tham gia"}</span></div>
-              <div><b>${tm.can_view_private === false ? (en ? "Private" : "Nội bộ") : (totFin > 0 ? Math.round(totFin / 1e6) + "M" : totDays + (en ? "d" : "c"))}</b><span>${tm.can_view_private === false ? (en ? "Team Only" : "Riêng tư tổ") : (totFin > 0 ? (en ? "Finance (VND)" : "Tài chính (VNĐ)") : (en ? "Workdays" : "Ngày công"))}</span></div>
+              <div><b>${tm.can_view_private === false ? (en ? "Private" : "Nội bộ") : (showFundCard && totFin > 0 ? Math.round(totFin / 1e6) + "M" : totDays + (en ? "d" : "c"))}</b><span>${tm.can_view_private === false ? (en ? "Team Only" : "Riêng tư tổ") : (showFundCard && totFin > 0 ? (en ? "Finance (VND)" : "Tài chính (VNĐ)") : (en ? "Workdays" : "Ngày công"))}</span></div>
             </div>
           </div>
         </div>`;
@@ -415,10 +416,12 @@
     const pdfDoc = (docRes.documents || []).find(d => (d.file_url || "").toLowerCase().endsWith(".pdf"));
 
     const en = isEn();
+    const showFundOps = typeof window.ppShowFunding === "function" ? window.ppShowFunding() : true;
+    if (!showFundOps && OPS.thtSection === "fin") OPS.thtSection = null;
     const bySrc = fs.by_source || {};
     const hasChartData = ((bySrc.project || 0) + (bySrc.family || 0) + (bySrc.tht || 0)) > 0;
     const attSum = attRes.summary || {};
-    const secMenus = en ? [
+    const secMenus = (en ? [
       { id: "staff", icon: "👥", title: "1. Members", sub: `${contractMembers.length} members (${hhGroupCount} HH)` },
       { id: "att", icon: "⏱️", title: "2. Attendance", sub: `${attSum.total_hours || 0}h (${attSum.total_days || 0}d)` },
       { id: "prod", icon: "🌱", title: "3. Production", sub: `${prodItems.length} logs` },
@@ -434,7 +437,7 @@
       { id: "plan", icon: "📅", title: "5. Kế hoạch", sub: `${thtActs.length} hoạt động` },
       { id: "asset", icon: "🚜", title: "6. Tài sản", sub: `${assetItems.length} tài sản` },
       { id: "doc", icon: "📁", title: "7. Tài liệu", sub: `${(docRes.documents || []).length} hồ sơ` },
-    ];
+    ]).filter(m => showFundOps || m.id !== "fin");
 
     const secHeaderNav = OPS.thtSection ? `
       <div class="card pp-tht-secnav" style="padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
@@ -538,18 +541,18 @@
           <!-- 1. DANH SÁCH NHÂN SỰ -->
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
-              <h3 style="margin:0;color:#1B5E20;">1. ${en ? "Members & Capital" : "Danh sách Nhân sự & Vốn góp"} (${contractMembers.length} ${en ? "members" : "thành viên"} • ${hhGroupCount} ${en ? (isMultiPerHh ? "HH (2/family)" : "HH (1/family)") : (isMultiPerHh ? "hộ, 2 người/hộ" : "hộ, 1 người/hộ")})</h3>
+              <h3 style="margin:0;color:#1B5E20;">1. ${showFundOps ? (en ? "Members & Capital" : "Danh sách Nhân sự & Vốn góp") : (en ? "Members" : "Danh sách Nhân sự")} (${contractMembers.length} ${en ? "members" : "thành viên"} • ${hhGroupCount} ${en ? (isMultiPerHh ? "HH (2/family)" : "HH (1/family)") : (isMultiPerHh ? "hộ, 2 người/hộ" : "hộ, 1 người/hộ")})</h3>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 <button type="button" class="btn ghost sm" onclick="setThtSection('att')">⏱️ ${en ? "Open Attendance" : "Mở Chấm công & Tham gia"}</button>
-                <button type="button" class="btn ghost sm" onclick="setThtSection('fin')">💰 ${en ? "Open Financial Ledger" : "Xem Nhật ký Tài chính"}</button>
+                <button type="button" class="btn ghost sm pp-funding-only" onclick="setThtSection('fin')">💰 ${en ? "Open Financial Ledger" : "Xem Nhật ký Tài chính"}</button>
                 ${can("edit", "create") ? `<button type="button" class="btn ghost sm" onclick="openTeamEditModal(${team.id})">+ ${en ? "Select Households" : "Chọn hộ tham gia"}</button>` : ""}
               </div>
             </div>
             ${memberHhs.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">${memberHhs.map(h => `<span class="badge">${esc(h.smart_id)} — ${esc(h.head_name)}</span>`).join("")}</div>` : ""}
             ${contractMembers.length ? `
-              <div style="font-weight:700;color:#1B5E20;margin-bottom:6px;font-size:13px;">📋 ${en ? "Click any member to view KPI, capital contribution & activities" : "Bảng Nhân sự & Ngân sách đóng góp (Bấm vào từng người để xem chi tiết & KPI)"}</div>
+              <div style="font-weight:700;color:#1B5E20;margin-bottom:6px;font-size:13px;">📋 ${showFundOps ? (en ? "Click any member to view KPI, capital contribution & activities" : "Bảng Nhân sự & Ngân sách đóng góp (Bấm vào từng người để xem chi tiết & KPI)") : (en ? "Click any member to view profile & activities" : "Bảng Nhân sự Tổ hợp tác (Bấm vào từng người để xem chi tiết)")}</div>
               <table style="margin-bottom:14px;">
-                <thead><tr><th>#</th><th>${en ? "Full Name" : "Họ và tên"}</th><th>${en ? "Birth" : "Ngày sinh"}</th><th>${en ? "Gender" : "Giới tính"}</th><th>${en ? "Position / Household" : "Chức danh / Hộ"}</th><th class="num">${en ? "Cash Contrib (VND)" : "Tiền mặt góp (VNĐ)"}</th><th>${en ? "In-kind / Labor" : "Hiện vật / Lao động"}</th><th class="num">%</th><th></th></tr></thead>
+                <thead><tr><th>#</th><th>${en ? "Full Name" : "Họ và tên"}</th><th>${en ? "Birth" : "Ngày sinh"}</th><th>${en ? "Gender" : "Giới tính"}</th><th>${en ? "Position / Household" : "Chức danh / Hộ"}</th><th class="num pp-funding-only">${en ? "Cash Contrib (VND)" : "Tiền mặt góp (VNĐ)"}</th><th>${en ? "In-kind / Labor" : "Hiện vật / Lao động"}</th><th class="num pp-funding-only">%</th><th></th></tr></thead>
                 <tbody>
                   ${contractMembers.map((m, idx) => {
                     const contrib = parseContrib(m.role_in_model);
@@ -562,9 +565,9 @@
                       <td>${esc(dob)}</td>
                       <td>${esc(m.gender || "")}</td>
                       <td><span class="badge ${m.relation && !/^Thành viên/i.test(m.relation) ? "ok" : ""}">${esc(m.relation)}</span></td>
-                      <td class="num"><b style="color:#107C41;">${moneyVal(contrib)}</b></td>
+                      <td class="num pp-funding-only"><b style="color:#107C41;">${moneyVal(contrib)}</b></td>
                       <td style="font-size:12px;">${esc(inKind)}</td>
-                      <td class="num">${pct}%</td>
+                      <td class="num pp-funding-only">${pct}%</td>
                       <td><button type="button" class="btn ghost sm" onclick="event.stopPropagation();openThtMemberModal(${idx})">🔍 ${en ? "Detail" : "Chi tiết"}</button></td>
                     </tr>`;
                   }).join("")}
@@ -639,13 +642,13 @@
               <button type="button" class="btn ghost sm" onclick="go('propoor_plan')">Mở trang Kế hoạch</button>
             </div>
             <table>
-              <thead><tr><th>Mã</th><th>Hoạt động</th><th>Thời gian</th><th class="num">Dự toán</th><th>Trạng thái</th><th></th></tr></thead>
+              <thead><tr><th>Mã</th><th>Hoạt động</th><th>Thời gian</th><th class="num pp-funding-only">Dự toán</th><th>Trạng thái</th><th></th></tr></thead>
               <tbody>
                 ${thtActs.map(a => `<tr class="clickable" onclick="openPlanDetailModal(${a.id})">
                   <td><b>${esc(a.code)}</b></td>
                   <td><b>${esc(a.title_vi)}</b></td>
                   <td>${esc(a.start_date)} → ${esc(a.end_date)}</td>
-                  <td class="num">${moneyVal(a.budget_planned)}</td>
+                  <td class="num pp-funding-only">${moneyVal(a.budget_planned)}</td>
                   <td><span class="badge">${esc(a.status)}</span></td>
                   <td onclick="event.stopPropagation()"><button type="button" class="btn ghost sm" onclick="openPlanDetailModal(${a.id})">🔍 Chi tiết</button></td>
                 </tr>`).join("") || `<tr><td colspan="6" class="empty">Chưa có kế hoạch riêng</td></tr>`}
@@ -807,8 +810,8 @@
             <button class="x-btn" onclick="closeDynModal()">✕</button>
           </div>
           <div class="kpi-grid" style="margin-bottom:12px;">
-            <div class="kpi"><div class="kpi-val" style="color:#107C41;">${moneyVal(contrib)}</div><div class="kpi-lbl">${en ? "Capital Contribution KPI" : "KPI Ngân sách đóng góp"}</div></div>
-            <div class="kpi"><div class="kpi-val">${pct}%</div><div class="kpi-lbl">${en ? "Share of Member Capital" : "Tỷ trọng vốn góp"}</div></div>
+            <div class="kpi pp-funding-only"><div class="kpi-val" style="color:#107C41;">${moneyVal(contrib)}</div><div class="kpi-lbl">${en ? "Capital Contribution KPI" : "KPI Ngân sách đóng góp"}</div></div>
+            <div class="kpi pp-funding-only"><div class="kpi-val">${pct}%</div><div class="kpi-lbl">${en ? "Share of Member Capital" : "Tỷ trọng vốn góp"}</div></div>
             <div class="kpi"><div class="kpi-val">${myDays}</div><div class="kpi-lbl">${en ? "Workdays Logged" : "Ngày công tham gia"}</div></div>
           </div>
           <div class="card" style="background:#F8FAFC;margin-bottom:10px;font-size:13.5px;line-height:1.6;">
@@ -819,7 +822,7 @@
             <div><b>${en ? "Phone:" : "Số điện thoại:"}</b> ${esc(m.phone || "Đang cập nhật")} • <b>Cam kết góp vốn:</b> 25/09/2026</div>
             <div style="margin-top:6px;padding-top:6px;border-top:1px solid #E2E8F0;"><b>${en ? "Role & Activities (Contract):" : "Nội dung hoạt động & Nhiệm vụ theo Hợp đồng:"}</b><br>${esc(duty)}</div>
           </div>
-          <div class="card" style="margin-bottom:10px;">
+          <div class="card pp-funding-only" style="margin-bottom:10px;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
               <b style="color:#1B5E20;">💰 ${en ? "Linked Financial Entries" : "Bút toán kết nối trong Nhật ký Tài chính"} (${myFin.length})</b>
               <button type="button" class="btn ghost sm" onclick="closeDynModal();setThtSection('fin')">${en ? "Open Financial Logbook" : "Mở Nhật ký Tài chính"}</button>
@@ -910,13 +913,13 @@
           </table>
         </div>
 
-        <div class="card">
+        <div class="card pp-funding-only">
           <h3 style="margin-top:0;">📊 Biểu đồ Đầu tư Dự án vs Gia đình</h3>
           <canvas id="ops-inv-chart" height="180"></canvas>
         </div>
       </div>
 
-      <div class="card" style="margin-bottom:12px;">
+      <div class="card pp-funding-only" style="margin-bottom:12px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
           <h3 style="margin:0;">3. Nhật ký Tài chính Hộ (Financial Logbook) — Thu: ${moneyVal(fs.total_in)} | Chi: ${moneyVal(fs.total_out)}</h3>
           ${can("create", "edit") ? `<button type="button" class="btn sm" onclick="openFinModal('HO', ${hh.id}, null)">+ Ghi thu/chi hộ</button>` : ""}
@@ -1117,7 +1120,7 @@
           <button type="button" class="btn ghost sm" onclick="go('propoor_plan')">Mở trang Kế hoạch đầy đủ</button>
         </div>
         <table>
-          <thead><tr><th>Mã</th><th>Tên hoạt động / Đầu mục</th><th>Thời gian</th><th class="num">Dự toán</th><th class="num">Giải ngân</th><th class="num">% GN</th><th>Chi tiết</th></tr></thead>
+          <thead><tr><th>Mã</th><th>Tên hoạt động / Đầu mục</th><th>Thời gian</th><th class="num pp-funding-only">Dự toán</th><th class="num pp-funding-only">Giải ngân</th><th class="num pp-funding-only">% GN</th><th>Chi tiết</th></tr></thead>
           <tbody>
             ${acts.map(a => {
               const pct = a.budget_planned > 0 ? Math.round((a.budget_actual || 0) * 100 / a.budget_planned) : 0;
@@ -1125,9 +1128,9 @@
                 <td><b>${esc(a.code)}</b></td>
                 <td><b>${esc(a.title_vi)}</b></td>
                 <td>${esc(a.start_date)} → ${esc(a.end_date)}</td>
-                <td class="num">${moneyVal(a.budget_planned)}</td>
-                <td class="num">${moneyVal(a.budget_actual)}</td>
-                <td class="num"><b>${pct}%</b></td>
+                <td class="num pp-funding-only">${moneyVal(a.budget_planned)}</td>
+                <td class="num pp-funding-only">${moneyVal(a.budget_actual)}</td>
+                <td class="num pp-funding-only"><b>${pct}%</b></td>
                 <td onclick="event.stopPropagation()"><button type="button" class="btn ghost sm" onclick="openPlanDetailModal(${a.id})">🔍 Xem chi tiết</button></td>
               </tr>`;
             }).join("")}

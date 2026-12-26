@@ -176,10 +176,14 @@ async function openArchived() {
 // ---------------------------------------------------------------- data checks
 async function renderQuality() {
   const data = await api("/api/data-quality");
-  const chosen = S.qualityCode || "";
-  const codes = Object.keys(data.counts);
+  const showFund = typeof window.ppShowFunding === "function" ? window.ppShowFunding() : true;
+  const hiddenCodes = showFund ? new Set() : new Set(["over_budget", "no_budget"]);
+  const chosen = hiddenCodes.has(S.qualityCode) ? "" : (S.qualityCode || "");
+  const codes = Object.keys(data.counts).filter(c => !hiddenCodes.has(c));
   $("q-filters").innerHTML = codes.map(c => `<button class="btn sm ${chosen === c ? "" : "ghost"}" onclick="pickQuality('${c}')">${esc(t("q_" + c))} (${data.counts[c]})</button>`).join("");
-  const rows = data.items.filter(i => !chosen || i.codes.includes(chosen));
+  const rows = data.items
+    .map(i => ({ ...i, codes: (i.codes || []).filter(c => !hiddenCodes.has(c)) }))
+    .filter(i => i.codes.length && (!chosen || i.codes.includes(chosen)));
   $("q-body").innerHTML = rows.length ? rows.map(i => `<tr class="clickable" onclick="openProfile(${i.id})"><td><b>${esc(i.smart_id)}</b></td><td>${esc(nm(i, "village"))}</td><td>${esc(i.head_name)}</td>
     <td>${i.codes.map(c => `<span class="badge ${["woman_name_suspect", "over_budget", "duplicate_name"].includes(c) ? "b-bad" : "b-warn"}">${esc(t("q_" + c))}</span>`).join(" ")}</td></tr>`).join("")
     : `<tr><td colspan="4" class="empty">${esc(t("q_none"))}</td></tr>`;

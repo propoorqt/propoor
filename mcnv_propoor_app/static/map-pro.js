@@ -1781,7 +1781,7 @@
       <div><b>${_esc(h.head_name)}</b> • ${_esc(global.nm(h, "village"))}</div>
       <div class="muted">${_esc(global.t("th_woman"))}: ${_esc(h.beneficiary_woman_name)}</div>
       <div><i>${_esc(global.nm(h, "activity"))}</i></div>
-      <div>${_esc(global.t("th_budget"))}: <b>${global.num(h.support_amount_vnd)}</b></div>
+      <div class="pp-funding-only">${_esc(global.t("th_budget"))}: <b>${global.num(h.support_amount_vnd)}</b></div>
       <div>${_esc(global.t("th_progress"))}: ${h.progress}%${global.progBar(h.progress)}</div>
       <div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap;font-size:11.5px;">
         ${h.verified ? `<span class="badge b-ok">${_esc(global.t("f_ver_yes"))}</span>` : `<span class="badge b-mute">${_esc(global.t("f_ver_no"))}</span>`}

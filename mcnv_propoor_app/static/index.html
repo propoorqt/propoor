@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.css" />
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.Default.css" />
   <script src="/static/vendor/leaflet.markercluster.js"></script>
-  <script src="/static/i18n.js?v=20261226-185"></script>
+  <script src="/static/i18n.js?v=20261226-186"></script>
   <style>
     :root {
       --g: #1B5E20;
@@ -3351,10 +3351,14 @@
       }
       #de-ind-tbl input { font-size: 15px !important; padding: 7px 8px !important; background: #FFFFFF; }
     }
+    /* Reversible feature flag: hide all funding/grant & counterpart amounts without deleting code/data */
+    body.pp-hide-funding .pp-funding-only { display: none !important; }
+    body.pp-hide-funding .pp-portal-stats.pp-portal-stats-single { grid-template-columns: 1fr; }
+    body.pp-hide-funding .pp-portal-stats.pp-portal-stats-single > div:first-child { border-right: none; }
   </style>
 </head>
 
-<body>
+<body class="pp-hide-funding">
   <header class="topbar pp-pro-topbar">
     <div class="brand">
       <button class="btn-top" id="nav-toggle" onclick="toggleNav()">☰</button>
@@ -3626,7 +3630,7 @@
                     <th data-i18n="th_head"></th>
                     <th data-i18n="th_woman"></th>
                     <th data-i18n="th_activity"></th>
-                    <th class="num" data-i18n="th_budget"></th>
+                    <th class="num pp-funding-only" data-i18n="th_budget"></th>
                     <th data-i18n="th_status"></th>
                     <th data-i18n="th_progress"></th>
                   </tr>
@@ -3681,8 +3685,8 @@
                 <th data-i18n="th_woman"></th>
                 <th data-i18n="th_photo_phone">Ảnh &amp; SĐT</th>
                 <th data-i18n="th_activity"></th>
-                <th class="num" data-i18n="th_budget"></th>
-                <th class="num" data-i18n="th_delivered"></th>
+                <th class="num pp-funding-only" data-i18n="th_budget"></th>
+                <th class="num pp-funding-only" data-i18n="th_delivered"></th>
                 <th data-i18n="th_status"></th>
                 <th class="ctr" data-i18n="th_verified"></th>
                 <th class="ctr" data-i18n="th_gps"></th>
@@ -3755,8 +3759,8 @@
                   <th data-i18n="th_village"></th>
                   <th class="num" data-i18n="kpi_hh_target"></th>
                   <th class="num" data-i18n="chart_monitored"></th>
-                  <th class="num" data-i18n="kpi_budget_m"></th>
-                  <th class="num" data-i18n="kpi_delivered_m"></th>
+                  <th class="num pp-funding-only" data-i18n="kpi_budget_m"></th>
+                  <th class="num pp-funding-only" data-i18n="kpi_delivered_m"></th>
                 </tr>
               </thead>
               <tbody id="rep-body"></tbody>
@@ -4033,10 +4037,10 @@
               maxlength="200"></div>
           <div class="full"><label class="fl" data-i18n="fm_activity_en"></label><input type="text" id="f-act-en"
               maxlength="200"></div>
-          <div><label class="fl" data-i18n="fm_amount"></label><input type="number" id="f-amount" min="0" step="1000"
+          <div class="pp-funding-only"><label class="fl" data-i18n="fm_amount"></label><input type="number" id="f-amount" min="0" step="1000"
               value="7000000" required></div>
-          <div><label class="fl" data-i18n="fm_disb"></label><select id="f-disb"></select></div>
-          <div class="full"><label class="fl" data-i18n="fm_counterpart"></label><input type="text" id="f-counterpart-desc"
+          <div class="pp-funding-only"><label class="fl" data-i18n="fm_disb"></label><select id="f-disb"></select></div>
+          <div class="full pp-funding-only"><label class="fl" data-i18n="fm_counterpart"></label><input type="text" id="f-counterpart-desc"
               maxlength="500"></div>
           <div id="f-status-wrap"><label class="fl" data-i18n="fm_status"></label><select id="f-status"></select></div>
           <div class="full"><label><input type="checkbox" id="f-verified"> <span data-i18n="fm_verified"></span></label>
@@ -4054,7 +4058,7 @@
               <option value="NT" data-i18n="blk_nt">SX&amp;KD Nông Trại</option>
               <option value="MN" data-i18n="blk_mn">Trường Mầm non</option>
             </select></div>
-          <div class="full" id="f-support-wrap" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+          <div class="full pp-funding-only" id="f-support-wrap" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
             <div class="full muted" style="font-size:12px;grid-column:1/-1" data-i18n="fm_initial_support_hint"></div>
             <div><label class="fl" data-i18n="fm_fund_source"></label><input type="text" id="f-fund-source"
                 maxlength="120"></div>
@@ -4362,23 +4366,23 @@
   </nav>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261226-185" />
-  <script src="/static/app.js?v=20261226-185"></script>
-  <script src="/static/map-pro.js?v=20261226-185"></script>
-  <script src="/static/calculator-money.js?v=20261226-185"></script>
-  <script src="/static/validation-alerts.js?v=20261226-185"></script>
-  <script src="/static/photo-logs.js?v=20261226-185"></script>
-  <script src="/static/operations-suite.js?v=20261226-185"></script>
-  <script src="/static/propoor-blocks.js?v=20261226-185"></script>
-  <script src="/static/mn-kindergarten.js?v=20261226-185"></script>
-  <script src="/static/ho-plans.js?v=20261226-185"></script>
-  <script src="/static/forms.js?v=20261226-185"></script>
-  <script src="/static/safety-ui.js?v=20261226-185"></script>
-  <script src="/static/offline.js?v=20261226-185"></script>
-  <script src="/static/fix-center.js?v=20261226-185"></script>
-  <script src="/static/ai/ai-knowledge.js?v=20261226-185"></script>
-  <script src="/static/ai/ai-copilot.js?v=20261226-185"></script>
-  <script src="/static/ai/mcnv-ai.js?v=20261226-185"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261226-186" />
+  <script src="/static/app.js?v=20261226-186"></script>
+  <script src="/static/map-pro.js?v=20261226-186"></script>
+  <script src="/static/calculator-money.js?v=20261226-186"></script>
+  <script src="/static/validation-alerts.js?v=20261226-186"></script>
+  <script src="/static/photo-logs.js?v=20261226-186"></script>
+  <script src="/static/operations-suite.js?v=20261226-186"></script>
+  <script src="/static/propoor-blocks.js?v=20261226-186"></script>
+  <script src="/static/mn-kindergarten.js?v=20261226-186"></script>
+  <script src="/static/ho-plans.js?v=20261226-186"></script>
+  <script src="/static/forms.js?v=20261226-186"></script>
+  <script src="/static/safety-ui.js?v=20261226-186"></script>
+  <script src="/static/offline.js?v=20261226-186"></script>
+  <script src="/static/fix-center.js?v=20261226-186"></script>
+  <script src="/static/ai/ai-knowledge.js?v=20261226-186"></script>
+  <script src="/static/ai/ai-copilot.js?v=20261226-186"></script>
+  <script src="/static/ai/mcnv-ai.js?v=20261226-186"></script>
 </body>
 
 </html>

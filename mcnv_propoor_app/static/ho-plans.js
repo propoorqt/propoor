@@ -105,15 +105,15 @@
           <div class="kpi-val">${s.total_filtered || 0} <span style="font-size:12.5px;color:#475569;font-weight:600;">(${s.total_labor || 0} ${isVi ? "LĐ" : "labor"})</span></div>
           <div class="kpi-lbl">${isVi ? "Tổng mô hình hộ / Lao động" : "Household Plans / Labor"}</div>
         </div>
-        <div class="kpi clickable" onclick="openBudgetFiltered('HO','MCNV')" title="${isVi ? "Bấm để mở Bảng Ngân sách MCNV — Hộ cá thể" : "Open MCNV Budget Ledger"}">
+        <div class="kpi clickable pp-funding-only" onclick="openBudgetFiltered('HO','MCNV')" title="${isVi ? "Bấm để mở Bảng Ngân sách MCNV — Hộ cá thể" : "Open MCNV Budget Ledger"}">
           <div class="kpi-val" style="color:#107C41;">${money(s.mcnv_vnd)}</div>
           <div class="kpi-lbl">${isVi ? "Ngân sách MCNV hỗ trợ →" : "MCNV Support Budget →"}</div>
         </div>
-        <div class="kpi clickable" onclick="openBudgetFiltered('HO','Hộ/THT đối ứng')" title="${isVi ? "Bấm để mở Bảng Ngân sách Đối ứng — Hộ cá thể" : "Open Counterpart Budget Ledger"}">
+        <div class="kpi clickable pp-funding-only" onclick="openBudgetFiltered('HO','Hộ/THT đối ứng')" title="${isVi ? "Bấm để mở Bảng Ngân sách Đối ứng — Hộ cá thể" : "Open Counterpart Budget Ledger"}">
           <div class="kpi-val" style="color:#B45309;">${money(s.counterpart_vnd)}</div>
           <div class="kpi-lbl">${isVi ? "Vốn đối ứng Hộ gia đình →" : "Household Counterpart →"}</div>
         </div>
-        <div class="kpi clickable" onclick="openBudgetFiltered('HO','')" title="${isVi ? "Bấm để mở Bảng Ngân sách Tổng — Hộ cá thể" : "Open Full Budget Ledger"}">
+        <div class="kpi clickable pp-funding-only" onclick="openBudgetFiltered('HO','')" title="${isVi ? "Bấm để mở Bảng Ngân sách Tổng — Hộ cá thể" : "Open Full Budget Ledger"}">
           <div class="kpi-val">${money(s.total_invest_vnd)}</div>
           <div class="kpi-lbl">${isVi ? "Tổng kinh phí đầu tư →" : "Total Investment →"} (${s.with_doc || 0} Doc, ${s.with_pdf || 0} PDF)</div>
         </div>
@@ -136,9 +136,9 @@
             <th>${isVi ? "Thôn" : "Village"}</th>
             <th>${isVi ? "Loại hình" : "Model Type"}</th>
             <th>${isVi ? "Thu nhập hiện tại" : "Current Income"}</th>
-            <th class="num">${isVi ? "MCNV hỗ trợ" : "MCNV Support"}</th>
-            <th class="num">${isVi ? "Đối ứng Hộ" : "Counterpart"}</th>
-            <th class="num">${isVi ? "Tổng đầu tư" : "Total Invest"}</th>
+            <th class="num pp-funding-only">${isVi ? "MCNV hỗ trợ" : "MCNV Support"}</th>
+            <th class="num pp-funding-only">${isVi ? "Đối ứng Hộ" : "Counterpart"}</th>
+            <th class="num pp-funding-only">${isVi ? "Tổng đầu tư" : "Total Invest"}</th>
             <th>${isVi ? "Hồ sơ gốc" : "Files"}</th>
           </tr></thead>
           <tbody>
@@ -152,9 +152,9 @@
                 <td>${esc(p.village_name || "—")}</td>
                 <td><span class="badge">${esc(p.category)}</span></td>
                 <td><span style="font-size:12px;">${esc(p.current_income || "—")}</span></td>
-                <td class="num"><b style="color:#107C41;">${money(p.mcnv_support_vnd)}</b></td>
-                <td class="num">${money(p.counterpart_vnd)}</td>
-                <td class="num"><b>${money(p.total_invest_vnd)}</b></td>
+                <td class="num pp-funding-only"><b style="color:#107C41;">${money(p.mcnv_support_vnd)}</b></td>
+                <td class="num pp-funding-only">${money(p.counterpart_vnd)}</td>
+                <td class="num pp-funding-only"><b>${money(p.total_invest_vnd)}</b></td>
                 <td style="white-space:nowrap;" onclick="event.stopPropagation()">
                   ${p.pdf_url ? `<button type="button" class="btn ghost sm" onclick="if(typeof openPdfViewerModal==='function'){openPdfViewerModal('${escJs(encodeURI(p.pdf_url))}','${escJs(p.woman_name || p.model_title || "Kế hoạch PDF")}');}else{window.open('${escJs(encodeURI(p.pdf_url))}','_blank');}">📄 PDF</button>` : ""}
                   ${p.doc_url ? `<a class="btn ghost sm" href="${esc(p.doc_url)}" target="_blank" rel="noopener">📝 Word</a>` : ""}
@@ -191,9 +191,9 @@
           </div>
 
           <div class="kpi-grid" style="margin-bottom:12px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;">
-            <div class="kpi clickable" onclick="closeDynModal();openBudgetFiltered('HO','')" title="${isVi ? "Xem Bảng Ngân sách Hộ cá thể" : "Open Individual Households Budget Ledger"}"><div class="kpi-val" style="color:#0F172A;">${money(p.total_invest_vnd)}</div><div class="kpi-lbl">${isVi ? "Tổng kinh phí →" : "Total Budget →"}</div></div>
-            <div class="kpi clickable" onclick="closeDynModal();openBudgetFiltered('HO','MCNV')" title="${isVi ? "Xem Bảng Ngân sách MCNV" : "Open MCNV Budget"}"><div class="kpi-val" style="color:#107C41;">${money(p.mcnv_support_vnd)}</div><div class="kpi-lbl">${isVi ? "Tiền MCNV hỗ trợ →" : "MCNV Support →"}</div></div>
-            <div class="kpi clickable" onclick="closeDynModal();openBudgetFiltered('HO','Hộ/THT đối ứng')" title="${isVi ? "Xem Bảng Ngân sách Đối ứng" : "Open Counterpart Budget"}"><div class="kpi-val" style="color:#B45309;">${money(p.counterpart_vnd)}</div><div class="kpi-lbl">${isVi ? "Vốn đối ứng hộ →" : "Counterpart →"}</div></div>
+            <div class="kpi clickable pp-funding-only" onclick="closeDynModal();openBudgetFiltered('HO','')" title="${isVi ? "Xem Bảng Ngân sách Hộ cá thể" : "Open Individual Households Budget Ledger"}"><div class="kpi-val" style="color:#0F172A;">${money(p.total_invest_vnd)}</div><div class="kpi-lbl">${isVi ? "Tổng kinh phí →" : "Total Budget →"}</div></div>
+            <div class="kpi clickable pp-funding-only" onclick="closeDynModal();openBudgetFiltered('HO','MCNV')" title="${isVi ? "Xem Bảng Ngân sách MCNV" : "Open MCNV Budget"}"><div class="kpi-val" style="color:#107C41;">${money(p.mcnv_support_vnd)}</div><div class="kpi-lbl">${isVi ? "Tiền MCNV hỗ trợ →" : "MCNV Support →"}</div></div>
+            <div class="kpi clickable pp-funding-only" onclick="closeDynModal();openBudgetFiltered('HO','Hộ/THT đối ứng')" title="${isVi ? "Xem Bảng Ngân sách Đối ứng" : "Open Counterpart Budget"}"><div class="kpi-val" style="color:#B45309;">${money(p.counterpart_vnd)}</div><div class="kpi-lbl">${isVi ? "Vốn đối ứng hộ →" : "Counterpart →"}</div></div>
             <div class="kpi"><div class="kpi-val">${p.members_count || 4} / ${p.labor_count || 2}</div><div class="kpi-lbl">${isVi ? "Nhân khẩu / Lao động" : "Members / Labor"}</div></div>
           </div>
 
@@ -216,7 +216,7 @@
             </div>
           </div>
 
-          <div class="card" style="margin-bottom:10px;">
+          <div class="card pp-funding-only" style="margin-bottom:10px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
               <b style="color:#1B5E20;">💰 ${isVi ? "Bảng Dự toán Chi phí Đầu tư" : "Investment Budget Breakdown"}</b>
               ${can("edit", "create") ? `<button type="button" class="btn ghost sm" onclick="closeDynModal();openHoPlanForm(${p.id})">✏️ ${isVi ? "Sửa Dự toán" : "Edit Budget"}</button>` : ""}
@@ -264,7 +264,7 @@
               <button type="button" class="btn ghost sm" onclick="printSingleHoPlan(${p.id})">🖨️ ${isVi ? "In PDF" : "Print PDF"}</button>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              ${can("edit", "create") ? `<button type="button" class="btn sm" onclick="closeDynModal();openHoPlanForm(${p.id})">✏️ ${isVi ? "Sửa Kế hoạch & Dự toán" : "Edit Plan & Budget"}</button>` : ""}
+              ${can("edit", "create") ? `<button type="button" class="btn sm" onclick="closeDynModal();openHoPlanForm(${p.id})">✏️ ${(typeof window.ppShowFunding === "function" && !window.ppShowFunding()) ? (isVi ? "Sửa Kế hoạch" : "Edit Plan") : (isVi ? "Sửa Kế hoạch & Dự toán" : "Edit Plan & Budget")}</button>` : ""}
               ${can("delete") ? `<button type="button" class="btn danger sm" onclick="deleteHoPlan(${p.id})">🗑️ ${isVi ? "Xóa" : "Delete"}</button>` : ""}
               <button type="button" class="btn ghost" onclick="closeDynModal()">${isVi ? "Đóng" : "Close"}</button>
             </div>
@@ -279,16 +279,17 @@
     if (!p) return;
     const w = window.open("", "_blank");
     if (!w) return;
+    const showFund = typeof window.ppShowFunding === "function" ? window.ppShowFunding() : true;
     w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(p.woman_name)}</title>
       <style>body{font-family:Arial,sans-serif;padding:20px;color:#0F172A;font-size:13px;}h2{color:#1B5E20;margin-top:0;}table{width:100%;border-collapse:collapse;margin:10px 0;}th,td{border:1px solid #CBD5E1;padding:6px 8px;text-align:left;}th{background:#F1F5F9;}</style>
       </head><body>
       <h2>KẾ HOẠCH PHÁT TRIỂN SẢN XUẤT HỘ GIA ĐÌNH — DỰ ÁN PRO-POOR</h2>
       <p><b>Phụ nữ hưởng lợi:</b> ${esc(p.woman_name)} (${esc(p.birth_year_woman)}) | <b>Chủ hộ:</b> ${esc(p.head_name)} | <b>Thôn:</b> ${esc(p.village_name)}, ${esc(p.commune_name)} | <b>SĐT:</b> ${esc(p.phone)}</p>
-      <p><b>Loại hình:</b> ${esc(p.category)} | <b>Chu kỳ:</b> ${esc(p.cycle_label)} | <b>MCNV hỗ trợ:</b> ${money(p.mcnv_support_vnd)} | <b>Đối ứng hộ:</b> ${money(p.counterpart_vnd)} | <b>Tổng đầu tư:</b> ${money(p.total_invest_vnd)}</p>
+      <p><b>Loại hình:</b> ${esc(p.category)} | <b>Chu kỳ:</b> ${esc(p.cycle_label)}${showFund ? ` | <b>MCNV hỗ trợ:</b> ${money(p.mcnv_support_vnd)} | <b>Đối ứng hộ:</b> ${money(p.counterpart_vnd)} | <b>Tổng đầu tư:</b> ${money(p.total_invest_vnd)}` : ""}</p>
       <p><b>Mô hình:</b> ${esc(p.model_title)} | <b>Thu nhập hiện tại:</b> ${esc(p.current_income || "—")}</p>
       <p><b>Mục tiêu:</b> ${esc(p.objective)}</p>
       <p><b>Tăng thu nhập kỳ vọng:</b> ${esc(p.expected_income_text)}</p>
-      ${(p.budget_rows || []).length ? `<h3>Dự toán chi phí</h3><table><thead><tr><th>#</th><th>Hạng mục</th><th>ĐVT</th><th>SL</th><th>Nguồn</th><th>Thành tiền</th></tr></thead><tbody>${p.budget_rows.map(b => `<tr><td>${esc(b.stt)}</td><td>${esc(b.item)}</td><td>${esc(b.unit)}</td><td>${esc(b.qty)}</td><td>${esc(b.source)}</td><td>${esc(b.total)}</td></tr>`).join("")}</tbody></table>` : ""}
+      ${showFund && (p.budget_rows || []).length ? `<h3>Dự toán chi phí</h3><table><thead><tr><th>#</th><th>Hạng mục</th><th>ĐVT</th><th>SL</th><th>Nguồn</th><th>Thành tiền</th></tr></thead><tbody>${p.budget_rows.map(b => `<tr><td>${esc(b.stt)}</td><td>${esc(b.item)}</td><td>${esc(b.unit)}</td><td>${esc(b.qty)}</td><td>${esc(b.source)}</td><td>${esc(b.total)}</td></tr>`).join("")}</tbody></table>` : ""}
       <script>window.onload=function(){window.print();}</script></body></html>`);
     w.document.close();
   };
@@ -297,13 +298,17 @@
     const w = window.open("", "_blank");
     if (!w) return;
     const s = HO_P.summary || {};
+    const showFund = typeof window.ppShowFunding === "function" ? window.ppShowFunding() : true;
     w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Bao cao Ho ca the</title>
       <style>body{font-family:Arial,sans-serif;padding:20px;color:#0F172A;font-size:12px;}h2{color:#1B5E20;}table{width:100%;border-collapse:collapse;margin-top:10px;}th,td{border:1px solid #CBD5E1;padding:5px 7px;}th{background:#1B5E20;color:#fff;}</style>
       </head><body>
       <h2>BÁO CÁO TỔNG HỢP KẾ HOẠCH HỘ CÁ THỂ (${HO_P.category === "ALL" ? "Tất cả loại hình" : esc(HO_P.category)} • ${HO_P.cycle === "ALL" ? "Tất cả chu kỳ" : esc(HO_P.cycle)})</h2>
-      <p><b>Tổng số hộ:</b> ${s.total_filtered || 0} | <b>MCNV hỗ trợ:</b> ${money(s.mcnv_vnd)} | <b>Đối ứng hộ:</b> ${money(s.counterpart_vnd)} | <b>Tổng đầu tư:</b> ${money(s.total_invest_vnd)}</p>
-      <table><thead><tr><th>#</th><th>Phụ nữ hưởng lợi</th><th>Chủ hộ</th><th>Thôn / Xã</th><th>Loại hình</th><th>MCNV</th><th>Đối ứng</th><th>Tổng</th></tr></thead>
-      <tbody>${HO_P.items.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.woman_name)}</td><td>${esc(p.head_name)}</td><td>${esc(p.village_name)} (${esc(p.commune_name)})</td><td>${esc(p.category)}</td><td>${money(p.mcnv_support_vnd)}</td><td>${money(p.counterpart_vnd)}</td><td>${money(p.total_invest_vnd)}</td></tr>`).join("")}</tbody></table>
+      <p><b>Tổng số hộ:</b> ${s.total_filtered || 0}${showFund ? ` | <b>MCNV hỗ trợ:</b> ${money(s.mcnv_vnd)} | <b>Đối ứng hộ:</b> ${money(s.counterpart_vnd)} | <b>Tổng đầu tư:</b> ${money(s.total_invest_vnd)}` : ""}</p>
+      ${showFund
+        ? `<table><thead><tr><th>#</th><th>Phụ nữ hưởng lợi</th><th>Chủ hộ</th><th>Thôn / Xã</th><th>Loại hình</th><th>MCNV</th><th>Đối ứng</th><th>Tổng</th></tr></thead>
+      <tbody>${HO_P.items.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.woman_name)}</td><td>${esc(p.head_name)}</td><td>${esc(p.village_name)} (${esc(p.commune_name)})</td><td>${esc(p.category)}</td><td>${money(p.mcnv_support_vnd)}</td><td>${money(p.counterpart_vnd)}</td><td>${money(p.total_invest_vnd)}</td></tr>`).join("")}</tbody></table>`
+        : `<table><thead><tr><th>#</th><th>Phụ nữ hưởng lợi</th><th>Chủ hộ</th><th>Thôn / Xã</th><th>Loại hình</th><th>Chu kỳ</th></tr></thead>
+      <tbody>${HO_P.items.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.woman_name)}</td><td>${esc(p.head_name)}</td><td>${esc(p.village_name)} (${esc(p.commune_name)})</td><td>${esc(p.category)}</td><td>${esc(p.cycle_label || "—")}</td></tr>`).join("")}</tbody></table>`}
       <script>window.onload=function(){window.print();}</script></body></html>`);
     w.document.close();
   };
@@ -606,8 +611,8 @@
                   <input type="number" id="hp-labor" value="${p.labor_count || 2}" placeholder="Lao động" style="width:50%;">
                 </div>
               </div>
-              <div><label class="fl">${isVi ? "Ngân sách MCNV hỗ trợ (VNĐ)" : "MCNV Support (VND)"}</label><input type="text" data-money="1" id="hp-mcnv" value="${Number(p.mcnv_support_vnd || 0).toLocaleString("vi-VN")}"></div>
-              <div><label class="fl">${isVi ? "Vốn đối ứng Hộ (VNĐ)" : "Counterpart (VND)"}</label><input type="text" data-money="1" id="hp-cnt" value="${Number(p.counterpart_vnd || 0).toLocaleString("vi-VN")}"></div>
+              <div class="pp-funding-only"><label class="fl">${isVi ? "Ngân sách MCNV hỗ trợ (VNĐ)" : "MCNV Support (VND)"}</label><input type="text" data-money="1" id="hp-mcnv" value="${Number(p.mcnv_support_vnd || 0).toLocaleString("vi-VN")}"></div>
+              <div class="pp-funding-only"><label class="fl">${isVi ? "Vốn đối ứng Hộ (VNĐ)" : "Counterpart (VND)"}</label><input type="text" data-money="1" id="hp-cnt" value="${Number(p.counterpart_vnd || 0).toLocaleString("vi-VN")}"></div>
               <div class="full"><label class="fl">${isVi ? "Tên / Ý tưởng mô hình" : "Model Title"}</label><input id="hp-title" value="${esc(p.model_title || "")}" placeholder="VD: Nuôi bò cỏ sinh sản để cải thiện thu nhập"></div>
               <div class="full"><label class="fl">${isVi ? "Lý do lựa chọn mô hình" : "Rationale"}</label><input id="hp-reason" value="${esc(p.reason || "")}"></div>
               <div class="full"><label class="fl">${isVi ? "Mục tiêu & Kết quả kỳ vọng" : "Objective & Expected Income"}</label><textarea id="hp-obj" rows="2">${esc(p.objective || "")}</textarea></div>
@@ -615,7 +620,7 @@
               <div><label class="fl">${isVi ? "Tăng thu nhập kỳ vọng" : "Expected Income Increase"}</label><input id="hp-inc" value="${esc(p.expected_income_text || "")}" placeholder="VD: Tăng thêm 35% (~4.500.000 đ/năm)"></div>
             </div>
 
-            <div class="card" style="margin-top:12px;background:#F8FAFC;">
+            <div class="card pp-funding-only" style="margin-top:12px;background:#F8FAFC;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
                 <b style="color:#1B5E20;">💰 ${isVi ? "Bảng Dự toán Chi phí Đầu tư" : "Investment Budget Table"}</b>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">

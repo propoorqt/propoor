@@ -118,9 +118,9 @@ function renderPortal() {
         </div>
         <div class="pp-portal-body">
           <div class="pp-portal-title">${esc(title)}</div>
-          <div class="pp-portal-stats">
+          <div class="pp-portal-stats pp-portal-stats-single">
             <div><b>${ppFmt(b.entity_count)}</b><span>${esc(unit)}</span></div>
-            <div class="clickable" title="${vi ? "Bấm để xem Bảng Ngân sách chuyên đề" : "Click to open Budget Ledger"}" onclick="event.stopPropagation();openBudgetFiltered('${esc(b.code)}','')"><b>${esc(mc.num)}</b><span>${esc(mc.unit)}</span></div>
+            <div class="clickable pp-funding-only" title="${vi ? "Bấm để xem Bảng Ngân sách chuyên đề" : "Click to open Budget Ledger"}" onclick="event.stopPropagation();openBudgetFiltered('${esc(b.code)}','')"><b>${esc(mc.num)}</b><span>${esc(mc.unit)}</span></div>
           </div>
         </div>
       </div>`;
@@ -351,7 +351,7 @@ function getPillarMenuConfig(blk) {
       ],
       blockItems: [
         { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: null, icoKey: "doc", mobIco: "📒", label: vi ? "Sổ tay THT (7 mục)" : "THT Handbook (7)" },
-        { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "staff", icoKey: "users", mobIco: "👥", label: vi ? "Nhân sự & Vốn góp THT" : "Members & Equity" },
+        { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "staff", icoKey: "users", mobIco: "👥", label: (typeof window.ppShowFunding === "function" && !window.ppShowFunding()) ? (vi ? "Nhân sự Tổ hợp tác" : "Cooperative Members") : (vi ? "Nhân sự & Vốn góp THT" : "Members & Equity") },
         { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "att", icoKey: "cal", mobIco: "⏱️", label: vi ? "Chấm công & Tham gia" : "Attendance" },
         { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "prod", icoKey: "doc", mobIco: "🌱", label: vi ? "Sản xuất & Tài sản THT" : "Production & Assets" },
         { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "doc", icoKey: "doc", mobIco: "📁", label: vi ? "Hồ sơ & Hợp đồng PDF" : "Legal Docs & Contracts" },
@@ -373,7 +373,7 @@ function getPillarMenuConfig(blk) {
         { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: null, mobIco: "📒", label: vi ? "Sổ tay THT" : "Handbook", title: vi ? "Sổ tay THT (7 mục)" : "THT Handbook (7)" },
         { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "att", mobIco: "⏱️", label: vi ? "Chấm công" : "Attendance", title: vi ? "Chấm công & Tham gia" : "Attendance" },
         { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "prod", mobIco: "🌱", label: vi ? "Sản xuất" : "Production", title: vi ? "Sản xuất & Tài sản THT" : "Production & Assets" },
-        { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "fin", mobIco: "💰", label: vi ? "Tài chính" : "Finance", title: vi ? "Tài chính Tổ hợp tác" : "THT Finance" },
+        ...(typeof window.ppShowFunding !== "function" || window.ppShowFunding() ? [{ id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "fin", mobIco: "💰", label: vi ? "Tài chính" : "Finance", title: vi ? "Tài chính Tổ hợp tác" : "THT Finance" }] : []),
         { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "doc", mobIco: "📁", label: vi ? "Hồ sơ & HĐ" : "Docs", title: vi ? "Hồ sơ & Hợp đồng PDF" : "Legal Docs & Contracts" },
         { id: "propoor_indicators", mobIco: "📈", label: vi ? "Chỉ số THT" : "Indicators", title: vi ? "Chỉ số THT (CS-THT)" : "THT Indicators" },
         { id: "propoor_photos", mobIco: "📷", label: photosTabLbl, title: photosLbl },
@@ -587,7 +587,7 @@ function renderSidebar() {
       <div class="pp-sb-sec">${esc(cfg.secTitle)}</div>
       ${blockHtml}
 
-      ${planHtml ? `<div class="pp-sb-sec">${vi ? "KẾ HOẠCH & TÀI CHÍNH" : "PLANNING & FINANCE"}</div>${planHtml}` : ""}
+      ${planHtml ? `<div class="pp-sb-sec">${(typeof window.ppShowFunding === "function" && !window.ppShowFunding()) ? (vi ? "KẾ HOẠCH & BÁO CÁO" : "PLANNING & REPORTS") : (vi ? "KẾ HOẠCH & TÀI CHÍNH" : "PLANNING & FINANCE")}</div>${planHtml}` : ""}
     </div>
     <div class="pp-sb-foot">
       <div class="pp-sb-mob-actions">
@@ -673,6 +673,7 @@ async function openBlockView(code, viewId) {
 }
 
 async function openBudgetFiltered(blockCode, sourceFilter) {
+  if (typeof window.ppShowFunding === "function" && !window.ppShowFunding()) return;
   PP.activeBlock = blockCode || "ALL";
   PP.budgetSourceFilter = sourceFilter || "";
   const sel = $("f-block");
@@ -773,9 +774,9 @@ async function renderPropoorIndicators() {
 
     <div class="kpi-grid" style="margin-bottom:14px;">
       <div class="kpi clickable" onclick="go('${can("view") ? "households" : "propoor_indicators"}')"><div class="lbl">${vi ? "Tổng thành viên" : "Total Members"}</div><div class="val">${ppFmt(dispEntities)}</div></div>
-      <div class="kpi clickable" onclick="openBudgetFiltered('${esc(targetBudgetBlk)}','')"><div class="lbl">${vi ? `Tổng kinh phí (${cur})` : `Total Budget (${cur})`}</div><div class="val">${ppMoney(dispTotalBudget)}</div></div>
-      <div class="kpi clickable" onclick="openBudgetFiltered('${esc(targetBudgetBlk)}','MCNV')"><div class="lbl">${vi ? `Ngân sách MCNV (${cur})` : `MCNV Budget (${cur})`}</div><div class="val" style="color:#107C41;">${ppMoney(dispMcnv)}</div></div>
-      <div class="kpi clickable" onclick="openBudgetFiltered('${esc(targetBudgetBlk)}','Hộ/THT đối ứng')"><div class="lbl">${vi ? `Vốn đối ứng (${cur})` : `Counterpart (${cur})`}</div><div class="val" style="color:#B45309;">${ppMoney(dispCounterpart)}</div></div>
+      <div class="kpi clickable pp-funding-only" onclick="openBudgetFiltered('${esc(targetBudgetBlk)}','')"><div class="lbl">${vi ? `Tổng kinh phí (${cur})` : `Total Budget (${cur})`}</div><div class="val">${ppMoney(dispTotalBudget)}</div></div>
+      <div class="kpi clickable pp-funding-only" onclick="openBudgetFiltered('${esc(targetBudgetBlk)}','MCNV')"><div class="lbl">${vi ? `Ngân sách MCNV (${cur})` : `MCNV Budget (${cur})`}</div><div class="val" style="color:#107C41;">${ppMoney(dispMcnv)}</div></div>
+      <div class="kpi clickable pp-funding-only" onclick="openBudgetFiltered('${esc(targetBudgetBlk)}','Hộ/THT đối ứng')"><div class="lbl">${vi ? `Vốn đối ứng (${cur})` : `Counterpart (${cur})`}</div><div class="val" style="color:#B45309;">${ppMoney(dispCounterpart)}</div></div>
       <div class="kpi clickable" onclick="go('propoor_plan')"><div class="lbl">${vi ? "Hoạt động / Chỉ số" : "Activities / Indicators"}</div><div class="val">${dispActs} / ${tot.indicators || 0}</div></div>
     </div>
 
@@ -788,9 +789,9 @@ async function renderPropoorIndicators() {
           <th>${vi ? "Tổng đối tượng" : "Total"}</th>
           <th>${vi ? "Hướng Phùng" : "Huong Phung"}</th>
           <th>${vi ? "Hướng Lập" : "Huong Lap"}</th>
-          <th>${vi ? `Kinh phí MCNV (${cur})` : `MCNV Budget (${cur})`}</th>
-          <th>${vi ? `Vốn đối ứng (${cur})` : `Counterpart (${cur})`}</th>
-          <th>${vi ? `Tổng kinh phí (${cur})` : `Total (${cur})`}</th>
+          <th class="pp-funding-only">${vi ? `Kinh phí MCNV (${cur})` : `MCNV Budget (${cur})`}</th>
+          <th class="pp-funding-only">${vi ? `Vốn đối ứng (${cur})` : `Counterpart (${cur})`}</th>
+          <th class="pp-funding-only">${vi ? `Tổng kinh phí (${cur})` : `Total (${cur})`}</th>
           <th>${vi ? "Thao tác" : "Action"}</th>
         </tr></thead>
         <tbody>
@@ -800,9 +801,9 @@ async function renderPropoorIndicators() {
             <td style="text-align:right"><b>${ppFmt(b.total_entities)}</b> ${b.unit_label ? `<span class="muted" style="font-size:11.5px;">${esc(b.unit_label)}</span>` : ""}</td>
             <td style="text-align:right" class="clickable" onclick="event.stopPropagation();openBlockCommune('${esc(b.code)}','HP')">${ppFmt(b.hp_count)}</td>
             <td style="text-align:right" class="clickable" onclick="event.stopPropagation();openBlockCommune('${esc(b.code)}','HL')">${ppFmt(b.hl_count)}</td>
-            <td style="text-align:right;color:#107C41;font-weight:700;" class="clickable" onclick="event.stopPropagation();openBudgetFiltered('${esc(b.code)}','MCNV')">${ppMoney(b.mcnv_vnd)}</td>
-            <td style="text-align:right;color:#B45309;" class="clickable" onclick="event.stopPropagation();openBudgetFiltered('${esc(b.code)}','Hộ/THT đối ứng')">${ppMoney(b.counterpart_vnd || 0)}</td>
-            <td style="text-align:right;font-weight:700;" class="clickable" onclick="event.stopPropagation();openBudgetFiltered('${esc(b.code)}','')">${ppMoney(b.total_invest_vnd ?? ((b.mcnv_vnd || 0) + (b.counterpart_vnd || 0)))}</td>
+            <td style="text-align:right;color:#107C41;font-weight:700;" class="clickable pp-funding-only" onclick="event.stopPropagation();openBudgetFiltered('${esc(b.code)}','MCNV')">${ppMoney(b.mcnv_vnd)}</td>
+            <td style="text-align:right;color:#B45309;" class="clickable pp-funding-only" onclick="event.stopPropagation();openBudgetFiltered('${esc(b.code)}','Hộ/THT đối ứng')">${ppMoney(b.counterpart_vnd || 0)}</td>
+            <td style="text-align:right;font-weight:700;" class="clickable pp-funding-only" onclick="event.stopPropagation();openBudgetFiltered('${esc(b.code)}','')">${ppMoney(b.total_invest_vnd ?? ((b.mcnv_vnd || 0) + (b.counterpart_vnd || 0)))}</td>
             <td style="white-space:nowrap;" onclick="event.stopPropagation()">
               <button class="btn ghost sm" onclick="selectPropoorBlock('${esc(b.code)}')">${vi ? "Danh sách" : "List"}</button>
               <button class="btn ghost sm" onclick="openMapForBlock('${esc(b.code)}')">${vi ? "Bản đồ" : "Map"}</button>
@@ -1127,7 +1128,7 @@ async function renderPropoorPlan() {
           <th>${vi ? "Mã HĐ" : "Code"}</th><th>${vi ? "Hoạt động" : "Activity"}</th><th>${vi ? "Chuyên đề" : "Group"}</th>
           <th>${vi ? "Thời gian & Cảnh báo" : "Timeframe & Alert"}</th><th>${vi ? "Địa điểm" : "Location"}</th>
           <th>${vi ? "Nhân sự tham gia" : "Participants"}</th><th>${vi ? "Chỉ số áp dụng" : "Indicators"}</th>
-          <th>${vi ? `Ngân sách (${cur})` : `Budget (${cur})`}</th><th>${vi ? "Trạng thái" : "Status"}</th>
+          <th class="pp-funding-only">${vi ? `Ngân sách (${cur})` : `Budget (${cur})`}</th><th>${vi ? "Trạng thái" : "Status"}</th>
           ${canEval ? `<th>${esc(t("common_actions"))}</th>` : ""}
         </tr></thead>
         <tbody>
@@ -1142,7 +1143,7 @@ async function renderPropoorPlan() {
             <td>${esc(a.commune_code)} ${a.village_code ? `(${esc(a.village_code)})` : ""}<div class="muted" style="font-size:12px">${esc(a.location_detail)}</div></td>
             <td>${esc(a.participants)}</td>
             <td><code class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="event.stopPropagation();openBlockView('${esc(a.target_group_code)}','propoor_indicators')">${esc(a.indicator_codes)}</code></td>
-            <td style="text-align:right" class="clickable" onclick="event.stopPropagation();openBudgetFiltered('${esc(a.target_group_code)}','')"><b>${ppMoney(a.budget_planned)}</b><div class="muted" style="font-size:11px">${esc(a.budget_source)}</div></td>
+            <td style="text-align:right" class="clickable pp-funding-only" onclick="event.stopPropagation();openBudgetFiltered('${esc(a.target_group_code)}','')"><b>${ppMoney(a.budget_planned)}</b><div class="muted" style="font-size:11px">${esc(a.budget_source)}</div></td>
             <td><span class="badge ${a.status === "completed" ? "ok" : a.status === "in_progress" ? "warn" : ""}">${esc(ppActStatusLabel(a.status))}</span></td>
             ${canEval ? `<td style="white-space:nowrap" onclick="event.stopPropagation()">
               <button class="btn ghost sm" title="${vi ? "Đánh giá hoạt động" : "Evaluate activity"}" onclick="openActivityEvalForm(${a.id})">+ ${vi ? "Đánh giá" : "Eval"}</button>
@@ -1502,9 +1503,9 @@ function openActivityForm(editId) {
             <div class="full"><label class="fl">${vi ? "Địa điểm chi tiết (Thôn/Điểm)" : "Location Detail"}</label><input id="da-loc" value="${esc(a.location_detail || "")}"></div>
             <div class="full"><label class="fl">${vi ? "Nhân sự tham gia" : "Participants"}</label><input id="da-part" value="${esc(a.participants || "")}"></div>
             <div class="full"><label class="fl">${vi ? "Chỉ số áp dụng (VD: CS-C03,CS-HO01)" : "Applied Indicators"}</label><input id="da-inds" value="${esc(a.indicator_codes || "")}"></div>
-            <div><label class="fl">${vi ? "Nguồn ngân sách" : "Budget Source"}</label><input id="da-bsrc" value="${esc(a.budget_source || "MCNV")}"></div>
-            <div><label class="fl">${vi ? "Dự toán (VNĐ)" : "Planned Budget (VND)"}</label><input type="number" id="da-bplan" min="0" max="50000000000" step="1" data-num="int" value="${a.budget_planned || 0}" required></div>
-            <div><label class="fl">${vi ? "Thực chi (VNĐ)" : "Actual (VND)"}</label><input type="number" id="da-bact" min="0" max="50000000000" step="1" data-num="int" value="${a.budget_actual || 0}"></div>
+            <div class="pp-funding-only"><label class="fl">${vi ? "Nguồn ngân sách" : "Budget Source"}</label><input id="da-bsrc" value="${esc(a.budget_source || "MCNV")}"></div>
+            <div class="pp-funding-only"><label class="fl">${vi ? "Dự toán (VNĐ)" : "Planned Budget (VND)"}</label><input type="number" id="da-bplan" min="0" max="50000000000" step="1" data-num="int" value="${a.budget_planned || 0}" required></div>
+            <div class="pp-funding-only"><label class="fl">${vi ? "Thực chi (VNĐ)" : "Actual (VND)"}</label><input type="number" id="da-bact" min="0" max="50000000000" step="1" data-num="int" value="${a.budget_actual || 0}"></div>
             <div><label class="fl">${vi ? "Trạng thái" : "Status"}</label>
               <select id="da-st">
                 ${["planned", "in_progress", "completed"].map(s => `<option value="${s}" ${a.status === s ? "selected" : ""}>${esc(ppActStatusLabel(s))}</option>`).join("")}
