@@ -330,13 +330,23 @@ function getPillarMenuConfig(blk) {
   }
 
   if (blk === "THT") {
+    const thtBlkObj = (PP.blocks || []).find(b => b.code === "THT");
+    const thtCnt = (typeof OPS !== "undefined" && Array.isArray(OPS.teams) && OPS.teams.length)
+      ? OPS.teams.length
+      : (thtBlkObj && thtBlkObj.entity_count ? Number(thtBlkObj.entity_count) : 0);
+    const thtPortalLbl = thtCnt
+      ? (vi ? `Chọn ${thtCnt} Tổ hợp tác` : `${thtCnt} Cooperatives`)
+      : (vi ? "Danh sách Tổ hợp tác" : "Cooperatives");
+    const thtPortalTab = thtCnt
+      ? (vi ? `${thtCnt} Tổ HT` : `${thtCnt} Teams`)
+      : (vi ? "Các Tổ HT" : "Teams");
     return {
       pillarIcon: "🏢",
       secTitle: vi ? "VẬN HÀNH TỔ HỢP TÁC" : "COOPERATIVE OPERATIONS",
       mobPrimary: { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: null, ico: "📒", label: vi ? "Sổ tay THT" : "THT Ops" },
       mainItems: [
         { id: "dashboard", icoKey: "dash", mobIco: "📊", label: vi ? "Tổng quan Tổ hợp tác" : "THT Overview" },
-        { id: "tht_portal", icoKey: "home", mobIco: "🏢", label: vi ? "Chọn 5 Tổ hợp tác" : "5 Cooperatives" },
+        { id: "tht_portal", icoKey: "home", mobIco: "🏢", label: thtPortalLbl },
         { id: "map", icoKey: "map", mobIco: "🗺️", label: vi ? "Bản đồ Tổ hợp tác" : "THT Map" },
       ],
       blockItems: [
@@ -359,7 +369,7 @@ function getPillarMenuConfig(blk) {
       ],
       tabs: [
         { id: "dashboard", mobIco: "📊", label: vi ? "Tổng quan" : "THT KPIs", title: vi ? "Tổng quan Tổ hợp tác" : "Cooperative KPIs" },
-        { id: "tht_portal", mobIco: "🏢", label: vi ? "5 Tổ HT" : "5 Teams", title: vi ? "Chọn 5 Tổ hợp tác" : "5 Cooperatives" },
+        { id: "tht_portal", mobIco: "🏢", label: thtPortalTab, title: thtPortalLbl },
         { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: null, mobIco: "📒", label: vi ? "Sổ tay THT" : "Handbook", title: vi ? "Sổ tay THT (7 mục)" : "THT Handbook (7)" },
         { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "att", mobIco: "⏱️", label: vi ? "Chấm công" : "Attendance", title: vi ? "Chấm công & Tham gia" : "Attendance" },
         { id: "propoor_ops", opsTab: "tht", singleTeam: true, thtSection: "prod", mobIco: "🌱", label: vi ? "Sản xuất" : "Production", title: vi ? "Sản xuất & Tài sản THT" : "Production & Assets" },

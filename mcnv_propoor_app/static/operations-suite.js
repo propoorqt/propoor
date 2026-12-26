@@ -303,15 +303,18 @@
       await renderOpsLeaderChecks();
       return;
     }
+    const tCnt = Array.isArray(OPS.teams) && OPS.teams.length
+      ? OPS.teams.length
+      : (((typeof PP !== "undefined" && Array.isArray(PP.blocks)) ? (PP.blocks.find(b => b.code === "THT")?.entity_count || 0) : 0));
     const tabs = en ? [
-      ["tht", "🏢 Cooperatives (5 Teams)"],
+      ["tht", tCnt ? `🏢 Cooperatives (${tCnt} Teams)` : "🏢 Cooperatives"],
       ["ho", "👨‍👩‍👧 Individual HH & Members"],
       ["att", "⏱️ Attendance"],
       ["chk", "🏡 Village Leader Check"],
       ["mn_ops", "🍼 Kindergarten (Supplies/Tech)"],
       ["plan3y", "📅 3-Year Plan & Disbursement"],
     ] : [
-      ["tht", "🏢 Tổ hợp tác (5 Tổ)"],
+      ["tht", tCnt ? `🏢 Tổ hợp tác (${tCnt} Tổ)` : "🏢 Tổ hợp tác"],
       ["ho", "👨‍👩‍👧 Hộ cá thể & Thành viên"],
       ["att", "⏱️ Chấm công & Tham gia"],
       ["chk", "🏡 Kiểm tra Trưởng thôn"],
@@ -707,7 +710,7 @@
     body.innerHTML = `
       <div class="page-head" style="flex-wrap:wrap;gap:8px;margin-bottom:8px;">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <button type="button" class="btn ghost sm" onclick="go('tht_portal')">← ${en ? "5 Cooperatives" : "5 Tổ hợp tác"}</button>
+          <button type="button" class="btn ghost sm" onclick="go('tht_portal')">← ${en ? (OPS.teams.length ? `${OPS.teams.length} Cooperatives` : "Cooperatives") : (OPS.teams.length ? `${OPS.teams.length} Tổ hợp tác` : "Tổ hợp tác")}</button>
           <h2 style="margin:0;">🏢 ${esc(thtName(team))}</h2>
           <span class="badge">${esc(team.code)}</span>
         </div>

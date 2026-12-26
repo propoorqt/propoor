@@ -682,6 +682,20 @@ async function loadDash() {
     };
     att = att.filter(a => blkSidSet.has(a.smart_id));
   }
+  const mnOverviewEl = $("dash-mn-overview");
+  const defaultChartsEl = $("dash-default-charts");
+  if (activeBlk === "MN" && typeof window.renderMnDashboardOverview === "function") {
+    if ($("dash-tht-intro")) $("dash-tht-intro").innerHTML = "";
+    if (defaultChartsEl) defaultChartsEl.style.display = "none";
+    if ($("attention-card")) $("attention-card").style.display = "none";
+    await window.renderMnDashboardOverview(mnSchoolId, mnRes);
+    return;
+  }
+  if (mnOverviewEl) {
+    mnOverviewEl.style.display = "none";
+    mnOverviewEl.innerHTML = "";
+  }
+  if (defaultChartsEl) defaultChartsEl.style.display = "";
   const pct = k.target_households ? Math.min(100, Math.round(k.total_households / k.target_households * 100)) : 0;
   const card = (cls, v, l, extra = "", onclick = "") => `<div class="kpi ${cls}${onclick ? " clickable" : ""}"${onclick ? ` onclick="${onclick}"` : ""}><div class="kpi-val">${v}</div><div class="kpi-lbl">${esc(l)}</div>${extra}</div>`;
   const viDash = getLang() === "vi";
@@ -4189,7 +4203,7 @@ window.setApkUpdateFreq = function (val) {
   toast(getLang() === "vi" ? "Đã lưu lịch kiểm tra cập nhật" : "Update schedule saved");
 };
 
-const APP_WEB_VERSION = 184;
+const APP_WEB_VERSION = 185;
 window.APP_WEB_VERSION = APP_WEB_VERSION;
 window.PP_ICO_FILTER = `<svg class="pp-ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>`;
 window.PP_ICO_EXCEL = `<svg class="pp-ico-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2" width="18" height="20" rx="3" fill="#107C41"/><path d="M8 8l8 8M16 8l-8 8" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round"/></svg>`;

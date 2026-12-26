@@ -1007,8 +1007,8 @@ def android_app_version():
     web_ver = _current_web_version(164)
     apk_path = os.path.join(apk_dir, "propoor-latest.apk")
     data = {
-        "versionCode": 137,
-        "versionName": "1.3.7",
+        "versionCode": 140,
+        "versionName": "1.4.0",
         "webVersion": web_ver,
         "apkUrl": "https://propoorqt.vn/downloads/propoor-latest.apk",
         "changelog": "Có bản cập nhật mới",

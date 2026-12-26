@@ -923,3 +923,430 @@ async function downloadMnExcel(e) {
   const lang = typeof getLang === "function" ? getLang() : "vi";
   return downloadFile("/api/mn/export-excel?lang=" + encodeURIComponent(lang), `PROPOOR_MamNon_Mau01_Mau02_${today()}.xlsx`);
 }
+
+// ------------------------------------------------------------------------------
+// DEDICATED KINDERGARTEN OVERVIEW DASHBOARD (replaces HH-style dashboard for MN)
+// ------------------------------------------------------------------------------
+window.mnSwitchDashSchool = function (schoolId) {
+  MN.filterSchool = schoolId ? String(schoolId) : "";
+  MN.filterSite = "";
+  const schools = (MN.summary && MN.summary.schools) || [];
+  const sc = schools.find(s => String(s.id) === String(MN.filterSchool));
+  MN.activeSchoolName = sc ? sc.name : "";
+  if (typeof renderSidebar === "function") renderSidebar();
+  if (typeof renderBlockTabs === "function") renderBlockTabs();
+  if (typeof loadDash === "function") loadDash();
+};
+
+window.renderMnDashboardOverview = async function (mnSchoolId, mnSummaryRes) {
+  const host = $("dash-mn-overview");
+  const kpiHost = $("kpi-grid");
+  if (!host) return;
+  const vi = mnVi();
+  host.style.display = "";
+  host.innerHTML = `<div class="card"><div class="empty">${esc(t("common_loading"))}</div></div>`;
+
+  const schoolQs = mnSchoolId ? `?school_id=${encodeURIComponent(mnSchoolId)}` : "";
+  let sumRes = mnSummaryRes;
+  let teachers = [], gardens = [], allergies = [], incidents = [], milkLogs = [], mnOps = [], indicators = [], activities = [];
+  try {
+    const [sRes, tRes, gRes, aRes, iRes, mRes, opsRes, indRes, actRes] = await Promise.all([
+      sumRes ? Promise.resolve(sumRes) : api("/api/mn/summary" + schoolQs).catch(() => ({ schools: [], kpis: {} })),
+      api("/api/mn/teachers" + schoolQs).catch(() => ({ items: [] })),
+      api("/api/mn/garden" + schoolQs).catch(() => ({ items: [] })),
+      api("/api/mn/allergies" + schoolQs).catch(() => ({ items: [] })),
+      api("/api/mn/incidents" + schoolQs).catch(() => ({ items: [] })),
+      api("/api/mn/milk-logs" + schoolQs).catch(() => ({ items: [] })),
+      api("/api/ops/production?scope_type=MN").catch(() => ({ items: [] })),
+      api("/api/propoor/indicators").catch(() => ({ indicators: [] })),
+      api("/api/propoor/activities").catch(() => ({ activities: [] })),
+    ]);
+    sumRes = sRes || { schools: [], kpis: {} };
+    MN.summary = sumRes;
+    teachers = tRes.items || [];
+    gardens = gRes.items || [];
+    allergies = aRes.items || [];
+    incidents = iRes.items || [];
+    milkLogs = mRes.items || [];
+    mnOps = opsRes.items || [];
+    indicators = (indRes.indicators || []).filter(x => (x.code || "").startsWith("CS-MN") || (x.applicable_groups || "").includes("MN"));
+    activities = (actRes.activities || []).filter(a => a.target_group_code === "MN");
+  } catch (err) {
+    host.innerHTML = `<div class="card"><div class="empty">${esc(err.message)}</div></div>`;
+    return;
+  }
+
+  const schools = sumRes.schools || [];
+  const k = sumRes.kpis || {};
+  const activeSchool = mnSchoolId ? schools.find(s => String(s.id) === String(mnSchoolId)) : null;
+  if (activeSchool) MN.activeSchoolName = activeSchool.name;
+  else if (!mnSchoolId) MN.activeSchoolName = "";
+  if (typeof renderSidebar === "function") renderSidebar();
+  if (typeof renderBlockTabs === "function") renderBlockTabs();
+
+  // Compute real school-native metrics from teachers, gardens, ops & milk logs
+  const totalChildren = teachers.reduce((s, r) => s + (r.children_count != null ? Number(r.children_count) : 0), 0);
+  const totalEthnic = teachers.reduce((s, r) => s + (r.ethnic_children_count != null ? Number(r.ethnic_children_count) : 0), 0);
+  const totalMachines = teachers.reduce((s, r) => s + (r.machine_count != null ? Number(r.machine_count) : 0), 0);
+  const totalGardenArea = teachers.reduce((s, r) => s + (r.garden_area_m2 != null ? Number(r.garden_area_m2) : 0), 0);
+  const filledProfiles = teachers.filter(r => r.children_count != null || r.class_name || r.machine_count != null || r.garden_area_m2 != null).length;
+  const activeAllergies = allergies.filter(a => a.is_active !== false);
+  const visibleSchools = activeSchool ? [activeSchool] : schools;
+
+  // Render school-native KPI cards in #kpi-grid
+  if (kpiHost) {
+    const kCard = (cls, valHtml, lbl, sub, onclick) =>
+      `<div class="kpi ${cls}${onclick ? " clickable" : ""}"${onclick ? ` onclick="${onclick}"` : ""}>` +
+      `<div class="kpi-val">${valHtml}</div>` +
+      `<div class="kpi-lbl">${esc(lbl)}</div>` +
+      (sub ? `<div style="font-size:11.5px;color:#64748B;margin-top:2px;">${sub}</div>` : "") +
+      `</div>`;
+    const kpiCards = [
+      kCard(
+        "",
+        `${num(visibleSchools.length)} <span style="font-size:13px;font-weight:600;color:#475569;">(${num(teachers.length)} ${vi ? "điểm" : "sites"})</span>`,
+        vi ? "Trường & Điểm trường MN" : "Kindergartens & Sites",
+        vi ? `${filledProfiles}/${teachers.length} hồ sơ đã nhập liệu` : `${filledProfiles}/${teachers.length} profiles updated`,
+        activeSchool ? "ppNavTo('mn_milk',{mnTab:'teacher'})" : "go('mn_portal')"
+      ),
+      kCard(
+        "",
+        totalChildren > 0
+          ? `${num(totalChildren)} <span style="font-size:13px;font-weight:600;color:#15803D;">(${num(totalEthnic)} DTTS)</span>`
+          : `<span style="font-size:15px;color:#B45309;">${vi ? "Chờ nhập" : "Pending"}</span>`,
+        vi ? "Trẻ Mầm non (3–5 tuổi)" : "Enrolled Children (3–5y)",
+        vi ? `${totalMachines > 0 ? totalMachines + " máy sữa hạt" : "Cập nhật từ hồ sơ giáo viên"}` : `${totalMachines > 0 ? totalMachines + " milk machines" : "Updated from teacher profiles"}`,
+        "ppNavTo('mn_milk',{mnTab:'teacher'})"
+      ),
+      kCard(
+        "",
+        `${num(k.garden_logs || gardens.length)} <span style="font-size:13px;font-weight:600;color:#15803D;">(${num(k.garden_harvest_kg || 0, 1)} kg)</span>`,
+        vi ? "Vườn rau sạch trường học" : "School Clean Garden",
+        totalGardenArea > 0
+          ? `${vi ? "Diện tích" : "Area"}: ${num(totalGardenArea, 0)} m² · ${vi ? "Cấp bếp" : "Kitchen"}: ${num(k.garden_kitchen_kg || 0, 1)} kg`
+          : (vi ? `Cấp bếp: ${num(k.garden_kitchen_kg || 0, 1)} kg` : `Kitchen: ${num(k.garden_kitchen_kg || 0, 1)} kg`),
+        "ppNavTo('mn_milk',{mnTab:'garden'})"
+      ),
+      kCard(
+        "",
+        `${num(mnOps.length)}`,
+        vi ? "Vật tư & Hỗ trợ kỹ thuật" : "Supplies & Tech Support",
+        vi ? "Trang thiết bị, nguyên liệu & KT" : "Equipment, materials & tech",
+        "ppNavTo('propoor_ops',{opsTab:'mn_ops'})"
+      ),
+      kCard(
+        (activeAllergies.length || incidents.length) ? "warn" : "",
+        `${num(k.total_sessions || milkLogs.length)} <span style="font-size:13px;font-weight:600;color:#475569;">(${num(k.total_liters || 0, 1)} L)</span>`,
+        vi ? "Sữa hạt · Dị ứng / Sự cố" : "Nut Milk · Allergies / Incidents",
+        `${num(activeAllergies.length)} ${vi ? "dị ứng" : "allergies"} · ${num(incidents.length)} ${vi ? "sự cố" : "incidents"}`,
+        "ppNavTo('mn_milk',{mnTab:'milk'})"
+      ),
+    ];
+    kpiHost.innerHTML = kpiCards.join("");
+  }
+
+  // School switcher buttons
+  const switchBtns = `
+    <button type="button" class="btn sm ${!mnSchoolId ? "" : "ghost"}" onclick="mnSwitchDashSchool('')">${vi ? `Tất cả (${schools.length} Trường)` : `All (${schools.length} Schools)`}</button>
+    ${schools.map(s => `<button type="button" class="btn sm ${String(mnSchoolId) === String(s.id) ? "" : "ghost"}" onclick="mnSwitchDashSchool('${escJs(s.id)}')">🏫 ${esc(s.name.replace(/^Trường Mầm non\s+/i, "MN "))}</button>`).join("")}
+  `;
+
+  // Per-school breakdown rows (shown when viewing all schools)
+  const schoolRowsHtml = !activeSchool ? `
+    <div class="card" style="margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <h3 style="margin:0;color:#1B5E20;">🏫 ${vi ? "Tổng hợp theo Trường Mầm non" : "Kindergarten Summary by School"}</h3>
+        <button type="button" class="btn ghost sm" onclick="go('mn_portal')">🏫 ${vi ? "Màn hình chọn 2 Trường" : "2 Schools Portal"}</button>
+      </div>
+      <div class="tbl-wrap"><table>
+        <thead><tr>
+          <th>${vi ? "Trường Mầm non" : "Kindergarten"}</th>
+          <th>${vi ? "Xã" : "Commune"}</th>
+          <th class="num">${vi ? "Điểm trường / GV" : "Sites / Teachers"}</th>
+          <th class="num">${vi ? "Trẻ (DTTS)" : "Children (Ethnic)"}</th>
+          <th class="num">${vi ? "Vườn rau (lượt / kg)" : "Garden (logs / kg)"}</th>
+          <th class="num">${vi ? "Sữa hạt (buổi / L)" : "Nut Milk (sess / L)"}</th>
+          <th class="num">${vi ? "Dị ứng / Sự cố" : "Allergies / Inc"}</th>
+          <th>${vi ? "Thao tác" : "Actions"}</th>
+        </tr></thead>
+        <tbody>
+          ${schools.map(s => {
+            const sTch = teachers.filter(x => Number(x.school_id) === Number(s.id));
+            const sGrd = gardens.filter(x => Number(x.school_id) === Number(s.id));
+            const sMlk = milkLogs.filter(x => Number(x.school_id) === Number(s.id));
+            const sAll = activeAllergies.filter(x => Number(x.school_id) === Number(s.id));
+            const sInc = incidents.filter(x => Number(x.school_id) === Number(s.id));
+            const sCh = sTch.reduce((a, r) => a + (r.children_count != null ? Number(r.children_count) : 0), 0);
+            const sEth = sTch.reduce((a, r) => a + (r.ethnic_children_count != null ? Number(r.ethnic_children_count) : 0), 0);
+            const sKg = sGrd.reduce((a, r) => a + Number(r.harvest_kg || 0), 0);
+            const sLit = sMlk.reduce((a, r) => a + Number(r.output_liters || 0), 0);
+            const comLbl = s.commune === "HP" ? (vi ? "Hướng Phùng" : "Huong Phung") : (s.commune === "HL" ? (vi ? "Hướng Lập" : "Huong Lap") : (s.commune || "—"));
+            return `<tr>
+              <td><b>${esc(s.name)}</b><div class="muted" style="font-size:11.5px;">${esc(s.smart_id || "")}</div></td>
+              <td>${esc(comLbl)}</td>
+              <td class="num"><b>${sTch.length}</b></td>
+              <td class="num">${sCh > 0 ? `<b>${num(sCh)}</b> (${num(sEth)})` : `<span class="badge warn" style="font-size:11px;">${vi ? "Chờ nhập" : "Pending"}</span>`}</td>
+              <td class="num">${sGrd.length} / <b>${num(sKg, 1)} kg</b></td>
+              <td class="num">${sMlk.length} / <b>${num(sLit, 1)} L</b></td>
+              <td class="num">${sAll.length} / ${sInc.length}</td>
+              <td style="white-space:nowrap;">
+                <button type="button" class="btn ghost sm" onclick="mnSwitchDashSchool('${escJs(s.id)}')">📊 ${vi ? "Chi tiết" : "Detail"}</button>
+                <button type="button" class="btn ghost sm" onclick="MN.filterSchool='${escJs(s.id)}';MN.filterSite='';ppNavTo('mn_milk',{mnTab:'teacher'})">👩‍🏫 ${vi ? "Điểm trường" : "Sites"}</button>
+              </td>
+            </tr>`;
+          }).join("")}
+        </tbody>
+      </table></div>
+    </div>` : "";
+
+  // Campus / Site & Teacher Roster Table
+  const waitTag = `<span class="badge warn" style="font-size:11px;">${vi ? "Chờ nhập" : "Pending"}</span>`;
+  const okTag = `<span class="badge ok" style="font-size:11px;">${vi ? "Đã cập nhật" : "Updated"}</span>`;
+  const siteRosterHtml = `
+    <div class="card" style="margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <div>
+          <h3 style="margin:0;color:#1B5E20;">👩‍🏫 ${vi ? "Danh sách Điểm trường & Giáo viên phụ trách" : "Kindergarten Sites & Assigned Teachers"} (${teachers.length})</h3>
+          <div class="muted" style="font-size:12px;">${vi ? "Theo dõi thông tin điểm trường, sĩ số trẻ, vườn rau sạch và điều kiện cơ sở vật chất." : "Track campus sites, enrolled children, clean gardens, and facilities."}</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn sm" onclick="ppNavTo('mn_milk',{mnTab:'teacher'})">👩‍🏫 ${vi ? "Quản lý Hồ sơ GV" : "Manage Teachers"}</button>
+          <button type="button" class="btn ghost sm" onclick="go('map')">🗺️ ${vi ? "Bản đồ Điểm trường" : "Site Map"}</button>
+        </div>
+      </div>
+      ${teachers.length ? `
+        <div class="tbl-wrap"><table>
+          <thead><tr>
+            <th>${vi ? "Mã" : "Code"}</th>
+            <th>${vi ? "Điểm trường / Trường" : "Campus / School"}</th>
+            <th>${vi ? "Giáo viên phụ trách" : "Assigned Teacher"}</th>
+            <th>${vi ? "Lớp / Độ tuổi" : "Class / Age"}</th>
+            <th class="num">${vi ? "Trẻ (DTTS)" : "Children (Ethnic)"}</th>
+            <th class="num">${vi ? "Máy sữa / Vườn (m²)" : "Machines / Garden"}</th>
+            <th>${vi ? "Hồ sơ" : "Profile"}</th>
+            <th>${vi ? "Liên kết" : "Links"}</th>
+          </tr></thead>
+          <tbody>
+            ${teachers.map((r, i) => {
+              const hasData = r.children_count != null || r.class_name || r.machine_count != null || r.garden_area_m2 != null;
+              return `<tr>
+                <td><span class="badge ok">${esc(r.teacher_code || ("MN-" + String(i + 1).padStart(3, "0")))}</span></td>
+                <td><b>${esc(r.site_name)}</b><div class="muted" style="font-size:11.5px;">${esc(r.school_name || "")}</div></td>
+                <td><b>${esc(r.full_name)}</b>${r.phone ? `<div class="muted" style="font-size:11.5px;">📞 ${esc(r.phone)}</div>` : ""}</td>
+                <td>${r.class_name ? esc(r.class_name) : waitTag}</td>
+                <td class="num">${r.children_count != null ? `<b>${r.children_count}</b>${r.ethnic_children_count != null ? ` (${r.ethnic_children_count})` : ""}` : waitTag}</td>
+                <td class="num">${(r.machine_count != null || r.garden_area_m2 != null) ? `${r.machine_count ?? "—"} ${vi ? "máy" : "m"} / ${r.garden_area_m2 ?? "—"} m²` : waitTag}</td>
+                <td>${hasData ? okTag : waitTag}</td>
+                <td style="white-space:nowrap;">
+                  <button type="button" class="btn ghost sm" onclick="MN.filterSchool='${escJs(r.school_id)}';MN.filterSite='${escJs(r.site_name)}';ppNavTo('mn_milk',{mnTab:'garden'})">🥬 ${vi ? "Vườn" : "Garden"}</button>
+                  <button type="button" class="btn ghost sm" onclick="MN.filterSchool='${escJs(r.school_id)}';MN.filterSite='${escJs(r.site_name)}';ppNavTo('mn_milk',{mnTab:'milk'})">🥛 ${vi ? "Sữa" : "Milk"}</button>
+                </td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table></div>` : `
+        <div class="empty" style="padding:18px 12px;">
+          ${vi ? "Chưa có hồ sơ điểm trường / giáo viên phụ trách cho trường này." : "No campus site or teacher profile recorded for this school yet."}
+          <div style="margin-top:8px;">
+            <button type="button" class="btn sm" onclick="ppNavTo('mn_milk',{mnTab:'teacher'})">+ ${vi ? "Bổ sung Hồ sơ Giáo viên & Điểm trường" : "Add Teacher & Site Profile"}</button>
+          </div>
+        </div>`}
+    </div>`;
+
+  // Plan & Indicators (CS-MN01..05) + Safety / Nut Milk Notice
+  const mnActHtml = activities.length ? activities.map(a => `
+    <div style="padding:8px 10px;border:1px solid #E2E8F0;border-radius:6px;background:#F8FAFC;margin-bottom:8px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+        <b>${esc(a.code)} — ${esc(vi ? a.title_vi : (a.title_en || a.title_vi))}</b>
+        <span class="badge ${a.status === "completed" ? "ok" : (a.status === "in_progress" ? "" : "warn")}">${esc(typeof ppActStatusLabel === "function" ? ppActStatusLabel(a.status) : a.status)}</span>
+      </div>
+      <div class="muted" style="font-size:12px;margin-top:3px;">${esc(a.location_detail || "")}${a.start_date ? ` • ${esc(a.start_date)} → ${esc(a.end_date || "...")}` : ""}</div>
+    </div>`).join("") : `<div class="muted" style="font-size:12.5px;margin-bottom:8px;">${vi ? "Chưa có hoạt động kế hoạch riêng." : "No planned activity yet."}</div>`;
+
+  const csMnRows = indicators.filter(x => (x.code || "").startsWith("CS-MN"));
+  const safetyItemsHtml = (activeAllergies.length || incidents.length) ? `
+    ${activeAllergies.length ? `
+      <div style="margin-bottom:8px;">
+        <b style="font-size:12.5px;color:#B45309;">⚠️ ${vi ? "Trẻ dị ứng thực phẩm cần lưu ý" : "Children with Food Allergies"} (${activeAllergies.length})</b>
+        <ul style="margin:4px 0 0 18px;font-size:12.5px;line-height:1.5;">
+          ${activeAllergies.slice(0, 6).map(a => `<li><b>${esc(a.child_name)}</b> (${esc(a.site_name || a.school_name)}) — ${esc(a.allergens || "")}${a.avoid_formulas ? ` · ${vi ? "Tránh" : "Avoid"}: <b>${esc(a.avoid_formulas)}</b>` : ""}</li>`).join("")}
+        </ul>
+      </div>` : ""}
+    ${incidents.length ? `
+      <div>
+        <b style="font-size:12.5px;color:#B91C1C;">📋 ${vi ? "Sự cố ghi nhận gần đây" : "Recent Incidents"} (${incidents.length})</b>
+        <ul style="margin:4px 0 0 18px;font-size:12.5px;line-height:1.5;">
+          ${incidents.slice(0, 5).map(inc => `<li><b>${esc(inc.incident_date)}</b> (${esc(inc.site_name || inc.school_name)}) — ${esc(inc.incident_group)}: ${esc(inc.description || "")}</li>`).join("")}
+        </ul>
+      </div>` : ""}
+  ` : `<div style="padding:10px 12px;border-radius:6px;background:#F0FDF4;border:1px solid #BBF7D0;color:#166534;font-size:13px;">✅ ${vi ? "Chưa ghi nhận trẻ dị ứng hoặc sự cố an toàn thực phẩm phát sinh." : "No food allergies or safety incidents reported."}</div>`;
+
+  host.innerHTML = `
+    <div class="card" style="margin-bottom:12px;padding:10px 12px;border-left:4px solid #1B5E20;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <b style="font-size:13px;color:#1B5E20;">🏫 ${vi ? "Phạm vi xem:" : "Scope:"}</b>
+          ${switchBtns}
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn ghost sm" onclick="ppNavTo('mn_milk',{mnTab:'garden'})">🥬 ${vi ? "Vườn rau" : "Garden"}</button>
+          <button type="button" class="btn ghost sm" onclick="ppNavTo('propoor_ops',{opsTab:'mn_ops'})">📦 ${vi ? "Vật tư & KT" : "Supplies"}</button>
+          <button type="button" class="btn ghost sm" onclick="go('propoor_indicators')">📈 ${vi ? "Chỉ số MN" : "MN Indicators"}</button>
+        </div>
+      </div>
+    </div>
+
+    ${schoolRowsHtml}
+    ${siteRosterHtml}
+
+    <div class="chart-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));margin-bottom:12px;">
+      <div class="card">
+        <h3>${activeSchool ? (vi ? "Hồ sơ & Hoạt động theo Điểm trường" : "Profiles & Activity by Site") : (vi ? "So sánh Điểm trường & Hoạt động giữa 2 Trường MN" : "Sites & Activities Across Kindergartens")}</h3>
+        <div class="chart-box"><canvas id="ch-mn-sites"></canvas></div>
+      </div>
+      <div class="card">
+        <h3>${vi ? "Tổng hợp Cấu phần Dinh dưỡng & Học đường MN" : "Kindergarten Program Components Overview"}</h3>
+        <div class="chart-box"><canvas id="ch-mn-activity"></canvas></div>
+      </div>
+    </div>
+
+    <div class="chart-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+          <h3 style="margin:0;color:#1B5E20;">📈 ${vi ? "Kế hoạch & Bộ chỉ số Mầm non (CS-MN)" : "Workplan & Kindergarten Indicators (CS-MN)"}</h3>
+          <button type="button" class="btn ghost sm" onclick="go('propoor_plan')">📅 ${vi ? "Kế hoạch MN" : "Workplan"}</button>
+        </div>
+        ${mnActHtml}
+        ${csMnRows.length ? `
+          <div class="tbl-wrap"><table>
+            <thead><tr><th>${vi ? "Mã" : "Code"}</th><th>${vi ? "Chỉ số Mầm non" : "Indicator"}</th><th>${vi ? "Mục tiêu" : "Target"}</th></tr></thead>
+            <tbody>
+              ${csMnRows.map(ind => `<tr>
+                <td><span class="badge">${esc(ind.code)}</span></td>
+                <td style="font-size:12.5px;">${esc(vi ? ind.name_vi : (ind.name_en || ind.name_vi))}</td>
+                <td style="font-size:12px;color:#15803D;font-weight:600;">${esc(ind.target_value || "—")}</td>
+              </tr>`).join("")}
+            </tbody>
+          </table></div>` : ""}
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+          <h3 style="margin:0;color:#1B5E20;">🛡️ ${vi ? "An toàn Thực phẩm & Chương trình Sữa hạt" : "Food Safety & Nut Milk Program"}</h3>
+          <button type="button" class="btn ghost sm" onclick="ppNavTo('mn_milk',{mnTab:'allergy'})">⚠️ ${vi ? "Dị ứng & Sự cố" : "Allergies"}</button>
+        </div>
+        ${safetyItemsHtml}
+        <div style="margin-top:10px;padding:9px 11px;border-radius:6px;background:#EFF6FF;border:1px solid #BFDBFE;color:#1E3A8A;font-size:12.5px;line-height:1.5;">
+          <b>🥛 ${vi ? "Ghi chú Chương trình Sữa hạt:" : "Nut Milk Program Note:"}</b>
+          ${vi
+            ? "Nội dung và phương thức quản lý/nhập liệu sữa hạt đang được MCNV trao đổi thống nhất cùng nhóm tư vấn (Trường Cao đẳng Y tế Quảng Trị) để tối ưu cho các điểm trường lẻ. Các biểu mẫu hiện tại vẫn được giữ nguyên để tham khảo và cập nhật khi chốt phương án."
+            : "Nut milk reporting content and data collection workflow are being aligned by MCNV with the advisory team (Quang Tri Medical College) to fit satellite campuses. Current forms remain available until the finalized workflow is confirmed."}
+        </div>
+      </div>
+    </div>
+  `;
+
+  // Draw dedicated MN charts (using shared drawChart from app.js)
+  if (typeof drawChart === "function") {
+    if (!activeSchool && schools.length) {
+      const labels = schools.map(s => s.name.replace(/^Trường Mầm non\s+/i, "MN "));
+      const dsSites = schools.map(s => teachers.filter(x => Number(x.school_id) === Number(s.id)).length);
+      const dsGarden = schools.map(s => gardens.filter(x => Number(x.school_id) === Number(s.id)).length);
+      const dsMilk = schools.map(s => milkLogs.filter(x => Number(x.school_id) === Number(s.id)).length);
+      drawChart("mn_sites", "ch-mn-sites", {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            { label: vi ? "Điểm trường / GV" : "Sites / Teachers", data: dsSites, backgroundColor: "#1B5E20" },
+            { label: vi ? "Nhật ký vườn rau" : "Garden Logs", data: dsGarden, backgroundColor: "#22C55E" },
+            { label: vi ? "Buổi sữa hạt" : "Milk Sessions", data: dsMilk, backgroundColor: "#0284C7" },
+          ],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+          plugins: { legend: { position: "bottom" } },
+        },
+      });
+    } else {
+      const siteLabels = teachers.length
+        ? teachers.map(r => r.site_name || r.full_name)
+        : [activeSchool ? activeSchool.name.replace(/^Trường Mầm non\s+/i, "MN ") : (vi ? "Chưa có điểm trường" : "No sites yet")];
+      const hasAnyChildren = teachers.some(r => Number(r.children_count || 0) > 0);
+      const normSite = s => String(s || "").replace(/[–—-]/g, "-").replace(/\s+/g, " ").trim().toLowerCase();
+      if (hasAnyChildren) {
+        drawChart("mn_sites", "ch-mn-sites", {
+          type: "bar",
+          data: {
+            labels: siteLabels,
+            datasets: [
+              { label: vi ? "Tổng số trẻ" : "Total Children", data: teachers.map(r => Number(r.children_count || 0)), backgroundColor: "#1B5E20" },
+              { label: vi ? "Trẻ DTTS" : "Ethnic Children", data: teachers.map(r => Number(r.ethnic_children_count || 0)), backgroundColor: "#86EFAC" },
+            ],
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+            plugins: { legend: { position: "bottom" } },
+          },
+        });
+      } else {
+        const siteMilk = teachers.length
+          ? teachers.map(r => milkLogs.filter(m => normSite(m.site_name) === normSite(r.site_name)).length)
+          : [milkLogs.length];
+        const siteGarden = teachers.length
+          ? teachers.map(r => gardens.filter(g => normSite(g.site_name) === normSite(r.site_name)).length)
+          : [gardens.length];
+        drawChart("mn_sites", "ch-mn-sites", {
+          type: "bar",
+          data: {
+            labels: siteLabels,
+            datasets: [
+              { label: vi ? "Buổi sữa hạt" : "Milk Sessions", data: siteMilk, backgroundColor: "#0284C7" },
+              { label: vi ? "Nhật ký vườn rau" : "Garden Logs", data: siteGarden, backgroundColor: "#22C55E" },
+            ],
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+            plugins: { legend: { position: "bottom" } },
+          },
+        });
+      }
+    }
+
+    const compLabels = [
+      vi ? "Điểm trường / GV" : "Sites / Teachers",
+      vi ? "Vườn rau sạch" : "Clean Garden",
+      vi ? "Vật tư & Hỗ trợ KT" : "Supplies & Tech",
+      vi ? "Buổi sữa hạt" : "Milk Sessions",
+      vi ? "Dị ứng & Sự cố" : "Allergies & Inc",
+    ];
+    const compData = [
+      teachers.length,
+      gardens.length,
+      mnOps.length,
+      milkLogs.length,
+      activeAllergies.length + incidents.length,
+    ];
+    drawChart("mn_activity", "ch-mn-activity", {
+      type: "bar",
+      data: {
+        labels: compLabels,
+        datasets: [{
+          label: vi ? "Số lượng ghi nhận" : "Recorded Count",
+          data: compData,
+          backgroundColor: ["#1B5E20", "#22C55E", "#F59E0B", "#0284C7", "#EF4444"],
+          borderRadius: 5,
+        }],
+      },
+      options: {
+        indexAxis: "y",
+        responsive: true, maintainAspectRatio: false,
+        scales: { x: { beginAtZero: true, ticks: { precision: 0 } } },
+        plugins: { legend: { display: false } },
+      },
+    });
+  }
+};
