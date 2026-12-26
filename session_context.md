@@ -22,6 +22,7 @@
 - `py_compile mcnv_propoor_app/main.py` & `pytest tests/test_security_rbac_phase2.py`: `14 passed`.
 - Gradle 8.9 `compileReleaseJavaWithJavac`: `BUILD SUCCESSFUL`.
 
-## Việc cần làm tiếp (khi người dùng xác nhận)
-- Deploy Web lên VPS `https://propoorqt.vn/` (`bash scripts/deploy_to_vps.sh "..."`).
-- Build release APK `v1.3.9` (`assembleRelease`) và phát hành lên `/opt/propoor/media_uploads/apk/` + cập nhật `version.json` trên VPS nếu cần đẩy bản APK mới.
+## Trạng thái triển khai (C2 — Đã phát hành chính thức)
+- **Website & Webapp (`https://propoorqt.vn/`)**: Đã deploy `Web v184` (`mcnv-shell-v184`, `PRE_DEPLOY_BACKUP_OK`, `propoor.service` active, HTTP 200).
+- **Android APK (`https://propoorqt.vn/downloads/propoor-latest.apk`)**: Đã build ký chính chủ `v1.3.9` (`versionCode 139`, `1,529,249 bytes`, SHA-256 `44a371d047b397f3642369136e57c158b7c9e60b0cc97a331dbc5ce7e4194efd`), phát hành atomic lên `/opt/propoor/media_uploads/apk/` và cập nhật `/api/app/version.json`.
+- **Kiểm tra sản xuất**: Tất cả endpoint live khớp bản `v184` / `v1.3.9` và thông báo cập nhật gọn `"Có bản cập nhật mới"`.
