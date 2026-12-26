@@ -34,7 +34,35 @@ Object.assign(I18N.en, {
 const Forms = (() => {
   let templates = null, cur = null;  // cur: {tpl, form, householdId, villageCode, dirty, editable}
   const NUMERIC = ["int", "number", "money"];
-  const lbl = o => (getLang() === "vi" ? o.label_vi : o.label_en);
+  const showFund = () => (typeof window.ppShowFunding === "function" ? window.ppShowFunding() : true);
+  const FUNDING_FORM_FIELDS = new Set([
+    "support_request", "support_total", "counterpart", "counterpart_total", "grand_total", "counterpart_pct",
+    "contribution", "contribution_total", "total_amount", "total_mcnv", "total_household", "total_group", "funding_gap"
+  ]);
+  const FUNDING_FORM_COLS = new Set(["mcnv", "household", "group"]);
+  const isFundingCol = (tableId, col) => FUNDING_FORM_COLS.has(col.id) || (tableId === "activities" && (col.id === "price" || col.id === "amount"));
+  const isFundingSection = s => Array.isArray(s.fields) && s.fields.length > 0 && s.fields.every(f => FUNDING_FORM_FIELDS.has(f.id));
+  const cleanSectionTitle = title => {
+    if (showFund() || !title) return title || "";
+    return String(title)
+      .replace(/\s*VÀ\s*KHẢ\s*NĂNG\s*ĐỐI\s*ỨNG/gi, "")
+      .replace(/\s*and\s*(own\s*)?contribution/gi, "")
+      .replace(/HOẠT\s*ĐỘNG\s*VÀ\s*CHI\s*PHÍ\s*ĐẦU\s*TƯ/gi, "KẾ HOẠCH HOẠT ĐỘNG")
+      .replace(/Activities\s*and\s*investment/gi, "Activity plan");
+  };
+  const cleanFieldLabel = (f, text) => {
+    if (showFund() || !text) return text || "";
+    if (f.id === "commitment") {
+      return String(text)
+        .replace(/thực hiện đầy đủ phần đối ứng,\s*/gi, "")
+        .replace(/thực hiện đủ phần đối ứng,\s*/gi, "")
+        .replace(/contributing its share,\s*/gi, "")
+        .replace(/our full contribution,\s*/gi, "")
+        .replace(/its full contribution,\s*/gi, "");
+    }
+    return text;
+  };
+  const lbl = o => cleanFieldLabel(o, getLang() === "vi" ? o.label_vi : o.label_en);
   const tplName = tpl => (getLang() === "vi" ? tpl.name_vi : tpl.name_en);
   const optLabel = (tpl, v) => (getLang() === "vi" ? v : (tpl.option_en[v] || tv(v)));
   const badge = f => `<span class="badge ${f.status === "approved" ? "b-ok" : f.status === "returned" ? "b-bad" : f.status === "submitted" ? "b-warn" : "b-mute"}">${esc(t("fr_" + f.status))}</span>${f.pending ? ` <span class="badge b-warn">${esc(t("fr_pending"))}</span>` : ""}`;
@@ -155,13 +183,14 @@ const Forms = (() => {
   }
 
   function tableHtml(tpl, spec, rows, off) {
-    return `<div class="full"><label class="fl">${esc(lbl(spec))}</label><div class="tbl-wrap"><table class="ftable" data-table="${spec.id}"><thead><tr>
-      ${spec.columns.map(c => `<th>${esc(lbl(c))}</th>`).join("")}${off ? "" : "<th></th>"}</tr></thead><tbody>
+    const fundCls = FUNDING_FORM_FIELDS.has(spec.id) ? " pp-funding-only" : "";
+    return `<div class="full${fundCls}"><label class="fl">${esc(lbl(spec))}</label><div class="tbl-wrap"><table class="ftable" data-table="${spec.id}"><thead><tr>
+      ${spec.columns.map(c => `<th${isFundingCol(spec.id, c) ? ' class="pp-funding-only"' : ""}>${esc(lbl(c))}</th>`).join("")}${off ? "" : "<th></th>"}</tr></thead><tbody>
       ${rows.map(r => rowHtml(tpl, spec, r, off)).join("")}</tbody></table></div>
       ${off ? "" : `<button type="button" class="btn ghost sm" style="margin-top:6px" onclick="Forms.addRow('${spec.id}')">${esc(t("fr_add_row"))}</button>`}</div>`;
   }
   function rowHtml(tpl, spec, row, off) {
-    return `<tr>${spec.columns.map(c => `<td class="col-${c.type}">${inputHtml(tpl, c, row[c.id], `data-col="${c.id}" aria-label="${esc(lbl(c))}"`, off)}</td>`).join("")}
+    return `<tr>${spec.columns.map(c => `<td class="col-${c.type}${isFundingCol(spec.id, c) ? " pp-funding-only" : ""}">${inputHtml(tpl, c, row[c.id], `data-col="${c.id}" aria-label="${esc(lbl(c))}"`, off)}</td>`).join("")}
       ${off ? "" : `<td><button type="button" class="btn danger sm" onclick="this.closest('tr').remove();Forms.changed()">✕</button></td>`}</tr>`;
   }
 
@@ -182,12 +211,13 @@ const Forms = (() => {
     $("fe-body").innerHTML = `<div id="fe-errors"></div>
       ${form && form.review_note ? `<div class="notice"><b>${esc(t("fr_reviewer_note"))}</b> (${esc(form.reviewed_by)}): ${esc(form.review_note)}</div>` : ""}
       ${off ? `<div class="notice">${esc(t("fr_locked"))}</div>` : ""}
-      ${tpl.sections.map(s => `<details class="card fsec" open><summary>${esc(getLang() === "vi" ? s.title_vi : s.title_en)}</summary><div class="form-grid">
+      ${tpl.sections.map(s => `<details class="card fsec${isFundingSection(s) ? " pp-funding-only" : ""}" open><summary>${esc(cleanSectionTitle(getLang() === "vi" ? s.title_vi : s.title_en))}</summary><div class="form-grid">
         ${s.fields.map(f => {
+      const fHide = FUNDING_FORM_FIELDS.has(f.id) ? " pp-funding-only" : "";
       if (f.type === "table") return tableHtml(tpl, f, data[f.id] || [], off);
-      if (f.type === "computed") return `<div><label class="fl">${esc(lbl(f))}</label><output class="computed" id="fc-${f.id}"></output></div>`;
-      if (f.type === "checkbox") return `<div class="full" data-field="${f.id}"><label><input type="checkbox" data-fid="${f.id}" ${data[f.id] ? "checked" : ""} ${off ? "disabled" : ""}> ${esc(lbl(f))}</label></div>`;
-      return `<div class="${f.type === "textarea" || f.type === "multiselect" ? "full" : ""}" data-field="${f.id}"><label class="fl">${esc(lbl(f))}${f.required ? " *" : ""}</label>${inputHtml(tpl, f, data[f.id], `data-fid="${f.id}"`, off)}</div>`;
+      if (f.type === "computed") return `<div class="${fHide.trim()}"><label class="fl">${esc(lbl(f))}</label><output class="computed" id="fc-${f.id}"></output></div>`;
+      if (f.type === "checkbox") return `<div class="full${fHide}" data-field="${f.id}"><label><input type="checkbox" data-fid="${f.id}" ${data[f.id] ? "checked" : ""} ${off ? "disabled" : ""}> ${esc(lbl(f))}</label></div>`;
+      return `<div class="${(f.type === "textarea" || f.type === "multiselect" ? "full" : "") + fHide}" data-field="${f.id}"><label class="fl">${esc(lbl(f))}${f.required ? " *" : ""}</label>${inputHtml(tpl, f, data[f.id], `data-fid="${f.id}"`, off)}</div>`;
     }).join("")}</div></details>`).join("")}`;
     $("form-editor").classList.add("on");
     $("fe-body").scrollTop = 0;

@@ -167,13 +167,13 @@
               <div><b>Thời gian thực hiện:</b> ${esc(a.start_date)} → ${esc(a.end_date)}</div>
               <div><b>Địa điểm chi tiết:</b> ${esc(a.location_detail || "Theo địa bàn 2 xã")}</div>
               <div><b>Nhân sự tham gia:</b> ${esc(a.participants || "Cán bộ dự án, Trưởng thôn, Hộ dân")}</div>
-              <div><b>Chỉ số áp dụng:</b> <code>${esc(a.indicator_codes || "—")}</code></div>
+              <div><b>Chỉ số áp dụng:</b> <code>${esc((typeof window.ppSanitizeIndicatorCodes === "function" ? window.ppSanitizeIndicatorCodes(a.indicator_codes) : a.indicator_codes) || "—")}</code></div>
             </div>
             <div class="card pp-funding-only" style="background:#F0FDF4;padding:10px 12px;border-color:#C6D6CC;">
               <div><b>Ngân sách dự toán (${esc(a.budget_source)}):</b> <b style="color:#107C41;">${moneyVal(a.budget_planned)}</b></div>
               <div><b>Thực chi / Giải ngân:</b> <b>${moneyVal(a.budget_actual)}</b> (${disbPct}%)</div>
             </div>
-            ${a.notes ? `<div><b>Nội dung chi tiết / Đầu mục:</b><div style="margin-top:4px;white-space:pre-wrap;">${esc(a.notes)}</div></div>` : ""}
+            ${(() => { const cleanNotes = typeof window.ppSanitizeFundingText === "function" ? window.ppSanitizeFundingText(a.notes) : a.notes; return cleanNotes ? `<div><b>Nội dung chi tiết / Đầu mục:</b><div style="margin-top:4px;white-space:pre-wrap;">${esc(cleanNotes)}</div></div>` : ""; })()}
           </div>
           <div class="form-actions">
             <button type="button" class="btn ghost" onclick="closeDynModal()">Đóng</button>
@@ -320,7 +320,7 @@
       ["att", "⏱️ Chấm công & Tham gia"],
       ["chk", "🏡 Kiểm tra Trưởng thôn"],
       ["mn_ops", "🍼 Mầm non (Vật tư/NL/KT)"],
-      ["plan3y", "📅 Kế hoạch 3 năm & Giải ngân"],
+      ["plan3y", (typeof window.ppShowFunding === "function" && !window.ppShowFunding()) ? "📅 Kế hoạch 3 năm" : "📅 Kế hoạch 3 năm & Giải ngân"],
     ];
 
     const navHtml = `
@@ -734,11 +734,11 @@
             <div class="kpi-val" style="color:#107C41;">${attSum.total_hours || 0}h (${attSum.total_days || 0})</div>
             <div class="kpi-lbl">${en ? "Hours / Days" : "Giờ / Ngày công"}</div>
           </div>
-          <div class="kpi clickable" onclick="setThtSection('staff')">
+          <div class="kpi clickable pp-funding-only" onclick="setThtSection('staff')">
             <div class="kpi-val">${moneyVal(totalMemberContrib)}</div>
             <div class="kpi-lbl">${en ? "Cash Capital" : "Vốn góp TV"}</div>
           </div>
-          <div class="kpi clickable" onclick="setThtSection('fin')">
+          <div class="kpi clickable pp-funding-only" onclick="setThtSection('fin')">
             <div class="kpi-val">${moneyVal(fs.balance)}</div>
             <div class="kpi-lbl">${en ? "Fund Balance" : "Tồn quỹ TC"}</div>
           </div>
@@ -819,7 +819,7 @@
             <div><b>${en ? "Date of Birth:" : "Ngày sinh:"}</b> ${esc(parseDob(m.role_in_model))} • <b>${en ? "Gender:" : "Giới tính:"}</b> ${esc(m.gender || "")} • <b>Dân tộc:</b> Vân Kiều</div>
             <div><b>${en ? "National ID (CCCD):" : "Số định danh cá nhân (CCCD):"}</b> <code>${esc(parseCccd(m.role_in_model))}</code></div>
             <div><b>${en ? "Residence:" : "Nơi thường trú / hiện tại:"}</b> Hồ - thôn Hồ Mới, Xã Hướng Phùng, Quảng Trị</div>
-            <div><b>${en ? "Phone:" : "Số điện thoại:"}</b> ${esc(m.phone || "Đang cập nhật")} • <b>Cam kết góp vốn:</b> 25/09/2026</div>
+            <div><b>${en ? "Phone:" : "Số điện thoại:"}</b> ${esc(m.phone || "Đang cập nhật")}<span class="pp-funding-only"> • <b>Cam kết góp vốn:</b> 25/09/2026</span></div>
             <div style="margin-top:6px;padding-top:6px;border-top:1px solid #E2E8F0;"><b>${en ? "Role & Activities (Contract):" : "Nội dung hoạt động & Nhiệm vụ theo Hợp đồng:"}</b><br>${esc(duty)}</div>
           </div>
           <div class="card pp-funding-only" style="margin-bottom:10px;">
@@ -1052,7 +1052,7 @@
           </div>
         </div>
         <table>
-          <thead><tr><th>Ngày</th><th>Loại</th><th>Mã / Chủ hộ</th><th>Con giống</th><th>Vật tư</th><th>Đối ứng</th><th>Tập huấn</th><th>Lập KH</th><th class="num">Tiến độ</th><th>Ghi chú</th><th></th></tr></thead>
+          <thead><tr><th>Ngày</th><th>Loại</th><th>Mã / Chủ hộ</th><th>Con giống</th><th>Vật tư</th><th class="pp-funding-only">Đối ứng</th><th>Tập huấn</th><th>Lập KH</th><th class="num">Tiến độ</th><th>Ghi chú</th><th></th></tr></thead>
           <tbody>
             ${(res.items || []).map(c => `<tr>
               <td>${esc(c.check_date)}</td>
@@ -1060,7 +1060,7 @@
               <td><b>${esc(c.smart_id)}</b> — ${esc(c.head_name)}</td>
               <td class="ctr">${c.breed_support_ok ? "✅" : "—"}</td>
               <td class="ctr">${c.material_support_ok ? "✅" : "—"}</td>
-              <td class="ctr">${c.counterpart_ok ? "✅" : "—"}</td>
+              <td class="ctr pp-funding-only">${c.counterpart_ok ? "✅" : "—"}</td>
               <td>${esc(c.training_round || "—")}</td>
               <td class="ctr">${c.plan_support_ok ? "✅" : "—"}</td>
               <td class="num"><b>${c.progress_pct}%</b></td>
@@ -1572,7 +1572,7 @@
               <div class="full" style="display:flex;gap:12px;flex-wrap:wrap;background:#F8FAFC;padding:8px;border-radius:6px;">
                 <label><input type="checkbox" id="olc-breed"> 1. Hỗ trợ con giống</label>
                 <label><input type="checkbox" id="olc-mat"> 2. Một phần vật tư</label>
-                <label><input type="checkbox" id="olc-cp"> 3. Hộ có đối ứng</label>
+                <label class="pp-funding-only"><input type="checkbox" id="olc-cp"> 3. Hộ có đối ứng</label>
                 <label><input type="checkbox" id="olc-plan"> 5. Hỗ trợ lập kế hoạch</label>
               </div>
               <div class="full"><label class="fl">4. Tập huấn (VD: Lần 1, Lần 2...)</label><input id="olc-tr" placeholder="VD: Đã tập huấn lần 1"></div>

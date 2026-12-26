@@ -104,10 +104,13 @@ async function openHistory(hhId) {
   try {
     const [revisions, detail] = await Promise.all([api(`/api/households/${hhId}/history`), api(`/api/households/${hhId}`)]);
     const deleted = can("delete") ? await api(`/api/households/${hhId}/deleted`) : { media: [], gis_features: [] };
-    const hidden = ["id", "version", "household_id", "created_at", "last_updated_at", "monitor_user_id", "livelihood", "geojson", "file_path", "uploaded_by", "deleted_by", "archived_by", "import_ref", "village_id"];
+    const showFundHist = typeof window.ppShowFunding === "function" ? window.ppShowFunding() : true;
+    const fundingHidden = showFundHist ? [] : ["support_amount_vnd", "counterpart_description", "disbursement_status", "funding_source", "support_cash_vnd", "support_inkind_desc", "support_inkind_value_vnd", "counterpart_vnd", "disbursed_at"];
+    const hidden = ["id", "version", "household_id", "created_at", "last_updated_at", "monitor_user_id", "livelihood", "geojson", "file_path", "uploaded_by", "deleted_by", "archived_by", "import_ref", "village_id", ...fundingHidden];
     const current = r => r.entity === "household" ? { ...detail, activity_name_vi: detail.activity_vi } : r.entity === "monitoring_round"
       ? detail.rounds.find(x => x.id === r.entity_id) : r.entity === "support_package" ? detail.support_packages.find(x => x.id === r.entity_id) : null;
     const entry = r => {
+      if (!showFundHist && r.entity === "support_package") return "";
       const now = current(r), data = { ...r.data, ...(r.data.livelihood || {}) };
       const changed = Object.keys(data).filter(k => !hidden.includes(k) && (now ? now[k] !== undefined && String(shown(now[k])) !== String(shown(data[k])) : r.entity === "gis_feature" && k === "label"));
       return `<div class="rcard"><div class="rhead"><b>${esc(t("hs_" + r.entity))}${r.data.round_number ? " #" + r.data.round_number : ""}</b>

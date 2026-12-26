@@ -758,9 +758,10 @@ async function renderPropoorIndicators() {
   const dispCounterpart = blkFilter ? (repBlk && repBlk.counterpart_vnd != null ? repBlk.counterpart_vnd : blkHhs.reduce((s, h) => s + (Number(h.counterpart_vnd ?? h.counterpart_total_vnd) || 0), 0)) : (tot.budget_counterpart_vnd || 0);
   const dispTotalBudget = dispMcnv + dispCounterpart;
   const dispActs = blkFilter ? (PP.activities || []).filter(a => a.target_group_code === blkFilter).length : (tot.activities || 0);
-  const visPeriodic = blkFilter
+  const visPeriodic = (blkFilter
     ? PP.periodic.filter(p => (p.cha_id || "").includes(`-${blkFilter}-`))
-    : PP.periodic;
+    : PP.periodic).filter(p => !(typeof window.ppIsFundingIndicator === "function" && window.ppIsFundingIndicator(p)));
+  const visIndCount = (PP.indicators || []).filter(i => !(typeof window.ppIsFundingIndicator === "function" && window.ppIsFundingIndicator(i))).length;
   const cur = ppCurUnit();
   const targetBudgetBlk = blkFilter || "ALL";
 
@@ -777,7 +778,7 @@ async function renderPropoorIndicators() {
       <div class="kpi clickable pp-funding-only" onclick="openBudgetFiltered('${esc(targetBudgetBlk)}','')"><div class="lbl">${vi ? `Tổng kinh phí (${cur})` : `Total Budget (${cur})`}</div><div class="val">${ppMoney(dispTotalBudget)}</div></div>
       <div class="kpi clickable pp-funding-only" onclick="openBudgetFiltered('${esc(targetBudgetBlk)}','MCNV')"><div class="lbl">${vi ? `Ngân sách MCNV (${cur})` : `MCNV Budget (${cur})`}</div><div class="val" style="color:#107C41;">${ppMoney(dispMcnv)}</div></div>
       <div class="kpi clickable pp-funding-only" onclick="openBudgetFiltered('${esc(targetBudgetBlk)}','Hộ/THT đối ứng')"><div class="lbl">${vi ? `Vốn đối ứng (${cur})` : `Counterpart (${cur})`}</div><div class="val" style="color:#B45309;">${ppMoney(dispCounterpart)}</div></div>
-      <div class="kpi clickable" onclick="go('propoor_plan')"><div class="lbl">${vi ? "Hoạt động / Chỉ số" : "Activities / Indicators"}</div><div class="val">${dispActs} / ${tot.indicators || 0}</div></div>
+      <div class="kpi clickable" onclick="go('propoor_plan')"><div class="lbl">${vi ? "Hoạt động / Chỉ số" : "Activities / Indicators"}</div><div class="val">${dispActs} / ${visIndCount || tot.indicators || 0}</div></div>
     </div>
 
     <div class="card" style="margin-bottom:14px;">
@@ -879,6 +880,7 @@ function filterPropoorIndicators() {
   const vi = ppIsVi();
   const isPriv = me && (me.role_code === "admin" || me.role_code === "project_manager" || can("manage_users"));
   const rows = PP.indicators.filter(i =>
+    !(typeof window.ppIsFundingIndicator === "function" && window.ppIsFundingIndicator(i)) &&
     (!sc || i.scope === sc) &&
     (!gr || (i.applicable_groups || "").includes(gr) || i.applicable_groups === "ALL")
   );
@@ -998,7 +1000,9 @@ async function downloadConsolidatedExcel(e) {
 function openPeriodicForm(editId) {
   const vi = ppIsVi();
   const p = editId ? PP.periodic.find(x => x.id === editId) : {};
-  const indOpts = PP.indicators.map(i => `<option value="${esc(i.code)}" ${p.indicator_code === i.code ? "selected" : ""}>${esc(i.code)} — ${esc(vi ? i.name_vi : i.name_en)}</option>`).join("");
+  const indOpts = PP.indicators
+    .filter(i => !(typeof window.ppIsFundingIndicator === "function" && window.ppIsFundingIndicator(i)))
+    .map(i => `<option value="${esc(i.code)}" ${p.indicator_code === i.code ? "selected" : ""}>${esc(i.code)} — ${esc(vi ? i.name_vi : i.name_en)}</option>`).join("");
   const chaOpts = S.hh.map(h => `<option value="${esc(h.cha_id || h.smart_id)}" ${p.cha_id === (h.cha_id || h.smart_id) ? "selected" : ""}>${esc(h.cha_id || h.smart_id)} — ${esc(h.head_name)}</option>`).join("");
   const html = `
     <div class="modal-backdrop on" id="modal-pp-dynamic">
@@ -1134,7 +1138,7 @@ async function renderPropoorPlan() {
         <tbody>
           ${actAlerts.map(({ a, al }) => `<tr class="clickable" onclick="if(typeof openPlanDetailModal==='function')openPlanDetailModal(${a.id})" style="${al.level === "overdue" ? "background:#FEF2F2;" : al.level === "due_soon" ? "background:#FFF7ED;" : ""}">
             <td><b style="color:#107C41;text-decoration:underline;">${esc(a.code)}</b></td>
-            <td><b>${esc(vi ? a.title_vi : (a.title_en || a.title_vi))}</b><div class="muted" style="font-size:12px">${esc(a.notes)}</div></td>
+            <td><b>${esc(vi ? a.title_vi : (a.title_en || a.title_vi))}</b>${(() => { const nt = typeof window.ppSanitizeFundingText === "function" ? window.ppSanitizeFundingText(a.notes) : a.notes; return nt ? `<div class="muted" style="font-size:12px">${esc(nt)}</div>` : ""; })()}</td>
             <td><span class="badge clickable" onclick="event.stopPropagation();selectPropoorBlock('${esc(a.target_group_code)}')">${esc(ppGroupShortLabel(a.target_group_code))}</span></td>
             <td>
               <div>${esc(a.start_date)} → ${esc(a.end_date)}</div>
@@ -1142,7 +1146,7 @@ async function renderPropoorPlan() {
             </td>
             <td>${esc(a.commune_code)} ${a.village_code ? `(${esc(a.village_code)})` : ""}<div class="muted" style="font-size:12px">${esc(a.location_detail)}</div></td>
             <td>${esc(a.participants)}</td>
-            <td><code class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="event.stopPropagation();openBlockView('${esc(a.target_group_code)}','propoor_indicators')">${esc(a.indicator_codes)}</code></td>
+            <td><code class="clickable" style="color:#1B5E20;text-decoration:underline;" onclick="event.stopPropagation();openBlockView('${esc(a.target_group_code)}','propoor_indicators')">${esc(typeof window.ppSanitizeIndicatorCodes === "function" ? window.ppSanitizeIndicatorCodes(a.indicator_codes) : a.indicator_codes)}</code></td>
             <td style="text-align:right" class="clickable pp-funding-only" onclick="event.stopPropagation();openBudgetFiltered('${esc(a.target_group_code)}','')"><b>${ppMoney(a.budget_planned)}</b><div class="muted" style="font-size:11px">${esc(a.budget_source)}</div></td>
             <td><span class="badge ${a.status === "completed" ? "ok" : a.status === "in_progress" ? "warn" : ""}">${esc(ppActStatusLabel(a.status))}</span></td>
             ${canEval ? `<td style="white-space:nowrap" onclick="event.stopPropagation()">
@@ -1257,6 +1261,7 @@ function renderEvalIndicatorsBox(tgCode, savedValues) {
   const savedMap = {};
   (savedValues || []).forEach(v => { if (v && v.code) savedMap[v.code] = v; });
   const inds = (PP.indicators || []).filter(i => {
+    if (typeof window.ppIsFundingIndicator === "function" && window.ppIsFundingIndicator(i)) return false;
     if (!tgCode || tgCode === "ALL") return true;
     const grps = (i.applicable_groups || "").split(",").map(s => s.trim());
     return grps.includes("ALL") || grps.includes(tgCode);
@@ -1396,7 +1401,7 @@ function openActivityEvalForm(activityId, editId) {
                 <button type="button" class="btn ghost sm" onclick="$('de-iss').value='Không có khó khăn'">+ Không có</button>
                 <button type="button" class="btn ghost sm" onclick="$('de-iss').value='Thời tiết bất lợi ảnh hưởng tiến độ'">+ Thời tiết</button>
                 <button type="button" class="btn ghost sm" onclick="$('de-iss').value='Cần tập huấn kỹ thuật bổ sung'">+ Tập huấn</button>
-                <button type="button" class="btn ghost sm" onclick="$('de-iss').value='Đẩy nhanh giải ngân vật tư/giống'">+ Giải ngân</button>
+                <button type="button" class="btn ghost sm pp-funding-only" onclick="$('de-iss').value='Đẩy nhanh giải ngân vật tư/giống'">+ Giải ngân</button>
               </div>
             </div>
           </div>

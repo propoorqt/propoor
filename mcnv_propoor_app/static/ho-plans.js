@@ -437,7 +437,7 @@
     if (!val("hp-obj").trim() && tpl.objective) document.getElementById("hp-obj").value = tpl.objective;
     if (!val("hp-inc").trim() && tpl.expected_income_text) document.getElementById("hp-inc").value = tpl.expected_income_text;
     if (!val("hp-reason").trim() && tpl.reason) document.getElementById("hp-reason").value = tpl.reason;
-    if (!onlyIfEmpty) toast(vi() ? `Đã nạp mẫu Dự toán & Rủi ro cho "${cat}"` : "Loaded template");
+    if (!onlyIfEmpty) toast(vi() ? ((typeof window.ppShowFunding === "function" && !window.ppShowFunding()) ? `Đã nạp mẫu Kế hoạch & Rủi ro cho "${cat}"` : `Đã nạp mẫu Dự toán & Rủi ro cho "${cat}"`) : "Loaded template");
   };
 
   function getHoPlanCommunes() {
@@ -574,7 +574,7 @@
       <div class="modal-backdrop on" id="modal-pp-dynamic">
         <div class="modal-box" style="max-width:960px;max-height:92vh;overflow-y:auto;">
           <div class="modal-head">
-            <h3>${editId ? (isVi ? "✏️ Sửa Kế hoạch, Dự toán & Rủi ro Hộ cá thể" : "Edit Household Plan") : (isVi ? "+ Thêm Kế hoạch, Dự toán & Rủi ro Hộ cá thể" : "+ Add Household Model Plan")}</h3>
+            <h3>${editId ? ((typeof window.ppShowFunding === "function" && !window.ppShowFunding()) ? (isVi ? "✏️ Sửa Kế hoạch & Rủi ro Hộ cá thể" : "Edit Household Plan") : (isVi ? "✏️ Sửa Kế hoạch, Dự toán & Rủi ro Hộ cá thể" : "Edit Household Plan")) : ((typeof window.ppShowFunding === "function" && !window.ppShowFunding()) ? (isVi ? "+ Thêm Kế hoạch & Rủi ro Hộ cá thể" : "+ Add Household Model Plan") : (isVi ? "+ Thêm Kế hoạch, Dự toán & Rủi ro Hộ cá thể" : "+ Add Household Model Plan"))}</h3>
             <button type="button" class="x-btn" onclick="closeDynModal()">✕</button>
           </div>
           <form onsubmit="submitHoPlanForm(event, ${editId || "null"})">

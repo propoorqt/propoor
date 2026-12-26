@@ -6,6 +6,35 @@
 // Flip PROPOOR_SHOW_FUNDING to true to restore all budget views, KPIs, columns, forms, and print sections.
 window.PROPOOR_SHOW_FUNDING = false;
 window.ppShowFunding = function () { return Boolean(window.PROPOOR_SHOW_FUNDING); };
+window.ppIsFundingIndicator = function (ind) {
+  if (window.ppShowFunding() || !ind) return false;
+  const code = String(ind.code || ind.indicator_code || "").toUpperCase();
+  if (code === "CS-C02") return true;
+  const txt = `${ind.name_vi || ""} ${ind.name_en || ""}`;
+  return /đối\s*ứng|kinh\s*phí\s*hỗ\s*trợ|counterpart|support\s*budget/i.test(txt);
+};
+window.ppSanitizeIndicatorCodes = function (codesStr) {
+  if (window.ppShowFunding() || !codesStr) return codesStr || "";
+  return String(codesStr)
+    .split(",")
+    .map(s => s.trim())
+    .filter(s => s && s.toUpperCase() !== "CS-C02")
+    .join(", ");
+};
+window.ppSanitizeFundingText = function (txt) {
+  if (window.ppShowFunding() || !txt) return txt || "";
+  let s = String(txt);
+  // Strip "• Tổng vốn góp: ... + Dự kiến tài trợ: ..." tails from THT intro notes
+  s = s.replace(/\s*[•|]\s*(Tổng\s*vốn\s*góp|Vốn\s*đối\s*ứng|Dự\s*kiến\s*tài\s*trợ)[^•]*/gi, "");
+  // Strip pipe-separated MCNV / Đối ứng budget notes (e.g. "MCNV: 9.690.000đ | Đối ứng: 6.500.000đ")
+  const parts = s.split("|").map(p => p.trim()).filter(p => {
+    if (!p) return false;
+    if (/^(MCNV|Đối\s*ứng|THT\s*đối\s*ứng|Hộ\s*đối\s*ứng|Vốn\s*đối\s*ứng|Tổng\s*vốn\s*góp|Dự\s*kiến\s*tài\s*trợ)\s*:/i.test(p)) return false;
+    if (/đối\s*ứng|vốn\s*góp|tài\s*trợ/i.test(p) && /\d[\d.,]*\s*(đ|vnđ|vnd|m\b|triệu)/i.test(p)) return false;
+    return true;
+  });
+  return parts.join(" | ").replace(/\s*[•|]\s*$/, "").trim();
+};
 window.setPropoorShowFunding = function (show) {
   window.PROPOOR_SHOW_FUNDING = Boolean(show);
   if (document.body) document.body.classList.toggle("pp-hide-funding", !window.PROPOOR_SHOW_FUNDING);
@@ -778,7 +807,7 @@ async function loadDash() {
         const tm = (tr.teams || []).find(x => Number(x.id) === selId) || (tr.teams || [])[0];
         if (!tm) { thtIntroEl.innerHTML = ""; return; }
         const docs = dr.documents || [];
-        const notes = (tm.notes || "").replace(/\s*\(nhân công[^)]*\)/gi, "").trim();
+        const notes = window.ppSanitizeFundingText((tm.notes || "").replace(/\s*\(nhân công[^)]*\)/gi, "").trim());
         const scaleTxt = tm.code === "THT-01" ? "08 thành viên (04 hộ gia đình, 2 người/hộ)" : tm.code === "THT-02" ? "27 thành viên (27 hộ gia đình, 1 người/hộ)" : "Đang cập nhật";
         const docsHtml = docs.length ? `
           <div style="margin-top:8px;padding-top:8px;border-top:1px solid #E2E8F0;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
@@ -2000,9 +2029,11 @@ async function loadProfileIndicators(d) {
   try {
     const res = await api("/api/propoor/periodic-records");
     const recs = (res.records || []).filter(r =>
-      r.household_id === d.id ||
-      (d.cha_id && r.cha_id === d.cha_id) ||
-      (d.smart_id && r.cha_id === d.smart_id)
+      !window.ppIsFundingIndicator(r) && (
+        r.household_id === d.id ||
+        (d.cha_id && r.cha_id === d.cha_id) ||
+        (d.smart_id && r.cha_id === d.smart_id)
+      )
     );
     if (!recs.length) {
       el.innerHTML = `<div class="muted">${S.lang === "en" ? "No periodic M&E records yet for this profile." : "Chưa có bản ghi chỉ số định kỳ cho hồ sơ này."}</div>`;
@@ -2096,8 +2127,8 @@ function openRoundForm(hhId, roundNumber) {
   }
   if ($("rnd-diff-chips")) {
     const chips = vi
-      ? [["+ Không có", "Không có khó khăn"], ["+ Thời tiết", "Thời tiết / Mưa bão"], ["+ Dịch bệnh", "Dịch bệnh vật nuôi / cây trồng"], ["+ Thiếu nước", "Thiếu nước tưới"], ["+ Thiếu vốn", "Thiếu vốn đối ứng"]]
-      : [["+ None", "No difficulties"], ["+ Weather", "Adverse weather / Storms"], ["+ Disease", "Livestock / crop disease"], ["+ Water shortage", "Irrigation water shortage"], ["+ Capital", "Lack of counterpart capital"]];
+      ? [["+ Không có", "Không có khó khăn"], ["+ Thời tiết", "Thời tiết / Mưa bão"], ["+ Dịch bệnh", "Dịch bệnh vật nuôi / cây trồng"], ["+ Thiếu nước", "Thiếu nước tưới"], ...(window.ppShowFunding() ? [["+ Thiếu vốn", "Thiếu vốn đối ứng"]] : [])]
+      : [["+ None", "No difficulties"], ["+ Weather", "Adverse weather / Storms"], ["+ Disease", "Livestock / crop disease"], ["+ Water shortage", "Irrigation water shortage"], ...(window.ppShowFunding() ? [["+ Capital", "Lack of counterpart capital"]] : [])];
     $("rnd-diff-chips").innerHTML = chips.map(([lbl, txt]) => `<button type="button" class="btn ghost sm" onclick="$('rnd-difficulties').value='${escJs(txt)}'">${esc(lbl)}</button>`).join("");
   }
   if ($("rnd-gps-btn")) $("rnd-gps-btn").textContent = vi ? "📍 Lấy GPS hiện tại" : "📍 Capture Current GPS";
@@ -2365,6 +2396,12 @@ function openHhForm(id) {
     $("f-open-plan-wrap").style.display = h ? "none" : "";
     const tg = $("f-target-group") ? $("f-target-group").value : "HO";
     if ($("f-open-plan")) $("f-open-plan").checked = !h && tg === "HO";
+    const lblSpan = $("f-open-plan-wrap").querySelector("span[data-i18n='fm_open_plan_next']");
+    if (lblSpan && !window.ppShowFunding()) {
+      lblSpan.textContent = getLang() === "en"
+        ? "📋 Continue to Production Plan & Risk Analysis right after saving"
+        : "📋 Tiếp tục lập Kế hoạch Sản xuất & Phân tích rủi ro ngay sau khi lưu hộ";
+    }
   }
   $("f-fund-source").value = ""; $("f-cash").value = ""; $("f-counterpart").value = "";
   // never pre-fill a guessed position: it would be saved as the household's real GPS fix
@@ -3029,7 +3066,8 @@ function renderUserPermMatrix(u) {
 
   const rowHtml = (scopeId, label, isView) => {
     const acts = new Set(actionsMap[scopeId] || (isView ? ["view"] : ["view"]));
-    return `<tr>
+    const hideCls = scopeId === "propoor_budget" ? ' class="pp-funding-only"' : "";
+    return `<tr${hideCls}>
       <td style="font-weight:600;white-space:nowrap">${esc(label)}</td>
       <td style="text-align:center">${isView ? `<input type="checkbox" class="pm-view-cb" data-view="${esc(scopeId)}" ${selViews.has(scopeId) ? "checked" : ""}>` : `<span class="muted">${en ? "Blk" : "CĐ"}</span>`}</td>
       ${PERM_ACTIONS.map(a => `<td style="text-align:center"><input type="checkbox" class="pm-act-cb" data-scope="${esc(scopeId)}" data-act="${a.code}" ${acts.has(a.code) ? "checked" : ""}></td>`).join("")}
