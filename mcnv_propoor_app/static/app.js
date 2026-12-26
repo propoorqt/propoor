@@ -233,7 +233,7 @@ function renderSettingsMenu() {
     `<button class="ribbon-dropdown-item" onclick="openMyProfileModal()"><span class="ico">👤</span>${esc(vi ? "Thông tin & Ảnh tài khoản" : "My Profile & Photo")}</button>` +
     item("🔑", "acc_change_pw", "openPasswordForm()") +
     `<button class="ribbon-dropdown-item" onclick="checkSoftwareUpdate()"><span class="ico">🔄</span>${esc(vi ? "Kiểm tra & Cập nhật phần mềm" : "Check for Software Updates")}</button>` +
-    `<button class="ribbon-dropdown-item" onclick="window.openFixCenter && openFixCenter()"><span class="ico">🛠️</span>${esc(vi ? "Fix Center (Báo lỗi & Góp ý)" : "Fix Center (Report Issue)")}</button>` +
+    `<button class="ribbon-dropdown-item" onclick="window.openFixCenter && openFixCenter()"><span class="ico">💡</span>${esc(vi ? "Góp ý & Báo lỗi" : "Feedback & Report")}</button>` +
     (can("manage_users") ? `<button class="ribbon-dropdown-item" onclick="openTrashVaultModal()"><span class="ico">🛡️</span>${esc(vi ? "Kho Khôi phục Dữ liệu đã xóa" : "Deleted Data Recovery Vault")}</button>` : "") +
     `<button class="ribbon-dropdown-item" onclick="if(typeof toggleBottomTicker==='function')toggleBottomTicker()"><span class="ico">📰</span>${esc(vi ? "Dòng tin Thời tiết/Giá:" : "Market Ticker:")} <b style="margin-left:4px;color:${tkOn ? "#15803D" : "#B91C1C"}">${tkOn ? (vi ? "Bật" : "On") : (vi ? "Tắt" : "Off")}</b></button>` +
     admin.map(i => item(i.ico, i.k, `go('${i.id}')`, S.view === i.id)).join("") +
@@ -356,6 +356,11 @@ function applyI18n() {
     }
   });
   document.querySelectorAll("[data-i18n-ph]").forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
+  document.querySelectorAll("[data-i18n-title]").forEach(el => {
+    const txt = t(el.dataset.i18nTitle);
+    el.title = txt;
+    el.setAttribute("aria-label", txt);
+  });
   const svgVi = `<svg width="26" height="18" viewBox="0 0 30 20" style="display:block;border-radius:2px;"><rect width="30" height="20" fill="#DA251D"/><polygon points="15,4 16.8,9.5 22.5,9.5 17.9,12.8 19.6,18.3 15,15 10.4,18.3 12.1,12.8 7.5,9.5 13.2,9.5" fill="#FFCD00"/></svg>`;
   const svgEn = `<svg width="26" height="18" viewBox="0 0 60 30" style="display:block;border-radius:2px;"><clipPath id="s"><path d="M0,0 v30 h60 v-30 z"/></clipPath><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></svg>`;
   if ($("btn-lang-toggle")) $("btn-lang-toggle").innerHTML = lang === "vi" ? svgEn : svgVi;
@@ -4066,6 +4071,7 @@ window.openMobileSettingsModal = function () {
           <button type="button" class="btn ghost" style="justify-content:flex-start;" onclick="document.getElementById('modal-pp-dynamic')?.remove();openMyProfileModal();">👤 ${esc(vi ? "Thông tin & Ảnh tài khoản" : "My Profile & Photo")}</button>
           <button type="button" class="btn ghost" style="justify-content:flex-start;" onclick="document.getElementById('modal-pp-dynamic')?.remove();openPasswordForm();">🔑 ${esc(t("acc_change_pw"))}</button>
           <button type="button" class="btn ghost" style="justify-content:flex-start;" onclick="document.getElementById('modal-pp-dynamic')?.remove();checkSoftwareUpdate();">🔄 ${esc(vi ? "Kiểm tra & Cập nhật phần mềm" : "Check for Software Updates")}</button>
+          <button type="button" class="btn ghost" style="justify-content:flex-start;" onclick="document.getElementById('modal-pp-dynamic')?.remove();window.openFixCenter && openFixCenter();">💡 ${esc(vi ? "Góp ý & Báo lỗi" : "Feedback & Report")}</button>
           <button type="button" class="btn ghost" style="justify-content:flex-start;" onclick="document.getElementById('modal-pp-dynamic')?.remove();forceRefreshWebApp();">⚡ ${esc(vi ? "Làm mới giao diện & dữ liệu mới nhất" : "Refresh Latest UI & Data")}</button>
           ${can("manage_users") ? `<button type="button" class="btn ghost" style="justify-content:flex-start;" onclick="document.getElementById('modal-pp-dynamic')?.remove();openTrashVaultModal();">🛡️ ${esc(vi ? "Kho Khôi phục Dữ liệu đã xóa" : "Deleted Data Recovery Vault")}</button>` : ""}
           ${admin.map(i => `<button type="button" class="btn ghost" style="justify-content:flex-start;" onclick="document.getElementById('modal-pp-dynamic')?.remove();go('${i.id}');">${i.ico} ${esc(t(i.k))}</button>`).join("")}
@@ -4183,7 +4189,7 @@ window.setApkUpdateFreq = function (val) {
   toast(getLang() === "vi" ? "Đã lưu lịch kiểm tra cập nhật" : "Update schedule saved");
 };
 
-const APP_WEB_VERSION = 183;
+const APP_WEB_VERSION = 184;
 window.APP_WEB_VERSION = APP_WEB_VERSION;
 window.PP_ICO_FILTER = `<svg class="pp-ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>`;
 window.PP_ICO_EXCEL = `<svg class="pp-ico-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2" width="18" height="20" rx="3" fill="#107C41"/><path d="M8 8l8 8M16 8l-8 8" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round"/></svg>`;

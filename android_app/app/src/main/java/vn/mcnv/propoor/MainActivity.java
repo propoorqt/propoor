@@ -10,6 +10,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -20,8 +22,10 @@ import android.os.Environment;
 import android.os.Parcelable;
 import android.provider.MediaStore;
 import android.provider.Settings;
+import android.util.Base64;
 import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
+import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -39,6 +43,7 @@ import androidx.core.content.FileProvider;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -57,6 +62,9 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class MainActivity extends Activity {
     private static final String TRUSTED_HOST = "propoorqt.vn";
@@ -179,10 +187,10 @@ public class MainActivity extends Activity {
         if (isFinishing() || isDestroyed()) return;
 
         new AlertDialog.Builder(this)
-                .setTitle("Phát hiện sự cố lần trước — Gửi về Fix Center?")
+                .setTitle("Phát hiện sự cố lần trước — Gửi báo lỗi?")
                 .setMessage(
-                        "Ứng dụng đã gặp sự cố ở lần chạy trước. Bạn có muốn gửi báo cáo lỗi về Fix Center không?\n\n"
-                                + "Previous crash detected. Would you like to send the crash report to Fix Center?"
+                        "Ứng dụng đã gặp sự cố ở lần chạy trước. Bạn có muốn gửi báo lỗi để nhóm kỹ thuật kiểm tra không?\n\n"
+                                + "Previous crash detected. Would you like to send the crash report?"
                 )
                 .setPositiveButton("Gửi / Send", (d, w) ->
                         sendCrashReportToFixCenter(message, stacktrace, timestamp, version))
@@ -238,7 +246,7 @@ public class MainActivity extends Activity {
                         if (isFinishing() || isDestroyed()) return;
                         Toast.makeText(
                                 MainActivity.this,
-                                "Đã gửi báo cáo sự cố về Fix Center / Crash report sent",
+                                "Đã gửi báo cáo sự cố / Crash report sent",
                                 Toast.LENGTH_SHORT
                         ).show();
                     });
@@ -350,6 +358,8 @@ public class MainActivity extends Activity {
 
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false);
+
+        webView.addJavascriptInterface(new ProPoorNativeBridge(), "ProPoorNative");
 
         webView.setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) -> {
             if (url == null || url.isEmpty()) return;
@@ -465,6 +475,51 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+    }
+
+    private class ProPoorNativeBridge {
+        @JavascriptInterface
+        public String captureScreen() {
+            if (webView == null || isFinishing() || isDestroyed()) return "";
+            final CountDownLatch latch = new CountDownLatch(1);
+            final AtomicReference<String> result = new AtomicReference<>("");
+            runOnUiThread(() -> {
+                Bitmap bmp = null;
+                try {
+                    String currentUrl = webView.getUrl();
+                    if (!isTrustedOrigin(currentUrl)) return;
+                    int w = webView.getWidth();
+                    int h = webView.getHeight();
+                    if (w <= 0 || h <= 0) return;
+                    float scale = Math.min(1f, 1280f / Math.max(w, h));
+                    int bw = Math.max(1, Math.round(w * scale));
+                    int bh = Math.max(1, Math.round(h * scale));
+                    bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+                    Canvas canvas = new Canvas(bmp);
+                    canvas.scale(scale, scale);
+                    webView.draw(canvas);
+                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                    bmp.compress(Bitmap.CompressFormat.JPEG, 82, baos);
+                    byte[] bytes = baos.toByteArray();
+                    if (bytes.length > 0 && bytes.length <= 1_400_000) {
+                        result.set("data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP));
+                    }
+                } catch (Throwable ignored) {
+                    result.set("");
+                } finally {
+                    if (bmp != null && !bmp.isRecycled()) {
+                        bmp.recycle();
+                    }
+                    latch.countDown();
+                }
+            });
+            try {
+                latch.await(1500, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+            return result.get();
+        }
     }
 
     private Intent createCameraCaptureIntent() {

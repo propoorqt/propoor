@@ -526,7 +526,7 @@ Object.assign(I18N.vi, {
   acc_pw_changed: "Đã đổi mật khẩu", acc_backup: "Tải bản sao lưu dữ liệu (.zip)", acc_backup_busy: "Đang tạo bản sao lưu...",
   usr_edit_title: "Sửa tài khoản", usr_new_password: "Đặt lại mật khẩu (để trống nếu giữ nguyên)", usr_active: "Tài khoản đang hoạt động",
   // v1.72 UI & Fix Center & Pure Bilingual keys
-  btn_fix_center: "Fix Center",
+  btn_fix_center: "Góp ý & Báo lỗi",
   lbl_block: "Khối / Chuyên đề",
   blk_all_4: "Tất cả 04 Chuyên đề",
   blk_tht: "Tổ hợp tác",
@@ -585,7 +585,7 @@ Object.assign(I18N.en, {
   acc_pw_changed: "Password changed", acc_backup: "Download data backup (.zip)", acc_backup_busy: "Preparing backup...",
   usr_edit_title: "Edit account", usr_new_password: "Reset password (leave empty to keep)", usr_active: "Account is active",
   // v1.72 UI & Fix Center & Pure Bilingual keys
-  btn_fix_center: "Fix Center",
+  btn_fix_center: "Feedback & Report",
   lbl_block: "Block / Thematic Group",
   blk_all_4: "All 4 Thematic Groups",
   blk_tht: "Cooperative Teams (THT)",

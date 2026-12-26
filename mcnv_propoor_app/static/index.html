@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.css" />
   <link rel="stylesheet" href="/static/vendor/MarkerCluster.Default.css" />
   <script src="/static/vendor/leaflet.markercluster.js"></script>
-  <script src="/static/i18n.js?v=20261225-183"></script>
+  <script src="/static/i18n.js?v=20261226-184"></script>
   <style>
     :root {
       --g: #1B5E20;
@@ -3307,6 +3307,28 @@
       border-bottom: 1px solid #F1F5F9; cursor: pointer;
     }
     .pp-alert-item:hover { background: #F8FAFC; }
+    .pp-bulb-btn {
+      width: 32px;
+      height: 32px;
+      padding: 0 !important;
+      border-radius: 50% !important;
+      display: inline-flex !important;
+      align-items: center;
+      justify-content: center;
+      color: #D97706;
+      background: #FFFBEB;
+      border: 1px solid #FCD34D;
+      flex-shrink: 0;
+      transition: background 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+    }
+    .pp-bulb-btn:hover {
+      background: #FEF3C7;
+      color: #B45309;
+      box-shadow: 0 2px 8px rgba(217, 119, 6, 0.22);
+    }
+    .pp-bulb-btn:active {
+      transform: scale(0.94);
+    }
     .pp-alert-txt { display: flex; flex-direction: column; min-width: 0; }
     .pp-alert-txt b { font-size: 12.5px; color: #0F172A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .pp-alert-txt small { font-size: 11.5px; color: #64748B; }
@@ -3397,8 +3419,14 @@
         </svg></button>
         <div class="ribbon-dropdown" id="rd-settings"></div>
       </div>
-      <button type="button" class="btn-top" id="btn-fix-center" onclick="window.openFixCenter && openFixCenter()" title="Fix Center"
-        style="color:#B45309;border:1px solid #FDE68A;background:#FFFBEB;padding:5px 8px;display:flex;align-items:center;gap:4px;font-size:12.5px;font-weight:700;">🛠️ <span data-i18n="btn_fix_center">Fix Center</span></button>
+      <button type="button" class="btn-top pp-bulb-btn" id="btn-fix-center" onclick="window.openFixCenter && openFixCenter()"
+        title="Góp ý &amp; Báo lỗi" aria-label="Góp ý &amp; Báo lỗi" data-i18n-title="btn_fix_center">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 18h6" />
+          <path d="M10 22h4" />
+          <path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2v.3h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z" />
+        </svg>
+      </button>
       <button type="button" class="btn-top" id="btn-refresh-app" onclick="if(typeof checkSoftwareUpdate==='function'){checkSoftwareUpdate();}else{location.reload();}" title="Kiểm tra &amp; Cập nhật bản mới"
         style="color:#1B5E20;border:1px solid #CBD5E1;background:#F0FDF4;padding:5px 8px;display:flex;align-items:center;font-size:14px;">🔄</button>
       <button class="btn-top" id="btn-auth-action" onclick="logout()" data-i18n="logout"
@@ -4333,23 +4361,23 @@
   </nav>
 
   <div class="toast-wrap" id="toasts"></div>
-  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261225-183" />
-  <script src="/static/app.js?v=20261225-183"></script>
-  <script src="/static/map-pro.js?v=20261225-183"></script>
-  <script src="/static/calculator-money.js?v=20261225-183"></script>
-  <script src="/static/validation-alerts.js?v=20261225-183"></script>
-  <script src="/static/photo-logs.js?v=20261225-183"></script>
-  <script src="/static/operations-suite.js?v=20261225-183"></script>
-  <script src="/static/propoor-blocks.js?v=20261225-183"></script>
-  <script src="/static/mn-kindergarten.js?v=20261225-183"></script>
-  <script src="/static/ho-plans.js?v=20261225-183"></script>
-  <script src="/static/forms.js?v=20261225-183"></script>
-  <script src="/static/safety-ui.js?v=20261225-183"></script>
-  <script src="/static/offline.js?v=20261225-183"></script>
-  <script src="/static/fix-center.js?v=20261225-183"></script>
-  <script src="/static/ai/ai-knowledge.js?v=20261225-183"></script>
-  <script src="/static/ai/ai-copilot.js?v=20261225-183"></script>
-  <script src="/static/ai/mcnv-ai.js?v=20261225-183"></script>
+  <link rel="stylesheet" href="/static/ai/ai-copilot.css?v=20261226-184" />
+  <script src="/static/app.js?v=20261226-184"></script>
+  <script src="/static/map-pro.js?v=20261226-184"></script>
+  <script src="/static/calculator-money.js?v=20261226-184"></script>
+  <script src="/static/validation-alerts.js?v=20261226-184"></script>
+  <script src="/static/photo-logs.js?v=20261226-184"></script>
+  <script src="/static/operations-suite.js?v=20261226-184"></script>
+  <script src="/static/propoor-blocks.js?v=20261226-184"></script>
+  <script src="/static/mn-kindergarten.js?v=20261226-184"></script>
+  <script src="/static/ho-plans.js?v=20261226-184"></script>
+  <script src="/static/forms.js?v=20261226-184"></script>
+  <script src="/static/safety-ui.js?v=20261226-184"></script>
+  <script src="/static/offline.js?v=20261226-184"></script>
+  <script src="/static/fix-center.js?v=20261226-184"></script>
+  <script src="/static/ai/ai-knowledge.js?v=20261226-184"></script>
+  <script src="/static/ai/ai-copilot.js?v=20261226-184"></script>
+  <script src="/static/ai/mcnv-ai.js?v=20261226-184"></script>
 </body>
 
 </html>
