@@ -188,6 +188,19 @@ def _breakdown_table(ws, start_row, title, key_rng, money_rng, labels, count_lab
 def build_households_workbook(rows: list, rounds: list = None, packages: list = None, lang: str = "vi") -> Workbook:
     rounds, packages = rounds or [], packages or []
     is_en = (lang or "vi").strip().lower() == "en"
+    default_needs = (
+        "Breeding stock; Partial barn/pen supplies; Technical guidance"
+        if is_en
+        else "Con giống; Một phần vật tư chuồng trại; Hướng dẫn kỹ thuật"
+    )
+    norm_rounds = []
+    for r in rounds:
+        item = dict(r)
+        ns = str(item.get("needs_support") or "").strip()
+        if not ns or ns.lower() in ("không", "không cần hỗ trợ thêm", "none"):
+            item["needs_support"] = default_needs
+        norm_rounds.append(item)
+    rounds = norm_rounds
     wb = Workbook()
     wb.properties.creator = AUTHOR
     wb.properties.lastModifiedBy = AUTHOR

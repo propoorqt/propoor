@@ -2,6 +2,15 @@
    All user-entered text goes through esc() before reaching innerHTML. */
 'use strict';
 
+window.PROPOOR_DEFAULT_NEEDS_VI = "Con giống; Một phần vật tư chuồng trại; Hướng dẫn kỹ thuật";
+window.ppFormatNeedsSupport = function (val) {
+  const s = String(val ?? "").trim();
+  if (!s || /^(không|không cần hỗ trợ thêm|none)$/i.test(s)) {
+    return tv(window.PROPOOR_DEFAULT_NEEDS_VI);
+  }
+  return tv(s);
+};
+
 // Reversible UI feature flag: hide all funding/grant (tài trợ) & counterpart (đối ứng) amounts without deleting code/data.
 // Flip PROPOOR_SHOW_FUNDING to true to restore all budget views, KPIs, columns, forms, and print sections.
 window.PROPOOR_SHOW_FUNDING = false;
@@ -936,7 +945,7 @@ async function loadDash() {
     <thead><tr><th>${esc(t("th_smart_id"))}</th><th>${esc(t("th_head"))}</th><th>${esc(t("th_village"))}</th><th>${esc(t("th_progress"))}</th><th>${esc(t("th_issue"))}</th><th>${esc(t("th_needs"))}</th></tr></thead>
     <tbody>${att.map(a => `<tr class="clickable" onclick="openProfileBySmartId('${escJs(a.smart_id)}')">
       <td><b>${esc(a.smart_id)}</b></td><td>${esc(a.head_name)}</td><td>${esc(nm(a, "village"))}</td>
-      <td style="min-width:110px">${a.progress}% ${progBar(a.progress)}</td><td>${issueBadges(a)}</td><td>${esc(tv(a.needs_support))}</td></tr>`).join("")}</tbody></table></div>`;
+      <td style="min-width:110px">${a.progress}% ${progBar(a.progress)}</td><td>${issueBadges(a)}</td><td>${esc(ppFormatNeedsSupport(a.needs_support))}</td></tr>`).join("")}</tbody></table></div>`;
 }
 
 function openProfileBySmartId(sid) {
@@ -1989,7 +1998,7 @@ async function openProfile(id) {
         ${progBar(r.progress_percent)}
         <dl class="kv" style="margin-top:6px">
           ${[["th_health", tv(r.health_status)], ["th_officer", r.field_officer_name || r.monitor_name], ["th_notes", r.notes],
-             ["rnd_difficulties", r.difficulties], ["th_needs", r.needs_support === "Không" ? "" : r.needs_support]]
+             ["rnd_difficulties", r.difficulties], ["th_needs", ppFormatNeedsSupport(r.needs_support)]]
             .filter(([, v]) => v).map(([k, v]) => kv(k, esc(v))).join("")}
           ${r.next_due_date ? kv("th_due", `${esc(r.next_due_date)} ${r.overdue ? `<span class="badge b-bad">${esc(t("badge_overdue"))}</span>` : ""}`) : ""}
         </dl></div>`).join("")
@@ -2066,7 +2075,18 @@ function roundNumberChanged() {
   $("rnd-health").value = (r && r.health_status) ? r.health_status : "Phát triển tốt";
   $("rnd-risk").checked = r ? r.risk_flag : false;
   $("rnd-notes").value = r ? r.notes : "";
-  $("rnd-needs").value = (r && r.needs_support) ? r.needs_support : "Không";
+  const rawNeeds = (r && r.needs_support) ? String(r.needs_support).trim() : "";
+  const effNeeds = (!rawNeeds || /^(không|không cần hỗ trợ thêm|none)$/i.test(rawNeeds)) ? window.PROPOOR_DEFAULT_NEEDS_VI : rawNeeds;
+  const needsEl = $("rnd-needs");
+  if (needsEl) {
+    if (![...needsEl.options].some(o => o.value === effNeeds)) {
+      const opt = document.createElement("option");
+      opt.value = effNeeds;
+      opt.textContent = tv(effNeeds);
+      needsEl.appendChild(opt);
+    }
+    needsEl.value = effNeeds;
+  }
   $("rnd-difficulties").value = r ? r.difficulties : "";
   $("rnd-officer").value = r ? r.field_officer_name : (me.full_name || me.username);
   $("rnd-frequency").value = r ? r.update_frequency : "monthly";
@@ -2107,6 +2127,7 @@ function openRoundForm(hhId, roundNumber) {
     { v: "Ngừng / Rủi ro", l: vi ? "Ngừng / Rủi ro" : "Stopped / At risk" },
   ]);
   fillSelect("rnd-needs", [
+    { v: window.PROPOOR_DEFAULT_NEEDS_VI, l: vi ? window.PROPOOR_DEFAULT_NEEDS_VI : tv(window.PROPOOR_DEFAULT_NEEDS_VI) },
     { v: "Không", l: vi ? "Không cần hỗ trợ thêm" : "No additional support needed" },
     { v: "Tập huấn kỹ thuật", l: vi ? "Tập huấn kỹ thuật" : "Technical training" },
     { v: "Vắc-xin / Thú y", l: vi ? "Vắc-xin / Thú y" : "Vaccines / Veterinary" },
@@ -2583,7 +2604,7 @@ function renderMe() {
         ${statusHtml}${h.overdue ? ` <span class="badge b-bad">${esc(t("badge_overdue"))}</span>` : ""}<span style="font-size:11px;color:#1B5E20;font-weight:800;">→</span>
       </div>
     </td>
-    <td>${esc(tv(h.needs_support))}</td>
+    <td>${esc(ppFormatNeedsSupport(h.needs_support))}</td>
     <td style="white-space:nowrap;" onclick="event.stopPropagation()">
       ${can("edit", "create") ? `<button type="button" class="btn ghost sm" onclick="openRoundForm(${h.id})">+ Thăm hộ</button>` : `<button type="button" class="btn ghost sm" onclick="openProfile(${h.id})">🔍 Xem</button>`}
     </td></tr>`;
@@ -3604,7 +3625,10 @@ function enhanceSingleTable(tbl) {
     });
   });
 
-  if (tbl.dataset.excelBarReady === "1") return;
+  if (tbl.dataset.excelBarReady === "1") {
+    if (typeof tbl._ppAutoSizeCols === "function") tbl._ppAutoSizeCols();
+    return;
+  }
   tbl.dataset.excelBarReady = "1";
 
   // 2. Ensure table is wrapped in .tbl-wrap (for frozen sticky headers) and add quick filter bar
@@ -3696,9 +3720,117 @@ function enhanceSingleTable(tbl) {
       }
     });
   };
-  // Update count & alignment when tbody rows change dynamically
-  new MutationObserver(() => { autoAlignCols(); applyFilter(); }).observe(tbody, { childList: true });
+  let _ppSizingCols = false;
+  const _COL_CLASSES = ["pp-col-tight", "pp-col-act", "pp-col-short", "pp-col-wrap-md", "pp-col-wrap-lg"];
+  const autoSizeCols = () => {
+    if (_ppSizingCols) return;
+    _ppSizingCols = true;
+    try {
+      const thList = [...thead.querySelectorAll("th")];
+      if (!thList.length) return;
+      const dataRows = [...tbody.querySelectorAll("tr")].filter(r =>
+        r.cells.length >= thList.length &&
+        !r.querySelector("td.empty") &&
+        r.getAttribute("data-no-detail") !== "1"
+      );
+      let visCols = 0;
+      const hideFunding = typeof window.ppShowFunding === "function" && !window.ppShowFunding();
+      thList.forEach((th, idx) => {
+        th.classList.remove(..._COL_CLASSES);
+        dataRows.forEach(r => { if (r.cells[idx]) r.cells[idx].classList.remove(..._COL_CLASSES); });
+        const isHidden = (hideFunding && th.classList.contains("pp-funding-only")) ||
+          th.style.display === "none" ||
+          (th.offsetParent === null && getComputedStyle(th).display === "none");
+        if (isHidden) return;
+        visCols++;
+
+        const hdrTxt = (th.textContent || "").replace(/[↑↓⇅▲▼]/g, "").trim();
+        const isActHdr = /^(thao tác|actions|hồ sơ gốc|chi tiết|)$/i.test(hdrTxt) ||
+          th.dataset.i18n === "common_actions" || th.dataset.i18n === "th_actions";
+        const isNumCol = th.classList.contains("num");
+        const isCtrCol = th.classList.contains("ctr");
+
+        let maxLen = 0;
+        let hasBtn = false;
+        let hasProg = false;
+        let hasInput = false;
+        let numCount = 0;
+        let ctrCount = 0;
+        let nonEmpty = 0;
+        const lens = [];
+
+        dataRows.forEach(r => {
+          const td = r.cells[idx];
+          if (!td) return;
+          if (td.querySelector("input, select, textarea")) hasInput = true;
+          if (td.querySelector("button, .btn, a.btn")) hasBtn = true;
+          if (td.querySelector(".prog, .prog-bar")) hasProg = true;
+          if (td.classList.contains("num")) numCount++;
+          if (td.classList.contains("ctr")) ctrCount++;
+          const txt = (td.innerText || td.textContent || "").replace(/\s+/g, " ").trim();
+          const len = txt.length;
+          if (len > 0) {
+            nonEmpty++;
+            lens.push(len);
+            if (len > maxLen) maxLen = len;
+          }
+        });
+
+        lens.sort((a, b) => a - b);
+        const p75Len = lens.length ? lens[Math.min(lens.length - 1, Math.floor(lens.length * 0.75))] : 0;
+        const majorityNum = isNumCol || (nonEmpty > 0 && numCount >= nonEmpty * 0.7);
+        const majorityCtr = isCtrCol || (nonEmpty > 0 && ctrCount >= nonEmpty * 0.7);
+
+        let colCls = "";
+        if (hasInput) {
+          colCls = "";
+        } else if (isActHdr || (hasBtn && maxLen <= 28)) {
+          colCls = "pp-col-act";
+        } else if (hasProg) {
+          colCls = "pp-col-tight";
+        } else if ((majorityNum || majorityCtr || maxLen <= 16) && !hasBtn) {
+          colCls = "pp-col-tight";
+        } else if (maxLen <= 34) {
+          colCls = "pp-col-short";
+        } else if (maxLen <= 78 && p75Len <= 68) {
+          colCls = "pp-col-wrap-md";
+        } else {
+          colCls = "pp-col-wrap-lg";
+        }
+
+        if (colCls) {
+          th.classList.add(colCls);
+          dataRows.forEach(r => {
+            const td = r.cells[idx];
+            if (!td) return;
+            td.classList.add(colCls);
+            if (colCls === "pp-col-wrap-md" || colCls === "pp-col-wrap-lg") {
+              const txt = (td.innerText || td.textContent || "").replace(/\s+/g, " ").trim();
+              if (txt.length > 48 && !td.getAttribute("title")) td.setAttribute("title", txt);
+              if (colCls === "pp-col-wrap-lg" && txt.length > 95 &&
+                  !td.querySelector("button, a, input, select, textarea, img, .prog, .prog-bar, .pp-cell-clamp")) {
+                const wrapDiv = document.createElement("div");
+                wrapDiv.className = "pp-cell-clamp";
+                while (td.firstChild) wrapDiv.appendChild(td.firstChild);
+                td.appendChild(wrapDiv);
+              }
+            }
+          });
+        }
+      });
+
+      tbl.classList.add("pp-tbl-smart");
+      tbl.classList.toggle("pp-tbl-dense", visCols >= 8);
+    } finally {
+      _ppSizingCols = false;
+    }
+  };
+  tbl._ppAutoSizeCols = autoSizeCols;
+
+  // Update count, alignment & smart column widths when tbody rows change dynamically
+  new MutationObserver(() => { autoAlignCols(); autoSizeCols(); applyFilter(); }).observe(tbody, { childList: true });
   autoAlignCols();
+  autoSizeCols();
   applyFilter();
 }
 
@@ -4260,7 +4392,7 @@ window.setApkUpdateFreq = function (val) {
   toast(getLang() === "vi" ? "Đã lưu lịch kiểm tra cập nhật" : "Update schedule saved");
 };
 
-const APP_WEB_VERSION = 186;
+const APP_WEB_VERSION = 187;
 window.APP_WEB_VERSION = APP_WEB_VERSION;
 window.PP_ICO_FILTER = `<svg class="pp-ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>`;
 window.PP_ICO_EXCEL = `<svg class="pp-ico-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2" width="18" height="20" rx="3" fill="#107C41"/><path d="M8 8l8 8M16 8l-8 8" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round"/></svg>`;

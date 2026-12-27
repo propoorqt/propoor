@@ -700,6 +700,7 @@ const DATA_EN = {
   "Tập huấn kỹ thuật": "Technical training", "Vắc-xin / Thú y": "Vaccines / Veterinary care",
   "Bổ sung giống / Vật tư": "Additional breeds / Inputs", "Kết nối đầu ra / Tiêu thụ": "Market linkage / Sales",
   "Hỗ trợ vốn / Khác": "Capital / Other support",
+  "Con giống; Một phần vật tư chuồng trại; Hướng dẫn kỹ thuật": "Breeding stock; Partial barn/pen supplies; Technical guidance",
   // Livelihood model groups (field intake sheet's "Danh mục nhóm mô hình")
   "Trồng cà phê": "Coffee growing", "Trồng keo/tràm": "Acacia growing", "Trồng lạc": "Peanut growing",
   "Vườn rau": "Vegetable garden", "Nấm": "Mushroom growing", "Nuôi bò": "Cattle raising", "Nuôi lợn": "Pig raising",
