@@ -901,20 +901,62 @@ async function loadDash() {
       }
     }
   });
+  const EXCLUDED_CHART_VILLAGES = new Set(["HP07", "HP11"]); // FC-0112: bỏ Thôn Phùng Lâm & Thôn Cợp (nếu không có hộ)
+  const FORCE_CHART_VILLAGES = new Set(["KT", "HL01", "HL", "HP01", "HL03"]); // FC-0112: luôn hiện Tà Rùng, Hướng Linh, Tri - Cuôi
+  const chartVillageLabel = (v) => {
+    const code = String(v.code || "").toUpperCase();
+    const raw = nm(v, "name") || "";
+    if (code === "HL03" || /cuôi\s*-\s*tri/i.test(raw)) {
+      return getLang() === "en" ? "Tri - Cuoi Village" : "Thôn Tri - Cuôi";
+    }
+    return raw;
+  };
+  let vStats = (c.village_stats || []).filter(v => {
+    const code = String(v.code || "").toUpperCase();
+    const nameVi = String(v.name_vi || "");
+    if ((EXCLUDED_CHART_VILLAGES.has(code) || /phùng\s*lâm|cợp/i.test(nameVi)) && !(Number(v.count) > 0)) {
+      return false;
+    }
+    return true;
+  });
+  if (S.meta && Array.isArray(S.meta.villages) && (activeBlk === "ALL" || activeBlk === "HO")) {
+    const existingCodes = new Set(vStats.map(v => String(v.code || "").toUpperCase()));
+    S.meta.villages.forEach(vm => {
+      const code = String(vm.code || "").toUpperCase();
+      if (FORCE_CHART_VILLAGES.has(code) && !existingCodes.has(code)) {
+        vStats.push({
+          code: vm.code,
+          commune_code: vm.commune_code,
+          name_vi: vm.name_vi,
+          name_en: vm.name_en,
+          count: 0,
+          monitored: 0,
+        });
+      }
+    });
+  }
+  vStats = vStats.filter(v => {
+    const code = String(v.code || "").toUpperCase();
+    return (Number(v.count) > 0) || FORCE_CHART_VILLAGES.has(code);
+  });
+  vStats.sort((a, b) => (Number(b.count || 0) - Number(a.count || 0)) || chartVillageLabel(a).localeCompare(chartVillageLabel(b), "vi"));
   drawChart("village", "ch-village", {
     type: "bar",
     data: {
-      labels: c.village_stats.map(v => nm(v, "name")),
+      labels: vStats.map(chartVillageLabel),
       datasets: [
-        { label: t("chart_bar_hh"), data: c.village_stats.map(v => v.count), backgroundColor: "#1B5E20" },
-        { label: t("chart_monitored"), data: c.village_stats.map(v => v.monitored), backgroundColor: "#86EFAC" }
+        { label: t("chart_bar_hh"), data: vStats.map(v => v.count), backgroundColor: "#1B5E20" },
+        { label: t("chart_monitored"), data: vStats.map(v => v.monitored), backgroundColor: "#86EFAC" }
       ]
     },
     options: {
       responsive: true, maintainAspectRatio: false,
       onHover: (e, els) => { if (e?.native?.target) e.native.target.style.cursor = els.length ? "pointer" : "default"; },
-      onClick: (_, els) => { if (els.length && can("view")) goHouseholds({ "hl-village": c.village_stats[els[0].index].code }); },
-      scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+      onClick: (_, els) => { if (els.length && can("view") && vStats[els[0].index]) goHouseholds({ "hl-village": vStats[els[0].index].code }); },
+      scales: {
+        x: { ticks: { autoSkip: false, maxRotation: 40, minRotation: 25, font: { size: 11 } } },
+        y: { beginAtZero: true, ticks: { precision: 0 } }
+      },
       plugins: { legend: { position: "bottom" } }
     }
   });
@@ -3674,6 +3716,7 @@ function enhanceSingleTable(tbl) {
     mobBtn.addEventListener("click", () => {
       tbl.classList.toggle("pp-mob-cards");
       syncMobLbl();
+      if (typeof tbl._ppAutoSizeCols === "function") tbl._ppAutoSizeCols();
     });
   }
 
@@ -3728,23 +3771,40 @@ function enhanceSingleTable(tbl) {
     try {
       const thList = [...thead.querySelectorAll("th")];
       if (!thList.length) return;
+      const hasSpanHdr = thList.some(th => (th.colSpan || 1) > 1 || (th.rowSpan || 1) > 1);
+      const isMobCard = window.innerWidth <= 768 && tbl.classList.contains("pp-mob-cards");
+      const oldCg = tbl.querySelector("colgroup.pp-smart-cg");
+      if (isMobCard) {
+        if (oldCg) oldCg.remove();
+        tbl.style.width = "";
+        tbl.style.tableLayout = "";
+        return;
+      }
+
       const dataRows = [...tbody.querySelectorAll("tr")].filter(r =>
         r.cells.length >= thList.length &&
         !r.querySelector("td.empty") &&
         r.getAttribute("data-no-detail") !== "1"
       );
-      let visCols = 0;
       const hideFunding = typeof window.ppShowFunding === "function" && !window.ppShowFunding();
+      const colMeta = [];
+      let visCols = 0;
+
       thList.forEach((th, idx) => {
         th.classList.remove(..._COL_CLASSES);
         dataRows.forEach(r => { if (r.cells[idx]) r.cells[idx].classList.remove(..._COL_CLASSES); });
         const isHidden = (hideFunding && th.classList.contains("pp-funding-only")) ||
           th.style.display === "none" ||
           (th.offsetParent === null && getComputedStyle(th).display === "none");
-        if (isHidden) return;
+        if (isHidden) {
+          colMeta.push({ idx, hidden: true });
+          return;
+        }
         visCols++;
 
         const hdrTxt = (th.textContent || "").replace(/[↑↓⇅▲▼]/g, "").trim();
+        const hdrLen = hdrTxt.length;
+        const hdrLongestWord = hdrTxt.split(/\s+/).reduce((m, w) => Math.max(m, w.length), 0);
         const isActHdr = /^(thao tác|actions|hồ sơ gốc|chi tiết|)$/i.test(hdrTxt) ||
           th.dataset.i18n === "common_actions" || th.dataset.i18n === "th_actions";
         const isNumCol = th.classList.contains("num");
@@ -3752,8 +3812,15 @@ function enhanceSingleTable(tbl) {
 
         let maxLen = 0;
         let hasBtn = false;
+        let maxBtnCount = 0;
+        let maxBtnTxtLen = 0;
+        let hasBadge = false;
+        let maxBadgeCount = 0;
+        let hasImg = false;
+        let hasFlex = false;
         let hasProg = false;
         let hasInput = false;
+        let hasNonBtnText = false;
         let numCount = 0;
         let ctrCount = 0;
         let nonEmpty = 0;
@@ -3763,12 +3830,27 @@ function enhanceSingleTable(tbl) {
           const td = r.cells[idx];
           if (!td) return;
           if (td.querySelector("input, select, textarea")) hasInput = true;
-          if (td.querySelector("button, .btn, a.btn")) hasBtn = true;
-          if (td.querySelector(".prog, .prog-bar")) hasProg = true;
+          const btns = td.querySelectorAll("button, .btn, a.btn");
+          let btLen = 0;
+          if (btns.length) {
+            hasBtn = true;
+            if (btns.length > maxBtnCount) maxBtnCount = btns.length;
+            btns.forEach(b => { btLen += (b.innerText || b.textContent || "").trim().length; });
+            if (btLen > maxBtnTxtLen) maxBtnTxtLen = btLen;
+          }
+          const badges = td.querySelectorAll(".badge, .chip, .pp-alt-badge");
+          if (badges.length) {
+            hasBadge = true;
+            if (badges.length > maxBadgeCount) maxBadgeCount = badges.length;
+          }
+          if (td.querySelector("img")) hasImg = true;
+          if (td.querySelector("div[style*='display:flex'], a[href^='tel:']")) hasFlex = true;
+          if (td.querySelector(".bar, .prog, .prog-bar")) hasProg = true;
           if (td.classList.contains("num")) numCount++;
           if (td.classList.contains("ctr")) ctrCount++;
           const txt = (td.innerText || td.textContent || "").replace(/\s+/g, " ").trim();
           const len = txt.length;
+          if (len - btLen > 4) hasNonBtnText = true;
           if (len > 0) {
             nonEmpty++;
             lens.push(len);
@@ -3778,19 +3860,20 @@ function enhanceSingleTable(tbl) {
 
         lens.sort((a, b) => a - b);
         const p75Len = lens.length ? lens[Math.min(lens.length - 1, Math.floor(lens.length * 0.75))] : 0;
+        const p90Len = lens.length ? lens[Math.min(lens.length - 1, Math.floor(lens.length * 0.90))] : 0;
         const majorityNum = isNumCol || (nonEmpty > 0 && numCount >= nonEmpty * 0.7);
         const majorityCtr = isCtrCol || (nonEmpty > 0 && ctrCount >= nonEmpty * 0.7);
 
         let colCls = "";
         if (hasInput) {
           colCls = "";
-        } else if (isActHdr || (hasBtn && maxLen <= 28)) {
+        } else if (isActHdr || (hasBtn && !hasNonBtnText && !hasFlex && !hasImg && maxLen <= 28)) {
           colCls = "pp-col-act";
         } else if (hasProg) {
           colCls = "pp-col-tight";
-        } else if ((majorityNum || majorityCtr || maxLen <= 16) && !hasBtn) {
+        } else if ((majorityNum || majorityCtr || maxLen <= 16) && !hasBtn && !hasFlex) {
           colCls = "pp-col-tight";
-        } else if (maxLen <= 34) {
+        } else if (maxLen <= 34 || hasFlex) {
           colCls = "pp-col-short";
         } else if (maxLen <= 78 && p75Len <= 68) {
           colCls = "pp-col-wrap-md";
@@ -3817,15 +3900,156 @@ function enhanceSingleTable(tbl) {
             }
           });
         }
+
+        colMeta.push({
+          idx, hidden: false, colCls, hdrLen, hdrLongestWord,
+          maxLen, p75Len, p90Len, hasBtn, maxBtnCount, maxBtnTxtLen,
+          hasBadge, maxBadgeCount, hasImg, hasFlex, hasProg, hasInput,
+        });
       });
 
+      const dense = visCols >= 8;
       tbl.classList.add("pp-tbl-smart");
-      tbl.classList.toggle("pp-tbl-dense", visCols >= 8);
+      tbl.classList.toggle("pp-tbl-dense", dense);
+
+      // Compute smart proportional widths based on actual container width & content length (FC-0113)
+      const wrapEl = tbl.closest(".tbl-wrap");
+      const wrapW = wrapEl ? Math.floor(wrapEl.clientWidth - 2) : 0;
+      if (hasSpanHdr || tbl.classList.contains("users-tbl") || wrapW <= 0 || !visCols) {
+        if (oldCg) oldCg.remove();
+        tbl.style.width = "";
+        tbl.style.tableLayout = "";
+        return;
+      }
+
+      const chW = dense ? 7.2 : 7.9;
+      const padX = dense ? 18 : 26;
+      const sortPad = 20;
+      const visMeta = colMeta.filter(m => !m.hidden);
+
+      visMeta.forEach(m => {
+        const hdrSinglePx = Math.round(m.hdrLen * (dense ? 6.8 : 7.4) + padX + sortPad);
+        const hdrWrapMinPx = Math.max(54, Math.round(m.hdrLongestWord * (dense ? 7.0 : 7.6) + padX + sortPad));
+        const badgeBonus = m.hasBadge ? (18 * Math.max(1, m.maxBadgeCount)) : 0;
+        const flexBonus = (m.hasFlex || m.hasImg ? 38 : 0) + (m.hasBtn && m.colCls !== "pp-col-act" ? m.maxBtnCount * 24 : 0);
+        const estP90Px = Math.round(m.p90Len * chW + padX + badgeBonus + flexBonus);
+        const estMaxPx = Math.round(m.maxLen * chW + padX + badgeBonus + flexBonus);
+
+        if (m.hasInput) {
+          m.minPx = 110; m.idealPx = 160; m.maxPx = 260;
+        } else if (m.colCls === "pp-col-act") {
+          const actPx = Math.max(76, Math.round(m.maxBtnCount * 30 + m.maxBtnTxtLen * 6.8 + 20));
+          m.minPx = Math.min(185, Math.max(actPx, estMaxPx));
+          m.idealPx = Math.min(200, m.minPx + 8);
+          m.maxPx = Math.min(215, m.minPx + 16);
+        } else if (m.hasProg) {
+          m.minPx = 114; m.idealPx = 132; m.maxPx = 165;
+        } else if (m.colCls === "pp-col-tight") {
+          const base = Math.max(56, Math.min(165, Math.max(estMaxPx, hdrWrapMinPx)));
+          m.minPx = Math.min(dense ? 128 : 155, base);
+          m.idealPx = Math.max(m.minPx, Math.min(175, Math.max(estMaxPx, hdrSinglePx)));
+          m.maxPx = Math.round(m.idealPx * 1.25);
+        } else if (m.colCls === "pp-col-short") {
+          m.minPx = m.hasFlex
+            ? Math.max(175, Math.min(215, estMaxPx))
+            : dense
+              ? Math.max(92, Math.min(148, Math.max(estP90Px, hdrWrapMinPx)))
+              : Math.max(115, Math.min(195, Math.max(estMaxPx, hdrWrapMinPx)));
+          m.idealPx = Math.max(m.minPx, Math.min(240, Math.max(estMaxPx, hdrSinglePx)));
+          m.maxPx = Math.round(m.idealPx * 1.25);
+        } else if (m.colCls === "pp-col-wrap-md") {
+          m.minPx = dense ? 155 : 195;
+          m.idealPx = Math.max(m.minPx, Math.min(540, Math.max(estP90Px + 14, estMaxPx)));
+          m.maxPx = Math.max(m.idealPx + 120, 620);
+        } else {
+          // pp-col-wrap-lg (long descriptions / outlier 199+ chars)
+          m.minPx = dense ? 175 : 220;
+          const refChars = Math.max(m.p90Len, Math.min(m.maxLen, Math.round(m.p75Len * 1.5 + 16)));
+          m.idealPx = Math.max(m.minPx, Math.min(460, Math.round(refChars * chW + padX + 16)));
+          m.maxPx = Math.max(m.idealPx + 140, 580);
+        }
+      });
+
+      const sumMin = visMeta.reduce((s, m) => s + m.minPx, 0);
+      const sumIdeal = visMeta.reduce((s, m) => s + m.idealPx, 0);
+      let finalTotal = 0;
+
+      if (wrapW <= sumMin) {
+        visMeta.forEach(m => { m.finalPx = m.minPx; });
+        finalTotal = sumMin;
+      } else if (wrapW <= sumIdeal) {
+        const extra = wrapW - sumMin;
+        const growSum = visMeta.reduce((s, m) => s + Math.max(0, m.idealPx - m.minPx), 0) || 1;
+        visMeta.forEach(m => {
+          const share = Math.max(0, m.idealPx - m.minPx) / growSum;
+          m.finalPx = Math.round(m.minPx + extra * share);
+        });
+        finalTotal = wrapW;
+      } else {
+        // Plenty of horizontal room (e.g. 1920px wide screen): give every col its idealPx first,
+        // then distribute leftover width ONLY toward headroom (maxPx - idealPx), prioritizing wrap cols!
+        let rem = wrapW - sumIdeal;
+        visMeta.forEach(m => { m.finalPx = m.idealPx; });
+        const headSum = visMeta.reduce((s, m) => s + Math.max(0, m.maxPx - m.idealPx), 0);
+        if (rem > 0 && headSum > 0) {
+          const alloc = Math.min(rem, headSum);
+          visMeta.forEach(m => {
+            const hr = Math.max(0, m.maxPx - m.idealPx);
+            const add = Math.round(alloc * (hr / headSum));
+            m.finalPx += add;
+          });
+          rem = wrapW - visMeta.reduce((s, m) => s + m.finalPx, 0);
+        }
+        if (rem > 0) {
+          // Any remaining space on ultra-wide monitors: distribute gently across non-action cols weighted by finalPx
+          const flexCols = visMeta.filter(m => m.colCls !== "pp-col-act");
+          const pool = flexCols.length ? flexCols : visMeta;
+          const wSum = pool.reduce((s, m) => s + m.finalPx, 0) || 1;
+          pool.forEach(m => { m.finalPx += Math.round(rem * (m.finalPx / wSum)); });
+        }
+        finalTotal = wrapW;
+      }
+
+      // Reconcile rounding difference on the widest wrap/text column so total === finalTotal cleanly
+      const diff = finalTotal - visMeta.reduce((s, m) => s + m.finalPx, 0);
+      if (diff !== 0 && visMeta.length) {
+        const target = visMeta.slice().sort((a, b) => b.finalPx - a.finalPx)[0];
+        target.finalPx = Math.max(target.minPx, target.finalPx + diff);
+      }
+
+      let cg = oldCg;
+      if (!cg) {
+        cg = document.createElement("colgroup");
+        cg.className = "pp-smart-cg";
+        tbl.insertBefore(cg, tbl.firstChild);
+      }
+      cg.innerHTML = colMeta.map(m => m.hidden
+        ? `<col style="display:none;">`
+        : `<col style="width:${m.finalPx}px;">`
+      ).join("");
+      tbl.style.tableLayout = "fixed";
+      tbl.style.width = `${finalTotal}px`;
     } finally {
       _ppSizingCols = false;
     }
   };
   tbl._ppAutoSizeCols = autoSizeCols;
+
+  // Recalculate column widths automatically when container width changes (tab switch / window resize)
+  if (wrap && typeof ResizeObserver !== "undefined" && !wrap.dataset.ppResizeBound) {
+    wrap.dataset.ppResizeBound = "1";
+    let _rsTimer = null;
+    let _lastW = 0;
+    new ResizeObserver(() => {
+      const curW = Math.floor(wrap.clientWidth);
+      if (curW <= 0 || Math.abs(curW - _lastW) < 4) return;
+      _lastW = curW;
+      clearTimeout(_rsTimer);
+      _rsTimer = setTimeout(() => {
+        if (typeof tbl._ppAutoSizeCols === "function") tbl._ppAutoSizeCols();
+      }, 90);
+    }).observe(wrap);
+  }
 
   // Update count, alignment & smart column widths when tbody rows change dynamically
   new MutationObserver(() => { autoAlignCols(); autoSizeCols(); applyFilter(); }).observe(tbody, { childList: true });
@@ -4392,7 +4616,7 @@ window.setApkUpdateFreq = function (val) {
   toast(getLang() === "vi" ? "Đã lưu lịch kiểm tra cập nhật" : "Update schedule saved");
 };
 
-const APP_WEB_VERSION = 187;
+const APP_WEB_VERSION = 188;
 window.APP_WEB_VERSION = APP_WEB_VERSION;
 window.PP_ICO_FILTER = `<svg class="pp-ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>`;
 window.PP_ICO_EXCEL = `<svg class="pp-ico-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2" width="18" height="20" rx="3" fill="#107C41"/><path d="M8 8l8 8M16 8l-8 8" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round"/></svg>`;
